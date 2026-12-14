@@ -6,7 +6,10 @@ After=network-online.target
 Type=simple
 WorkingDirectory=/home/ai/Desktop/Artur1/01_AI_WORKSPACE
 Environment=PATH=/home/ai/.local/bin:/home/ai/.pixi/bin:/usr/local/cuda-13.2/bin:/usr/local/bin:/usr/bin:/bin
-Environment=PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# G0-08 (iter #5): expandable_segments:True -> "CUDA driver error: operation not supported" at the first
+# allocation on the H200-17C vGPU (A/B: queue jobs G0-07a-msda-verify2 vs verify3). Pinned to False explicitly
+# so an inherited user-manager value can never re-enable it. Verified by scripts/verify_gpu_queue_env.py.
+Environment=PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False
 ExecStart=/home/ai/Desktop/Artur1/01_AI_WORKSPACE/.venv/bin/python /home/ai/Desktop/Artur1/01_AI_WORKSPACE/scripts/gpu_queue_runner.py run --allow-dirty-debug
 Restart=always
 RestartSec=15
