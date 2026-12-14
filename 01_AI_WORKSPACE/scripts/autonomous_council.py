@@ -161,6 +161,11 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
 
 
 def run_codex_audit(state: dict) -> tuple[bool, str]:
+    # Respect Codex quota cooldown if previously rate-limited
+    skip_until = state.get("codex_skip_until_utc")
+    if skip_until and utc_now() < skip_until:
+        return run_claude_readonly_audit(state, reason=f"Codex quota cooldown until {skip_until}")
+
     env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:{os.environ.get('PATH', '')}"}
     phase = state["phase"]
     it = state["iteration"]
@@ -187,10 +192,45 @@ def run_codex_audit(state: dict) -> tuple[bool, str]:
         res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1200)
     except subprocess.TimeoutExpired:
         return False, "GPT-6.2-Astra timed out after 20 min."
+    err_txt = (res.stderr or "") + (res.stdout or "")
+    if "usage limit" in err_txt.lower() or "rate limit" in err_txt.lower():
+        state["codex_skip_until_utc"] = "2026-12-19T08:00:00Z"
+        save_state(state)
+        return run_claude_readonly_audit(state, reason="Codex hit usage limit (paused until 2026-12-19T08:00:00Z)")
     if res.returncode != 0 or not out_file.exists():
-        return False, f"Codex exit={res.returncode}: {(res.stderr or '')[-400:]}"
+        return False, f"Codex exit={res.returncode}: {err_txt[-400:]}"
     txt = out_file.read_text(encoding="utf-8")
     return True, f"GPT-6.2-Astra audit iter {it} OK -> {out_file.name} ({len(txt)} chars)"
+
+
+def run_claude_readonly_audit(state: dict, reason: str) -> tuple[bool, str]:
+    env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:{os.environ.get('PATH', '')}"}
+    phase = state["phase"]
+    it = state["iteration"]
+    out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-audit.md"
+    prompt = (
+        f"Ești Auditor Independent Read-Only (Reviewer #2, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; fallback: {reason}).\n"
+        f"Citește coord/BOARD.md și coord/HANDOFF/auto-iter{it:03d}-claude.md, verifică strict regulile anti-reward-hacking, "
+        "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, și corectitudinea tehnică. "
+        "Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
+    )
+    cmd = [
+        "claude", "-p",
+        "--model", "opus",
+        "--effort", "xhigh",
+        "--permission-mode", "plan",
+        "--allowedTools", "Read,Glob,Grep",
+        "--output-format", "text",
+        prompt,
+    ]
+    try:
+        res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        return False, "Read-only audit timed out."
+    out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
+    if res.returncode != 0:
+        return False, f"Read-only audit exit={res.returncode}"
+    return True, f"Read-only audit ({reason}) OK -> {out_file.name} ({len(res.stdout)} chars)"
 
 
 def run_once(force_no_wait: bool = False) -> int:
@@ -221,16 +261,18 @@ def run_once(force_no_wait: bool = False) -> int:
     append_log(f"**GPT-6.2-Astra (`xhigh`)** — {msg_g}")
 
     # Check if audit approved advancing phase
-    review_path = COORD / "REVIEWS" / f"auto-iter{state['iteration']:03d}-gpt-astra.md"
-    if ok_g and review_path.exists():
-        review_text = review_path.read_text(encoding="utf-8")
-        if "VERDICT: ADVANCE_PHASE" in review_text:
-            order = state["phase_order"]
-            idx = order.index(state["phase"])
-            if idx + 1 < len(order):
-                old_p = state["phase"]
-                state["phase"] = order[idx + 1]
-                append_log(f"**PHASE TRANSITION APPROVED BY COUNCIL:** `{old_p}` → `{state['phase']}`")
+    for fname in (f"auto-iter{state['iteration']:03d}-gpt-astra.md", f"auto-iter{state['iteration']:03d}-audit.md"):
+        review_path = COORD / "REVIEWS" / fname
+        if ok_g and review_path.exists():
+            review_text = review_path.read_text(encoding="utf-8")
+            if "VERDICT: ADVANCE_PHASE" in review_text:
+                order = state["phase_order"]
+                idx = order.index(state["phase"])
+                if idx + 1 < len(order):
+                    old_p = state["phase"]
+                    state["phase"] = order[idx + 1]
+                    append_log(f"**PHASE TRANSITION APPROVED BY COUNCIL:** `{old_p}` → `{state['phase']}`")
+            break
 
     git_msg = safe_git_sync(f"auto(council/{state['phase']}): iter {state['iteration']:03d}")
     append_log(f"**Git Sync:** {git_msg}")
