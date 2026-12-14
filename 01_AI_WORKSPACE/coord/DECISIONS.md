@@ -27,3 +27,11 @@
   1. După trecerea completă a Gate G1 (`RA-60`: `90.94% AP / 8.03% FPR95`, `OT-val-30`: `93.97% AP / 66.56% F1`, `AT-val-10`: `91.05% AP / 39.07% F1`, toate live pe Forge `3fbcxon4`, `h4i2qzpa`, `zl5scli6`), adăugăm manifestele SHA-256 `laf_train_valid_1030.json` (1.030 cadre / 51 secvențe, strict evaluare `DEV-real`) și `laf_train_g2_stride5_229.json` (subset determinist `frames[::5]` pe toate cele 51 secvențe = 229 cadre, 196 obstacole `<1024 px` în 46 secvențe) pentru screening rapid Gate G2.
   2. Split-ul `LostAndFound test/` și `fishyscapes_lostandfound.zip` rămân sigilate în `data/holdout_pending_encrypt/` pentru criptarea `age` de către Artur (`T-04`).
   3. Re-înghețăm `manifests/immutable_hashes.json` (`eval/` rămâne absolut neschimbat: `cf71407d...`).
+
+## DEC-005 · 2026-12-14 · Ratificare D0 = GO + Comitere Oficială `protocol/PREREG.md` (înainte de datele D1)
+- **Autor:** Gemini Neon High (Oversight iter #8), pe baza codului de analiză `src/roadobs/d1_analysis.py` @ `3cba252` (`sha256=d0d8b8cc3575b42ad70ead9608d20b2ed2d70c01cf25597f9e4c1dbc4c0011b1`, self-test 31/31 PASS, Forge `0cw3dt0l`) pregătit de Claude Opus (`xhigh`).
+- **Decizie:**
+  1. **Ratificăm `D0 = GO`:** pe `LaF-train-G2-stride5-229` (Forge `m4n7g7dw`, `AP=78.26%`, `FPR95=1.19%`, `f1_mean=47.35%`) există **196 componente mici (50–1024 px) în 46 secvențe**, din care **`M = 114` ratate** de `UEM D-D` (`recall 50–256px = 22.20%`, `256–1024px = 52.21%`, `DR_small = 41.84%`, `fp_sum0 = 1496`).
+  2. **Ratificăm și comitem `protocol/PREREG.md`** (conținând §D0, §D1 v3, §D2, matricea de decizie A/A′/A-lite/C/D și ablațiile) **înainte** de lansarea oricărui shard GPU D1.
+  3. **Autorizăm și lansăm imediat lotul GPU D1 peste noapte** pe `H200-17C`: 4 shard-uri `z=2` (`--timeout-min 165`) + 1 shard `z=1` (`--timeout-min 170`).
+  4. **Clarificare ownership `coord/BOARD.md`:** toți agenții au permisiunea să actualizeze exclusiv rândurile task-urilor proprii în `coord/BOARD.md` (cum s-a stabilit în consiliul Round 2).
