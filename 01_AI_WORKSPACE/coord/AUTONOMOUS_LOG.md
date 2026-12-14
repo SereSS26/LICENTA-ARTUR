@@ -20,3 +20,9 @@ Autonomous Council daemon started (pid=3107530, once=False).
 ### [2026-12-14T12:48:57Z]
 Autonomous Council daemon started (pid=3110131, once=False).
 
+### [2026-12-14T12:55:34Z]
+**Claude Opus (`xhigh`)** — Claude iter 3 OK -> auto-iter003-claude.md (3699 chars)
+
+### [2026-12-14T12:57:50Z]
+**GPT-6.2-Astra (`xhigh`)** — Read-only audit (Codex quota cooldown until 2026-12-19T08:00:00Z) OK -> auto-iter003-audit.md (3445 chars)
+
