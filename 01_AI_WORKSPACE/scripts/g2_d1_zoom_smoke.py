@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -35,6 +36,19 @@ sys.path.insert(0, str(WS / "scripts"))
 
 COST_ZOOMS = (1.0, 1.5, 2.0)
 SELFTEST_ZOOMS = (0.51, 1.5, 2.0)
+_LEGACY_KEY = re.compile(r"^(lat_ms_(?:full|roi))_z\d+\.\d+$")  # worker @ e804e84 put float z in the key
+
+
+def normalize_key(k: str) -> str:
+    """Per-frame row keys must not depend on z (Forge tables need one column set)."""
+    m = _LEGACY_KEY.match(k)
+    return f"{m.group(1)}_zz" if m else k
+
+
+def sha256_hex(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def readback_selftest(n_trials: int = 200, seed: int = 0) -> dict[str, Any]:
@@ -164,8 +178,8 @@ def run_worker(args: argparse.Namespace) -> int:
         fr["n_windows_roi_z1"] = r1.n_windows
         fr["z1_roi_vs_upstream_maxabs"] = float((r1.llr - ref.llr)[roi].abs().max())
 
-        fz, fr[f"lat_ms_full_z{z}"] = timed(lambda: zoom_score(runner, img, z))
-        rz, fr[f"lat_ms_roi_z{z}"] = timed(lambda: zoom_score(runner, img, z, roi_label=lbl))
+        fz, fr["lat_ms_full_zz"] = timed(lambda: zoom_score(runner, img, z))
+        rz, fr["lat_ms_roi_zz"] = timed(lambda: zoom_score(runner, img, z, roi_label=lbl))
         fr["hw_zoom"] = list(fz.hw_zoom)
         fr["n_windows_full_z"], fr["n_windows_roi_z"] = fz.n_windows, rz.n_windows
         fr["n_filled_native_roi_mode"], fr["n_filled_in_roi"] = rz.n_filled_native, rz.n_filled_in_roi
@@ -202,20 +216,32 @@ def main() -> int:
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--cpu-only", action="store_true", help="only the CPU self-test + ROI cost table (no model)")
     ap.add_argument("--worker-out", type=Path, default=None, help="internal: worker mode")
+    ap.add_argument("--upload-only", type=Path, default=None,
+                    help="upload an existing worker JSON (no model, no GPU); pass --worker-git-sha/--worker-job")
+    ap.add_argument("--worker-git-sha", default=None)
+    ap.add_argument("--worker-job", default=None)
     args = ap.parse_args()
 
     if args.worker_out is not None:
         return run_worker(args)
 
-    out_json = WS / "results" / args.stage / f"{args.task_id}.json"
-    cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "--manifest", str(args.manifest),
-           "--image-ids", *args.image_ids, "--zooms", *map(str, args.zooms), "--worker-out", str(out_json)]
-    if args.cpu_only:
-        cmd.append("--cpu-only")
-    rc = subprocess.run(cmd, cwd=str(WS)).returncode
-    if not out_json.exists():
-        raise SystemExit(rc or 1)
-    data = json.loads(out_json.read_text(encoding="utf-8"))
+    upload_cfg: dict[str, Any] = {}
+    if args.upload_only is not None:
+        out_json = args.upload_only if args.upload_only.is_absolute() else WS / args.upload_only
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        rc = 0 if data["all_ok"] else 1
+        upload_cfg = {"upload_only": True, "worker_json_sha256": sha256_hex(out_json),
+                      "worker_git_sha": args.worker_git_sha, "worker_queue_job": args.worker_job}
+    else:
+        out_json = WS / "results" / args.stage / f"{args.task_id}.json"
+        cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "--manifest", str(args.manifest),
+               "--image-ids", *args.image_ids, "--zooms", *map(str, args.zooms), "--worker-out", str(out_json)]
+        if args.cpu_only:
+            cmd.append("--cpu-only")
+        rc = subprocess.run(cmd, cwd=str(WS)).returncode
+        if not out_json.exists():
+            raise SystemExit(rc or 1)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
     if args.mode == "disabled":
         return rc
 
@@ -236,11 +262,19 @@ def main() -> int:
     for k in ("vram_peak_alloc_gib", "vram_peak_reserved_gib"):
         if k in data:
             metrics[k] = data[k]
-    rows = [{k: (json.dumps(v) if isinstance(v, list) else v) for k, v in f.items()} for f in data["frames"]]
-    cfg = {"diagnostic": "D1", "kind": "zoom-oracle-exactness-smoke", "image_ids": args.image_ids,
-           "zooms": args.zooms, "img_interp": "cv2.INTER_LINEAR (z>1) / INTER_AREA (z<1)",
+    rows = [{normalize_key(k): (json.dumps(v) if isinstance(v, list) else v) for k, v in f.items()}
+            for f in data["frames"]]
+    for f in data["frames"]:
+        zt = f"{f['z']:g}".replace(".", "p")
+        metrics[f"frame_ok_z{zt}"] = float(f["ok"])
+        metrics[f"maxabs_roi_vs_full_z{zt}"] = f["zz_roi_vs_full_maxabs"]
+        metrics[f"n_windows_roi_z{zt}"] = f["n_windows_roi_z"]
+    metrics["maxabs_z1_replay_vs_upstream"] = max((f["z1_replay_vs_upstream_maxabs"] for f in data["frames"]),
+                                                  default=float("nan"))
+    cfg = {"diagnostic": "D1", "kind": "zoom-oracle-exactness-smoke", "image_ids": data["image_ids"],
+           "zooms": data["zooms"], "img_interp": "cv2.INTER_LINEAR (z>1) / INTER_AREA (z<1)",
            "readback": "F.interpolate bilinear align_corners=False antialias=False", "window": [518, 1036],
-           "stride": [140, 140]}
+           "stride": [140, 140], **upload_cfg}
     with ForgeRun(stage=args.stage, task_id=args.task_id, agent=args.agent, split=data["split"], prereg_id="G2",
                   provenance=prov, config=cfg, mode=args.mode,
                   tags=("diagnostic:D1", "smoke", f"all_ok:{data['all_ok']}")) as run:
