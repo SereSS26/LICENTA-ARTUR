@@ -30,7 +30,8 @@ Guarantees
 * clean git tree required (``git status --porcelain`` empty); ``--allow-dirty-debug``
   relaxes this for **P2 only**; P2 jobs also get ``ROADOBS_CUDA_MEM_FRACTION=0.2``;
 * ``scripts/verify_hashes.py verify`` runs before each job once the G0 freeze exists;
-* foreign CUDA compute processes (``nvidia-smi``) block job start until they exit.
+* foreign CUDA compute processes (``nvidia-smi``) block job start until they exit
+  (resident display processes in ``RESIDENT_GPU_PROCESSES`` are ignored).
 
 CLI::
 
@@ -75,6 +76,8 @@ JOB_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?P<prio>P[012])-(?P<ts>\d{8}T\d{6}Z)-(?P<agent>[a-z0-9]+)-(?P<task>[A-Za-z0-9._-]+)\.yaml$")
 SUBDIRS: Final[tuple[str, ...]] = ("pending", "running", "done", "failed", "logs")
 _SECRET_ENV_RE: Final[re.Pattern[str]] = re.compile(r"(API_KEY|TOKEN|SECRET|PASSWORD|NETRC)", re.I)
+# Permanent display-stack processes on the vGPU that the GPU guard must not wait for (exact basename).
+RESIDENT_GPU_PROCESSES: Final[frozenset[str]] = frozenset({"gnome-remote-desktop-daemon"})
 
 
 def utcnow() -> str:
@@ -176,8 +179,16 @@ def verify_immutable(repo: Path) -> tuple[bool, str]:
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
-def foreign_gpu_processes(own_pids: set[int]) -> list[str]:
-    """CUDA compute processes not started by this runner (graphics clients are not listed)."""
+def foreign_gpu_processes(own_pids: set[int],
+                          resident: frozenset[str] = RESIDENT_GPU_PROCESSES) -> list[str]:
+    """CUDA compute processes not started by this runner.
+
+    Resident display-stack processes (exact executable basename in ``resident``) are ignored:
+    on server-cp05 the vGPU always hosts several ``gnome-remote-desktop-daemon`` instances
+    (~557 MiB each), which ``nvidia-smi --query-compute-apps`` lists as compute apps. They are
+    permanent, so treating them as foreign would block every job forever; their VRAM is already
+    accounted for by the 14.0 GiB budget (AGENTS.md §1.3).
+    """
     if shutil.which("nvidia-smi") is None:
         return []
     try:
@@ -187,7 +198,11 @@ def foreign_gpu_processes(own_pids: set[int]) -> list[str]:
         return []
     procs: list[str] = []
     for line in out.strip().splitlines():
-        pid_s = line.split(",", 1)[0].strip()
+        parts = [p.strip() for p in line.split(",")]
+        pid_s = parts[0]
+        name = os.path.basename(parts[1]) if len(parts) > 1 else ""
+        if name in resident:
+            continue
         if pid_s.isdigit() and int(pid_s) not in own_pids:
             procs.append(line.strip())
     return procs

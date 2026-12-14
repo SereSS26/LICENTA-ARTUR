@@ -1,0 +1,33 @@
+{
+  "cuobjdump_elf": [
+    "ELF file    1: MultiScaleDeformableAttention.cpython-312-x86_64-linux-gnu.1.sm_90.cubin"
+  ],
+  "host_cxx": "x86_64-conda-linux-gnu-g++ (conda-forge gcc 13.4.0-20) 13.4.0",
+  "nvcc": "Build cuda_12.8.r12.8/compiler.35583870_0",
+  "runtime_loaded_libs": [
+    "/home/ai/Desktop/Artur1/01_AI_WORKSPACE/.venv/lib/python3.12/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12",
+    "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+    "/usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35"
+  ],
+  "so_path": ".venv/lib/python3.12/site-packages/MultiScaleDeformableAttention.cpython-312-x86_64-linux-gnu.so",
+  "so_sha256": "f23fb4926b61cfab637c9781e726e974f680c865a294ab9d901100b4a0047054",
+  "source_patch": {
+    "change": "AT_DISPATCH_FLOATING_TYPES(value.type(), ...) -> (value.scalar_type(), ...) x2; compile-API only",
+    "file": "src/cuda/ms_deform_attn_cuda.cu",
+    "patched_sha256": "0b7c38657c05ca77e335cda87a06499b62b51db40393da3b57551dc7010dfcef",
+    "upstream_sha256": "9b45778524e75be7696f1fdb3c41564efae162930d5e8f9f89cff74b98167f1c"
+  },
+  "torch": "2.11.0+cu128",
+  "torch_cuda": "12.8",
+  "torch_cuda_arch_list": "9.0",
+  "upstream_dir": "../third_party/UEM-likelihood-ratio/modeling/modules/pixel_decoder/ops",
+  "upstream_src_sha256": {
+    "src/cpu/ms_deform_attn_cpu.cpp": "d52c782c5793858269d5440249fae6b475f0257e7076b815708d1c4486e72b92",
+    "src/cpu/ms_deform_attn_cpu.h": "ef7a0fb1be1985aecbf6b459a5038d688075ca7802e095b58b1377531c4362ee",
+    "src/cuda/ms_deform_attn_cuda.cu": "9b45778524e75be7696f1fdb3c41564efae162930d5e8f9f89cff74b98167f1c",
+    "src/cuda/ms_deform_attn_cuda.h": "402ad3a8815d8ee6baeadb73d80444f3d6d286af46feed8bc50162f9cfde83a0",
+    "src/cuda/ms_deform_im2col_cuda.cuh": "08d0644c24d46f7d6c9e804c3d42522e06f517da454d9dc29cdc2dcf53ef9dfb",
+    "src/ms_deform_attn.h": "0ba60b45502da4152aae2e8f5198803032913e8745f4637598dadb7896a23414",
+    "src/vision.cpp": "4ed8ff5bcf34126aaeec6d28d8cfc985d7534451c5df6d7bada273ec51676284"
+  }
+}
