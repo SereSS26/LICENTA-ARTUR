@@ -23,7 +23,7 @@
 | **Gemini Neon High (Antigravity)** | Orchestrator strategic (cron la 3h), protocol experimental, manifeste SHA-256, reproducere independentă baseline (`UEM`, `RbA`, `FlowCLAS`), sinteză concluzii & gestiune `SARCINI_ARTUR.md`, sync GitHub | `protocol/`, `manifests/`, `baselines/official/`, `tests/audit/`, `coord/BOARD.md` | **GPT-6.2-Astra (`xhigh`)** |
 | **Claude Opus Extra High (`claude --model opus --effort xhigh`)** | Arhitect & Inginer Principal ML: implementare `src/roadobs/` (inference runner unic pentru baseline + metodă, `τ-LR`, `VoI`, calibrare), infrastructură GPU/Forge/eval, depunere joburi în coada GPU | `src/roadobs/`, `configs/method/`, `eval/`, `scripts/`, `profiling/` | **GPT-6.2-Astra (`xhigh`)** + **Gemini Neon High** |
 | **GPT-6.2-Astra Extra High (`codex -m gpt-6.2-astra xhigh`)** | Auditor Adversarial (Reviewer #2): audit anti-reward-hacking pe diff-uri, verificare manifeste/metrici/Forge, aprobare tranziții de fază (`VERDICT: ADVANCE_PHASE`), analiză statistică | `coord/REVIEWS/` | **Gemini Neon High** |
-| **Artur (Studentul)** | Documentație manuală (`02_DOCUMENTATIE_ARTUR/`), chei/conturi (`T-02` GitHub, `T-03` Codabench), parola `HOLDOUT` și decizia finală de publicare | `02_DOCUMENTATIE_ARTUR/latex/` | — |
+| **Artur (Studentul)** | Documentație manuală (`02_DOCUMENTATIE_ARTUR/`), parola `HOLDOUT` și decizia finală de publicare | `02_DOCUMENTATIE_ARTUR/latex/` | — |
 
 ## 3. Reguli Anti-Reward-Hacking (Hard Guards)
 1. **Imutabilitate `eval/` și `manifests/`:** După înghețarea G0, `scripts/verify_hashes.py` validează SHA-256 pentru `eval/` și `manifests/` înainte de fiecare rulare. Orice modificare necesită aprobare de la **ambii** agenți și declanșează reevaluarea baseline-ului.

@@ -119,7 +119,7 @@ def phase_objective(phase: str) -> str:
             "și pregătește pachetul de înghețare înainte de evaluarea HOLDOUT de către Artur."
         ),
         "FINAL_FREEZE": (
-            "FAZA FINAL_FREEZE: Cod înghețat. Generează tabelele LaTeX și graficele în results/ din Forge, pregătește pachetul S2 Codabench și așteaptă rularea HOLDOUT de către Artur."
+            "FAZA FINAL_FREEZE: Cod înghețat. Generează tabelele LaTeX și graficele în results/ direct din CoreWeave Forge (Weights & Biases) și așteaptă rularea HOLDOUT de către Artur."
         ),
     }
     return objectives.get(phase, objectives["G0_ASSETS_AND_ENV"])

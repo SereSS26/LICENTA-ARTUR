@@ -8,8 +8,7 @@
 
 ## 1. Urgente · Configurare Conturi & Acces (Zilele 1–2)
 
-- [ ] **`T-03` · Cont pe SMIYC Codabench (pentru submisiile oficiale `S1` și `S2`):** Creează/verifică contul pe [segmentmeifyoucan.com/submit](https://segmentmeifyoucan.com/submit) (Codabench), ca să avem acces pregătit înainte de Ziua 12.
-- [ ] **`T-04` · Parola privată pentru criptarea `HOLDOUT` (`age`):** Când terminăm descărcarea dataset-urilor (Zilele 2–3), vei seta tu local o parolă privată pentru `LaF-NoKnown` + `FS-LaF val`, ca agenții să nu poată vedea etichetele de `HOLDOUT` înainte de evaluarea finală.
+- [ ] **`T-04` · Parola privată pentru criptarea `HOLDOUT` (`age`):** Când terminăm descărcarea dataset-urilor (Zilele 2–3), vei seta tu local o parolă privată pentru `LaF-NoKnown` + `FS-LaF val`, ca agenții să nu poată vedea etichetele de `HOLDOUT` înainte de evaluarea finală. *(Momentan este singura sarcină tehnică rămasă — toate celelalte evaluări și grafice merg automat pe CoreWeave Forge / Weights & Biases!)*
 
 ---
 
@@ -49,6 +48,6 @@
 ## 3. Gate-uri & Decizii de Aprobare (pe parcursul celor 60 de zile)
 
 - [ ] **`GATE-G0` (Ziua 4):** Verifică în CoreWeave Forge (`arturseres26`) apariția primului run de smoke-test și aprobă trecerea la G1.
-- [ ] **`GATE-G1` (Ziua 10):** Aprobă paritatea `UEM D-D` pe Road Anomaly clasic (`90.94 AP / 8.03 FPR95 ± 0.50 pp`) și trimite pachetul `S1` (baseline) pe SMIYC Codabench (Zilele 11–13).
+- [ ] **`GATE-G1` (Ziua 10):** Aprobă paritatea `UEM D-D` pe Road Anomaly clasic (`90.94 AP / 8.03 FPR95 ± 0.50 pp`) direct pe CoreWeave Forge (`arturseres26-upt/roadobs-uem`).
 - [ ] **`GATE-G2` (Zilele 17–18):** Aprobă `PREREG.md` și semnează în `DECISIONS.md` decizia bazată pe datele Dual-Oracle (`Plan A / A' / A-lite / C / D`).
-- [ ] **`GATE-FINAL` (Zilele 42–45):** Rulează cu parola ta `holdout_eval.sh` pe `HOLDOUT` și încarcă submisia finală `S2` pe SMIYC Codabench.
+- [ ] **`GATE-FINAL` (Zilele 42–45):** Rulează cu parola ta `holdout_eval.sh` pe `HOLDOUT` (`LaF-NoKnown` + `FS-LaF val`) și verifică tabelele/graficele finale pe CoreWeave Forge.
