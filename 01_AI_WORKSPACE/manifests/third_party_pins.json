@@ -1,0 +1,21 @@
+{
+  "pinned_at": "2026-12-14",
+  "repos": {
+    "UEM-likelihood-ratio": {
+      "url": "https://github.com/NazirNayal8/UEM-likelihood-ratio.git",
+      "commit": "1d76b9dc75bc40fb8319e6a1c648ca57d4473689"
+    },
+    "road-anomaly-benchmark": {
+      "url": "https://github.com/SegmentMeIfYouCan/road-anomaly-benchmark.git",
+      "commit": "1c7804e0749686452eb02bbcfb81234e38795f8a"
+    },
+    "RbA": {
+      "url": "https://github.com/NazirNayal8/RbA.git",
+      "commit": "cf263d54197822f6d353e10d1e197f6767c9db7f"
+    },
+    "FlowCLAS": {
+      "url": "https://github.com/TRAILab/FlowCLAS.git",
+      "commit": "e1b00612e40417cccccc478e79a4b92aab8273bf"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+# Python & Virtual Environments
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Heavy ML Artifacts, Datasets & Checkpoints (stored locally / Forge Artifacts)
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.engine
+*.tar
+*.tar.gz
+*.zip
+01_AI_WORKSPACE/data/
+01_AI_WORKSPACE/checkpoints/
+01_AI_WORKSPACE/wandb/
+01_AI_WORKSPACE/queue/
+01_AI_WORKSPACE/results/
+01_AI_WORKSPACE/third_party/*/
+
+# Downloaded paper PDFs (kept locally for reading; not redistributed on GitHub)
+02_DOCUMENTATIE_ARTUR/papers/*.pdf
+
+# LaTeX build artifacts
+02_DOCUMENTATIE_ARTUR/latex/*.aux
+02_DOCUMENTATIE_ARTUR/latex/*.log
+02_DOCUMENTATIE_ARTUR/latex/*.out
+02_DOCUMENTATIE_ARTUR/latex/*.toc
+02_DOCUMENTATIE_ARTUR/latex/*.bbl
+02_DOCUMENTATIE_ARTUR/latex/*.blg
+02_DOCUMENTATIE_ARTUR/latex/*.fdb_latexmk
+02_DOCUMENTATIE_ARTUR/latex/*.fls
+02_DOCUMENTATIE_ARTUR/latex/*.synctex.gz
+
+# Secrets & Credentials (NEVER commit!)
+.env
+*.key
+*.pem
+*secret*
+.netrc
+holdout_key*

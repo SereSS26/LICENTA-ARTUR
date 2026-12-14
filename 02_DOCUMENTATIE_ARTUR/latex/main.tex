@@ -1,0 +1,51 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[romanian]{babel}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{cite}
+
+\title{Studiu Bibliografic SOTA: Segmentarea Semantic\u{a} a Obstacolelor Mici pe Carosabil \^{i}n Conducerea Autonom\u{a}}
+\author{Artur Sere\c{s}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter{Fundamente \c{s}i Benchmark-uri (Articolele 1--7)}
+\input{rezumate/01_LostAndFound}
+\input{rezumate/02_Fishyscapes}
+\input{rezumate/03_SegmentMeIfYouCan}
+\input{rezumate/04_OutlierExposure}
+\input{rezumate/05_LikelihoodRatios_Ren2019}
+\input{rezumate/06_Mask2Former}
+\input{rezumate/07_DINOv2}
+
+\chapter{Articolul Central (UEM) \c{s}i Concuren\c{t}ii Direc\c{t}i (Articolele 8--14)}
+\input{rezumate/08_UEM_CENTRAL}
+\input{rezumate/09_Shoeb_VISAPP2025}
+\input{rezumate/10_Holle_ULRE_2025}
+\input{rezumate/11_Lis_PerspectiveAware}
+\input{rezumate/12_SAHI}
+\input{rezumate/13_MagNet}
+\input{rezumate/14_RbA}
+
+\chapter{Frontiera SOTA 2023--2026 (Articolele 15--21)}
+\input{rezumate/15_Mask2Anomaly}
+\input{rezumate/16_UNO}
+\input{rezumate/17_PixOOD}
+\input{rezumate/18_S2M}
+\input{rezumate/19_DetSeg_ICCV2025}
+\input{rezumate/20_SAFe_2026}
+\input{rezumate/21_FlowCLAS_WACV2026}
+
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\end{document}
