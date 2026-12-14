@@ -10,7 +10,6 @@
 
 - [ ] **`T-03` · Cont pe SMIYC Codabench (pentru submisiile oficiale `S1` și `S2`):** Creează/verifică contul pe [segmentmeifyoucan.com/submit](https://segmentmeifyoucan.com/submit) (Codabench), ca să avem acces pregătit înainte de Ziua 12.
 - [ ] **`T-04` · Parola privată pentru criptarea `HOLDOUT` (`age`):** Când terminăm descărcarea dataset-urilor (Zilele 2–3), vei seta tu local o parolă privată pentru `LaF-NoKnown` + `FS-LaF val`, ca agenții să nu poată vedea etichetele de `HOLDOUT` înainte de evaluarea finală.
-- [ ] **`T-05` · Cont gratuit academic Cityscapes (pentru Săptămâna 2–3, `TRAIN`/`DEV-synth`):** Creează un cont gratuit cu emailul de facultate pe [cityscapes-dataset.com](https://www.cityscapes-dataset.com/) (nu blochează Zilele 1–10 / G0–G1, dar ne va trebui pentru `DEV-synth` la calibrarea celor ~7 parametri în G2).
 
 ---
 

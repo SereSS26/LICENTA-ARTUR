@@ -1,0 +1,18 @@
+{
+  "discovered_at": "2026-12-14",
+  "note": "Already downloaded archives in /home/ai/Downloads (read-only source; extract into 01_AI_WORKSPACE/data/ when needed).",
+  "cityscapes": {
+    "leftImg8bit_zip": "/home/ai/Downloads/archive(1).zip",
+    "gtFine_zip": "/home/ai/Downloads/archive(2).zip"
+  },
+  "mapillary_vistas": {
+    "part1_zip": "/home/ai/Downloads/AQMoZjB6icF6rOdRW9KIAz68PaKVPUD_rG75QN_odqxbkV0iBLDHy9Ozol2ST3FHbSoXoTiao14r5yhCu1xSJI1m0ltp1oB0psmkMRHX4zjbzWmHyVPEMdzUzBbglj4oFttCsUKsEXeR2wt5O6xxgIzJTiweOcVmRntgl2tImQ-tN8oj24u06HhGgzwv.zip",
+    "part2_zip": "/home/ai/Downloads/AQOOcvUUvQN8wtSffeguK_gO5v0_tW02hGXU2Vo2qrW-6fEqNBVHaY34eJhQ7LCM2fnv8GfoVPMoM5-E62Xe-oxO2g05jdPcbfsoIC-wxHhFoVQUi27ymOAbPHkhyaqZWj1YvyDCxHhZ77OJ9emqdjGumhaRjJwmCZsOuzdVYAujf-MG9cakSv2Ez9Uj.zip"
+  },
+  "still_to_download_public": [
+    "Road Anomaly classic (EPFL CVLab, 60 images)",
+    "SMIYC RoadObstacle21 & RoadAnomaly21",
+    "LostAndFound (DHBW Stuttgart)",
+    "Fishyscapes LostAndFound val (Zenodo 6511227)"
+  ]
+}
