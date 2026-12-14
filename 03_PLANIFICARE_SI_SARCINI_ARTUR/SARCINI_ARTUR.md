@@ -8,8 +8,7 @@
 
 ## 1. Urgente · Configurare Conturi & Acces (Zilele 1–2)
 
-- [ ] **`T-01` · Verificare/Autentificare CoreWeave Forge (`wandb`):** Intră pe [forge.coreweave.com](https://forge.coreweave.com) → `User settings` → `API keys` → verifică dacă ai o cheie activă și rulează în terminalul serverului `wandb login` (sau verificăm împreună dacă `~/.netrc` existent este deja conectat la contul `arturseres26`). *Nu lipi niciodată cheia API în chat.*
-- [ ] **`T-02` · Autentificare GitHub pentru push automat către `SereSS26/LICENTA-ARTUR`:** Configurează o cheie SSH sau un Personal Access Token (PAT fine-grained, doar pentru repo-ul `LICENTA-ARTUR`) pe server, ca să putem face `git push` din acest workspace.
+- [ ] **`T-02` · Autentificare GitHub pentru push automat către `SereSS26/LICENTA-ARTUR`:** Repo-ul local este deja inițializat pe `main` (cu `origin` setat pe `https://github.com/SereSS26/LICENTA-ARTUR.git`), dar serverul nu are încă credențiale GitHub pentru push. Configurează o cheie SSH sau rulează în terminalul serverului autentificarea cu un Personal Access Token (PAT fine-grained, doar pentru `LICENTA-ARTUR`), apoi rulează `git push -u origin main` din `/home/ai/Desktop/Artur1` (sau spune-mi când ai configurat cheia SSH și fac eu push-ul).
 - [ ] **`T-03` · Cont pe SMIYC Codabench (pentru submisiile oficiale `S1` și `S2`):** Creează/verifică contul pe [segmentmeifyoucan.com/submit](https://segmentmeifyoucan.com/submit) (Codabench), ca să avem acces pregătit înainte de Ziua 12.
 - [ ] **`T-04` · Parola privată pentru criptarea `HOLDOUT` (`age`):** Când terminăm descărcarea dataset-urilor (Zilele 2–3), vei seta tu local o parolă privată pentru `LaF-NoKnown` + `FS-LaF val`, ca agenții să nu poată vedea etichetele de `HOLDOUT` înainte de evaluarea finală.
 

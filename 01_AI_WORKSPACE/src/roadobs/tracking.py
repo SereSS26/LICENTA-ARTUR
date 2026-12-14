@@ -48,7 +48,7 @@ from urllib.parse import urlparse
 # Constants
 # --------------------------------------------------------------------------------------
 WORKSPACE_ROOT: Final[Path] = Path(os.environ.get("ROADOBS_WORKSPACE", Path(__file__).resolve().parents[2]))
-DEFAULT_ENTITY: Final[str] = "arturseres26"
+DEFAULT_ENTITY: Final[str] = "arturseres26-upt"
 DEFAULT_PROJECT: Final[str] = "roadobs-uem"
 NONE_HASH: Final[str] = "none"
 
@@ -160,10 +160,16 @@ def auth_source() -> Literal["env", "netrc", "none"]:
     """Where wandb credentials would come from. Never returns or prints the secret itself."""
     if os.environ.get("WANDB_API_KEY"):
         return "env"
-    host = urlparse(os.environ.get("WANDB_BASE_URL", "https://api.wandb.ai")).hostname or "api.wandb.ai"
+    hosts = []
+    if env_url := os.environ.get("WANDB_BASE_URL"):
+        if h := urlparse(env_url).hostname:
+            hosts.append(h)
+    hosts.extend(["api.forge.coreweave.com", "api.wandb.ai"])
     try:
-        if netrc.netrc().authenticators(host) is not None:
-            return "netrc"
+        nrc = netrc.netrc()
+        for host in hosts:
+            if nrc.authenticators(host) is not None:
+                return "netrc"
     except (FileNotFoundError, netrc.NetrcParseError, OSError):
         pass
     return "none"
