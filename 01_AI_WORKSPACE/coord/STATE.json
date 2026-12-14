@@ -14,16 +14,17 @@
     "ABLATIONS_AND_FLOWCLAS",
     "FINAL_FREEZE"
   ],
-  "iteration": 1,
+  "iteration": 3,
   "consecutive_failures": 0,
-  "max_consecutive_failures": 3,
-  "cooldown_seconds": 900,
-  "backoff_seconds": 1800,
+  "max_consecutive_failures": 4,
+  "cooldown_seconds": 120,
+  "backoff_seconds": 900,
   "last_agent": "council-complete",
-  "last_cycle_utc": "2026-12-14T12:16:39Z",
+  "last_cycle_utc": "2026-12-14T12:48:57Z",
   "holdout_locked": true,
   "forge_entity": "arturseres26-upt",
   "forge_project": "roadobs-uem",
   "notes": "Authorized by Artur on 2026-12-14 for 24/7 unattended operation across all 3 agents.",
-  "codex_skip_until_utc": "2026-12-19T08:00:00Z"
+  "codex_skip_until_utc": "2026-12-19T08:00:00Z",
+  "mode": "accelerated"
 }

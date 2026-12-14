@@ -241,8 +241,8 @@ def run_once(force_no_wait: bool = False) -> int:
 
     busy, n_pend, n_run = gpu_queue_busy()
     if busy and not force_no_wait:
-        print(f"[{utc_now()}] GPU queue busy (pending={n_pend}, running={n_run}); skipping LLM turn.")
-        return 0
+        print(f"[{utc_now()}] GPU queue busy (pending={n_pend}, running={n_run}); waiting 30s.")
+        return 3
 
     state["iteration"] += 1
     state["last_cycle_utc"] = utc_now()
@@ -308,12 +308,14 @@ def main() -> int:
             continue
         rc = run_once()
         state = load_state()
-        if rc == 2:
-            time.sleep(3600)
+        if rc == 3:
+            time.sleep(30)
+        elif rc == 2:
+            time.sleep(1800)
         elif rc != 0:
-            time.sleep(int(state.get("backoff_seconds", 1800)))
+            time.sleep(int(state.get("backoff_seconds", 900)))
         else:
-            time.sleep(int(state.get("cooldown_seconds", 900)))
+            time.sleep(int(state.get("cooldown_seconds", 120)))
 
 
 if __name__ == "__main__":

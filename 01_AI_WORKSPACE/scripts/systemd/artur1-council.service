@@ -1,0 +1,14 @@
+[Unit]
+Description=Artur1 License - 24/7 Accelerated Autonomous Council (Claude Opus xhigh + GPT-6.2-Astra xhigh)
+After=network-online.target artur1-gpuqueue.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ai/Desktop/Artur1/01_AI_WORKSPACE
+Environment=PATH=/home/ai/.local/bin:/home/ai/.pixi/bin:/usr/local/cuda-13.2/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/ai/Desktop/Artur1/01_AI_WORKSPACE/.venv/bin/python /home/ai/Desktop/Artur1/01_AI_WORKSPACE/scripts/autonomous_council.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

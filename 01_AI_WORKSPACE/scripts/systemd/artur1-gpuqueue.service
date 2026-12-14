@@ -1,0 +1,15 @@
+[Unit]
+Description=Artur1 License - 24/7 Single-GPU Queue Runner (H200-17C)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ai/Desktop/Artur1/01_AI_WORKSPACE
+Environment=PATH=/home/ai/.local/bin:/home/ai/.pixi/bin:/usr/local/cuda-13.2/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+ExecStart=/home/ai/Desktop/Artur1/01_AI_WORKSPACE/.venv/bin/python /home/ai/Desktop/Artur1/01_AI_WORKSPACE/scripts/gpu_queue_runner.py run --allow-dirty-debug
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target
