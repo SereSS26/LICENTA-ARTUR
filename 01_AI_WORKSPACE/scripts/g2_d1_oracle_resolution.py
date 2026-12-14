@@ -10,9 +10,13 @@ Subcommands
            ``roadobs.frame_records.make_record`` on the stored threshold grid (-12.00 .. +4.00 step 0.25) plus the D0
            baseline threshold ``t*``; gzip-JSON records in ``results/g2/d1/<tag>/``; Forge run (stage ``g2``, tags
            ``diagnostic:D1``, ``oracle:upper-bound``, ``d1:shard``). No score map is written to disk.
-``merge``  CPU. All shards of a tag: coverage == manifest (each frame exactly once, same z / grid / plan / code),
-           pixel metrics, per-threshold segment curve, Forge run (``d1:merged``). The decision statistics of PREREG
-           §D1 (``t_eq``, ``R_rec``, bootstrap) are deliberately NOT computed here: they come after ratification.
+``merge``  CPU. All shards of a tag: coverage == manifest (each frame exactly once, same z / grid / plan / code,
+           every shard from a clean git tree), pixel metrics, per-threshold segment curve, Forge run (``d1:merged``).
+           At z = 1 the merged records must reproduce the D0 run at ``t*`` on ALL frames (``d1_analysis.d0_parity``).
+``analyze`` CPU. PREREG §D1 decision statistics (``roadobs.d1_analysis``): ``t_eq`` per run, ``R_rec`` / ``L_lost`` /
+           ``DR_small``, paired sequence-block bootstrap (fixed thresholds; with ``--z1-tag`` also t_eq re-chosen
+           per replicate), D1 verdict; Forge run ``d1:analysis``. ``--self-test``: synthetic exactness checks against
+           the official evaluator (+ the real D0 baseline counts), no D1 data needed.
 ``smoke``  GPU, P2. Two DEV frames x z in {1, 2}:
            (a) records written and re-read through ``write_shard`` / ``read_shard`` / ``merge_shards`` give metrics
                identical to ``SMIYCEvaluator(fixed_thresh_p=t)`` for EVERY stored ``t`` (all segment keys, recall bins,
@@ -45,8 +49,11 @@ DEFAULT_MANIFEST = Path("manifests/laf_train_g2_stride5_229.json")
 D0_JSON = Path("results/g2/G2-D0-laf-stride5.json")
 D0_JSON_SHA256 = "9d6cfbf46ffb13a486f2ea2b4bb404b00300934f43a4e994813cf9bfb82d21d4"  # G2-D0-audit.json parent_json_sha256
 D0_RUN = "m4n7g7dw"
+D0_AUDIT_JSON = Path("results/g2/G2-D0-audit.json")
 WINDOW, STRIDE = (518, 1036), (140, 140)
 SEC_PER_WINDOW = 0.55          # measured 0.515 (z=2) .. 0.541 (z=1.5) s on server-cp05; rounded up for shard sizing
+CPU_SEC_PER_FRAME = 8.0        # record on 66 thresholds: measured 3.0 .. 7.9 s per frame (smoke p46efaag); max, rounded
+TIMEOUT_MARGIN = 1.3           # suggested queue timeout = margin * estimate (+ 5 min model load)
 SMOKE_IDS = ("11_Parkplatz_Flugfeld_000001_000120", "06_Galgenbergstr_40_000001_000080")
 SMOKE_ZOOMS = (1.0, 2.0)
 REQUIRED_SUMMARY = ("AP", "FPR95", "f1_mean", "sIoU_gt", "PPV", "fp_per_frame", "recall_bin_50_256",
@@ -137,15 +144,18 @@ def make_plan(raw: dict[str, Any], z: float, n_shards: int, exhaustive: bool,
     for k in range(n_shards):
         ids = [it["image_id"] for it in raw["items"] if assign[it["seq_id"]] == k]
         nw = sum(cost[i] for i in ids)
+        est_h = (nw * SEC_PER_WINDOW + len(ids) * CPU_SEC_PER_FRAME) / 3600
         shards.append({"shard_index": k, "seq_ids": [s for s in seqs if assign[s] == k], "image_ids": ids,
-                       "n_frames": len(ids), "n_windows": nw, "est_hours": round(nw * SEC_PER_WINDOW / 3600, 2)})
+                       "n_frames": len(ids), "n_windows": nw, "est_hours": round(est_h, 2),
+                       "timeout_min_suggested": math.ceil(TIMEOUT_MARGIN * est_h * 60 + 5)})
     if sorted(i for s in shards for i in s["image_ids"]) != sorted(cost):
         raise AssertionError("shard plan does not cover the manifest exactly once")
     core = {"z": z, "mode": "exhaustive" if exhaustive else "roi-exact", "n_shards": n_shards,
             "shards": [s["image_ids"] for s in shards]}
     sha = hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()
     return {"z": z, "mode": core["mode"], "n_shards": n_shards, "n_windows_total": total,
-            "est_hours_total": round(total * SEC_PER_WINDOW / 3600, 2), "sec_per_window": SEC_PER_WINDOW,
+            "est_hours_total": round((total * SEC_PER_WINDOW + len(cost) * CPU_SEC_PER_FRAME) / 3600, 2),
+            "sec_per_window": SEC_PER_WINDOW, "cpu_sec_per_frame": CPU_SEC_PER_FRAME,
             "plan_sha256": sha, "shards": shards}
 
 
@@ -460,6 +470,7 @@ def drive(args: argparse.Namespace) -> int:
                 ws_path(args.manifest).read_text(encoding="utf-8"))["split"], prereg_id="G2", provenance=prov,
                 config=cfg, mode=args.mode, tags=tags) as run:
             run.log_table("d1_curve", curve_rows(recs, shard["thresholds"]))
+            run.log_artifact_file(WS / data["shard_path"], name=f"{task}-records", artifact_type="d1-shard")
             run.finalize(n_evaluated=len(recs), n_manifest=len(shard["image_ids"]), metrics=metrics,
                          per_image=per_image_rows(recs), allow_nan_keys=nan_keys)
             print(f"[d1] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
@@ -513,8 +524,15 @@ def cmd_merge(args: argparse.Namespace) -> int:
     raw, items = load_items(args.manifest)
     if {s["manifest_sha256"] for s in shards} != {sha256_file(ws_path(args.manifest))}:
         raise AssertionError("shards were produced on a different manifest")
-    recs = merge_shards(shards, [it["image_id"] for it in items])
+    recs = merge_shards(shards, [it["image_id"] for it in items], require_clean=True)
     s0 = shards[0]
+    parity = None
+    if s0["z"] == 1.0 and ws_path(args.manifest) == ws_path(DEFAULT_MANIFEST):
+        from roadobs.d1_analysis import d0_parity
+
+        load_t_star()  # D0 JSON hash check
+        parity = d0_parity(recs, s0["t_star_index"], json.loads((WS / D0_JSON).read_text(encoding="utf-8")))
+        print(json.dumps({"d0_parity": parity}), flush=True)
     metrics, nan_keys = summary_metrics(recs, s0["t_star_index"])
     metrics.update({"vram_peak_alloc_gib": max(s["vram_peak_alloc_gib"] for s in shards),
                     "vram_peak_reserved_gib": max(s["vram_peak_reserved_gib"] for s in shards),
@@ -524,15 +542,20 @@ def cmd_merge(args: argparse.Namespace) -> int:
     out = {"tag": args.tag, "z": s0["z"], "mode": s0["mode"], "n_evaluated": len(recs), "n_manifest": len(items),
            "shards": [{"path": str(p.relative_to(WS)), "sha256": sha256_file(p)} for p in paths],
            "plan_sha256": s0["plan_sha256"], "worker_git_sha": s0["worker_git_sha"], "t_star": s0["t_star"],
-           "metrics_at_t_star": metrics, "curve": curve}
+           "d0_parity": parity, "metrics_at_t_star": metrics, "curve": curve}
+    if parity is not None:
+        metrics.update({"d0_parity_ok": float(parity["ok"]), "d0_parity_n_component_mismatch":
+                        parity["n_component_mismatch"], "d0_parity_n_per_image_mismatch": parity["n_per_image_mismatch"]})
     out_path = d / "merged.json"
     out_path.write_text(json.dumps(out, indent=2, allow_nan=True) + "\n", encoding="utf-8")
     print(json.dumps({k: out[k] for k in ("tag", "n_evaluated", "plan_sha256")}
                      | {k: metrics[k] for k in ("AP", "FPR95", "f1_mean", "fp_per_frame")}), flush=True)
+    rc = 0 if parity is None or parity["ok"] else 1
     if args.mode == "disabled":
-        return 0
+        return rc
     tags = ("diagnostic:D1", "d1:merged", f"zoom:{s0['z']:g}", f"mode:{s0['mode']}",
-            *(("oracle:upper-bound",) if s0["z"] != 1.0 else ("baseline:z1",)))
+            *(("oracle:upper-bound",) if s0["z"] != 1.0 else ("baseline:z1",)),
+            *(() if parity is None else (f"d0_parity:{'ok' if parity['ok'] else 'FAIL'}",)))
     cfg = {"diagnostic": "D1", "kind": "zoom-merged", "tag": args.tag, "z": s0["z"], "mode": s0["mode"],
            "num_shards": len(shards), "plan_sha256": s0["plan_sha256"], "worker_git_sha": s0["worker_git_sha"],
            "shards": out["shards"], "t_star": s0["t_star"], "operating_point": "t* (D0 best pixel-F1)"}
@@ -543,6 +566,139 @@ def cmd_merge(args: argparse.Namespace) -> int:
         run.finalize(n_evaluated=len(recs), n_manifest=len(items), metrics=metrics, per_image=per_image_rows(recs),
                      per_component=component_rows_at(recs, s0["t_star_index"]), allow_nan_keys=nan_keys)
         print(f"[d1] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+    return rc
+
+
+def real_baseline(args: argparse.Namespace) -> tuple[Any, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """D0 baseline at t* (hash-pinned), cross-checked against the D0 audit counts (196 small, 114 misses)."""
+    from roadobs.d1_analysis import baseline_from_d0
+
+    if ws_path(args.manifest) != ws_path(DEFAULT_MANIFEST):
+        raise SystemExit(f"D1 is defined on the D0 manifest {DEFAULT_MANIFEST}")
+    t_star, _ = load_t_star()
+    raw, items = load_items(args.manifest)
+    d0 = json.loads((WS / D0_JSON).read_text(encoding="utf-8"))
+    base = baseline_from_d0(d0, items)
+    audit = json.loads((WS / D0_AUDIT_JSON).read_text(encoding="utf-8"))
+    if audit["parent_json_sha256"] != D0_JSON_SHA256:
+        raise AssertionError("D0 audit was computed on a different D0 JSON")
+    got = {"n_small": int(base.small.sum()), "n_M": int(base.miss_small.sum()), "t_star": base.t_star}
+    want = {"n_small": audit["primary"]["n_small"], "n_M": audit["primary"]["n_miss"], "t_star": t_star}
+    if got != want:
+        raise AssertionError(f"baseline {got} != D0 audit {want}")
+    real = {"n_frames": len(base.image_ids), "n_small": got["n_small"], "n_M": got["n_M"],
+            "n_H": int(base.hit_small.sum()), "fp_sum0": base.fp_sum0, "fp0": base.fp0,
+            "DR_small": float(base.hit_small.sum() / base.small.sum()), "t_star": base.t_star}
+    return base, d0, raw, real
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    import tempfile
+
+    from roadobs import d1_analysis as da
+    from roadobs.frame_records import sha256_file, threshold_grid
+    from roadobs.tracking import ForgeRun
+
+    base, d0, raw, real = real_baseline(args)
+    mod_sha = sha256_file(WS / "src/roadobs/d1_analysis.py")
+    print(json.dumps({"real_baseline": real, "d1_analysis_sha256": mod_sha}), flush=True)
+
+    if args.self_test:
+        t0 = time.time()
+        with tempfile.TemporaryDirectory(prefix="d1_selftest_") as td:
+            st = da.self_test(td, n_boot=args.n_boot_self_test)
+        out = {"kind": "analysis-self-test", "real_baseline": real, "d1_analysis_sha256": mod_sha,
+               "n_checks": st["n_checks"], "checks": st["checks"], "cpu_s": round(time.time() - t0, 1),
+               "synthetic_report": st["synthetic_report"], "all_ok": True}
+        out_path = WS / "results" / "debug" / f"{args.task_id}.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(out, indent=2, allow_nan=True, default=str) + "\n", encoding="utf-8")
+        print(json.dumps({"self_test": "PASS", "n_checks": st["n_checks"], "out": str(out_path.relative_to(WS)),
+                          "synthetic_verdict": st["synthetic_report"]["verdict"]["D1"]}), flush=True)
+        if args.mode == "disabled":
+            return 0
+        n_syn = st["synthetic_report"]["baseline"]["n_frames"]
+        metrics = {"all_ok": 1.0, "n_checks": st["n_checks"], "cpu_s": out["cpu_s"],
+                   **{f"real_baseline_{k}": v for k, v in real.items()}}
+        with ForgeRun(stage="debug", task_id=args.task_id, agent=args.agent, split="synthetic", prereg_id="G2",
+                      provenance=provenance(args.manifest), mode=args.mode,
+                      config={"diagnostic": "D1", "kind": "analysis-self-test", "d1_analysis_sha256": mod_sha,
+                              "n_boot_self_test": args.n_boot_self_test, "d0_json_sha256": D0_JSON_SHA256,
+                              "note": "PREREG §D1 v2 analysis code committed and tested before any D1 data"},
+                      tags=("diagnostic:D1", "d1:analysis", "self-test", "code-before-data")) as run:
+            run.log_table("checks", [{"k": i, "check": c} for i, c in enumerate(st["checks"])])
+            run.log_artifact_file(out_path, name=f"{args.task_id}-json", artifact_type="diagnostic")
+            run.finalize(n_evaluated=n_syn, n_manifest=n_syn, metrics=metrics)
+            print(f"[d1] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+        return 0
+
+    if not args.tags:
+        raise SystemExit("analyze: --tags is required (or --self-test)")
+    msha = sha256_file(ws_path(args.manifest))
+    grid = threshold_grid()
+    out_dir = ws_path(args.out_dir)
+    tables: dict[str, Any] = {}
+    recs_by: dict[str, Any] = {}
+    shards_by: dict[str, Any] = {}
+    for tag in dict.fromkeys([*args.tags, *([args.z1_tag] if args.z1_tag else []),
+                              *([args.selector_tag] if args.selector_tag else [])]):
+        tables[tag], recs_by[tag], shards_by[tag] = da.load_tag(out_dir, tag, base, msha, grid)
+    parity = None
+    if args.z1_tag:
+        if tables[args.z1_tag].z != 1.0:
+            raise AssertionError(f"--z1-tag {args.z1_tag} has z={tables[args.z1_tag].z}")
+        parity = da.d0_parity(recs_by[args.z1_tag], tables[args.z1_tag].t_star_index, d0)
+        if not parity["ok"]:
+            raise AssertionError(f"z1 grid run does not reproduce D0 at t*: {parity}")
+    primary = args.primary or args.tags[0]
+    runs = [tables[t] for t in dict.fromkeys([*args.tags, *([args.z1_tag] if args.z1_tag else [])])
+            if t != args.selector_tag]
+    res = da.analyze(base, runs, primary=primary, selector=tables.get(args.selector_tag) if args.selector_tag else None,
+                     z1=tables[args.z1_tag] if args.z1_tag else None)
+    for name, r in res["runs"].items():
+        i = r["t_eq_index"]
+        m, _ = summary_metrics(recs_by[name], i if i is not None else tables[name].t_star_index)
+        r["official_at"] = "t_eq" if i is not None else "t_star (infeasible run)"
+        r["official"] = {k: m[k] for k in (*REQUIRED_SUMMARY, "AUROC", "f1_25", "f1_50", "f1_75", "tp_50", "fn_50",
+                                           "fp_50", "lat_p50_ms", "lat_p95_ms", "win_per_frame_mean")}
+    res.update({"real_baseline": real, "d0_parity_z1": parity, "d1_analysis_sha256": mod_sha,
+                "inputs": {t: {"shards": [{"shard_index": s["shard_index"], "worker_git_sha": s["worker_git_sha"],
+                                           "plan_sha256": s["plan_sha256"]} for s in shards_by[t]],
+                               "z": tables[t].z} for t in tables}})
+    out_path = out_dir / f"analysis-{primary}.json"
+    out_path.write_text(json.dumps(res, indent=2, allow_nan=True, default=str) + "\n", encoding="utf-8")
+    v = res["verdict"]
+    print(json.dumps({"verdict": v, "runs": {k: {kk: r[kk] for kk in ("t_eq", "R_rec", "L_lost", "DR_small")}
+                                             for k, r in res["runs"].items()}}, default=str), flush=True)
+    if args.mode == "disabled":
+        return 0
+    p = res["runs"][primary]
+    fixed = res["bootstrap"]["fixed"]
+    metrics: dict[str, Any] = {**p["official"], "vram_peak_alloc_gib": max(s["vram_peak_alloc_gib"] for s in
+                                                                         shards_by[primary]),
+                               "vram_peak_reserved_gib": max(s["vram_peak_reserved_gib"] for s in shards_by[primary]),
+                               "fp0": base.fp0, "baseline_DR_small": real["DR_small"]}
+    for name, r in res["runs"].items():
+        for k in ("R_rec", "L_lost", "DR_small", "delta_DR_small"):
+            metrics[f"{name}/{k}"] = r[k]
+            metrics[f"{name}/{k}_ci95_lo"], metrics[f"{name}/{k}_ci95_hi"] = fixed[name][k]["ci95"]
+        metrics[f"{name}/t_eq"] = math.nan if r["t_eq"] is None else r["t_eq"]
+        metrics[f"{name}/feasible"] = float(r["feasible"])
+    nan_keys = [k for k, x in metrics.items() if isinstance(x, float) and math.isnan(x)]
+    tags = ("diagnostic:D1", "d1:analysis", f"d1_verdict:{v['D1']}", "oracle:upper-bound",
+            *(("oracle:gt", "budget:B=N_DD") if args.selector_tag else ()))
+    with ForgeRun(stage="g2", task_id=f"G2-D1-analysis-{primary}", agent=args.agent, split=raw["split"],
+                  prereg_id="G2", provenance=provenance(args.manifest), mode=args.mode, tags=tags,
+                  config={"diagnostic": "D1", "kind": "analysis", "primary": primary, "tags": list(tables),
+                          "z1_tag": args.z1_tag, "selector_tag": args.selector_tag, "d1_analysis_sha256": mod_sha,
+                          "n_boot": da.N_BOOT, "seed": da.SEED, "verdict": v["D1"]}) as run:
+        run.log_table("d1_runs", [{"run": k, **{kk: (json.dumps(x) if isinstance(x, (list, dict)) else x)
+                                                for kk, x in r.items() if kk != "official"}}
+                                  for k, r in res["runs"].items()])
+        run.log_artifact_file(out_path, name=f"G2-D1-analysis-{primary}", artifact_type="diagnostic")
+        run.finalize(n_evaluated=len(base.image_ids), n_manifest=len(raw["items"]), metrics=metrics,
+                     allow_nan_keys=nan_keys)
+        print(f"[d1] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
     return 0
 
 
@@ -551,7 +707,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
     plan = make_plan(raw, args.z, args.num_shards, args.exhaustive)
     print(json.dumps({k: v for k, v in plan.items() if k != "shards"}
                      | {"shards": [{k: s[k] for k in ("shard_index", "n_frames", "n_windows", "est_hours")}
-                                   | {"n_seq": len(s["seq_ids"])} for s in plan["shards"]]}, indent=2))
+                                   | {"n_seq": len(s["seq_ids"]), "timeout_min_suggested": s["timeout_min_suggested"]}
+                                   for s in plan["shards"]]}, indent=2))
     return 0
 
 
@@ -587,6 +744,16 @@ def main() -> int:
     p.add_argument("--tag", required=True)
     p.add_argument("--stage", default="g2", choices=("debug", "g2"))
 
+    p = sub.add_parser("analyze")
+    common(p)
+    p.add_argument("--tags", nargs="+", default=[], help="merged zoom runs (tags under --out-dir), e.g. z2-roi")
+    p.add_argument("--primary", default=None, help="run whose R_rec decides the D1 band (default: first --tags)")
+    p.add_argument("--z1-tag", default=None, help="z = 1 grid run: D0 parity + t_eq re-selection bootstrap")
+    p.add_argument("--selector-tag", default=None, help="selector-oracle run at B = N_DD (delta for GO)")
+    p.add_argument("--self-test", action="store_true")
+    p.add_argument("--n-boot-self-test", type=int, default=400)
+    p.add_argument("--task-id", default="G2-D1-analysis-selftest")
+
     p = sub.add_parser("smoke")
     common(p)
     p.set_defaults(out_dir=Path("results/debug"))
@@ -602,6 +769,8 @@ def main() -> int:
         return cmd_plan(args)
     if args.cmd == "merge":
         return cmd_merge(args)
+    if args.cmd == "analyze":
+        return cmd_analyze(args)
     if args.cmd == "shard":
         if not 0 <= args.shard < args.num_shards:
             raise SystemExit("--shard must be in [0, --num-shards)")

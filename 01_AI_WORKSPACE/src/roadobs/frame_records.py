@@ -203,11 +203,17 @@ def read_shard(path: str | Path) -> dict[str, Any]:
 
 def merge_shards(shards: Sequence[Mapping[str, Any]], manifest_ids: Sequence[str],
                  same_keys: Sequence[str] = ("z", "mode", "thresholds", "t_star", "manifest_sha256", "plan_sha256",
-                                             "num_shards", "worker_git_sha")) -> list[dict[str, Any]]:
+                                             "num_shards", "worker_git_sha"),
+                 *, require_clean: bool = False) -> list[dict[str, Any]]:
     """Records of all shards in manifest order. Raises unless every manifest frame appears exactly once and the
-    shards agree on ``same_keys`` (same zoom, grid, manifest, shard plan and code)."""
+    shards agree on ``same_keys`` (same zoom, grid, manifest, shard plan and code). ``require_clean``: every shard
+    header must carry ``worker_git_dirty is False`` (production merges; audit #10, observation 3)."""
     if not shards:
         raise ValueError("no shards")
+    if require_clean:
+        dirty = [int(s.get("shard_index", -1)) for s in shards if s.get("worker_git_dirty") is not False]
+        if dirty:
+            raise AssertionError(f"shards {dirty} were not produced from a clean git tree (worker_git_dirty)")
     for k in same_keys:
         vals = {json.dumps(s.get(k), sort_keys=True) for s in shards}
         if len(vals) != 1:
