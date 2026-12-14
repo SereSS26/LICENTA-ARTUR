@@ -126,6 +126,10 @@ def phase_objective(phase: str) -> str:
 
 
 def run_claude_step(state: dict) -> tuple[bool, str]:
+    skip_until = state.get("claude_skip_until_utc")
+    if skip_until and utc_now() < skip_until:
+        return False, f"CLAUDE_COOLDOWN: waiting until {skip_until}"
+
     env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:/usr/local/cuda-13.2/bin:{os.environ.get('PATH', '')}"}
     phase = state["phase"]
     it = state["iteration"]
@@ -155,8 +159,12 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
     except subprocess.TimeoutExpired:
         return False, "Claude Opus timed out after 30 min."
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
+    combined = (res.stderr or "") + (res.stdout or "")
+    if "5-hour limit" in combined.lower() or "usage limit" in combined.lower() or "rate limit" in combined.lower():
+        # Sleep 30 min per check without tripping circuit breaker
+        return False, f"CLAUDE_COOLDOWN: {combined.strip()[-200:]}"
     if res.returncode != 0:
-        return False, f"Claude exit={res.returncode}: {(res.stderr or res.stdout)[-400:]}"
+        return False, f"Claude exit={res.returncode}: {combined[-400:]}"
     return True, f"Claude iter {it} OK -> {out_file.name} ({len(res.stdout)} chars)"
 
 
@@ -251,6 +259,12 @@ def run_once(force_no_wait: bool = False) -> int:
     ok_c, msg_c = run_claude_step(state)
     append_log(f"**Claude Opus (`xhigh`)** — {msg_c}")
     if not ok_c:
+        if msg_c.startswith("CLAUDE_COOLDOWN:"):
+            # Do not burn iteration numbers or trip circuit-breaker on quota cooldown
+            state["iteration"] = max(0, state["iteration"] - 1)
+            state["last_agent"] = "claude-cooldown"
+            save_state(state)
+            return 4
         state["consecutive_failures"] += 1
         state["last_agent"] = "claude-failed"
         save_state(state)
@@ -310,6 +324,8 @@ def main() -> int:
         state = load_state()
         if rc == 3:
             time.sleep(30)
+        elif rc == 4:
+            time.sleep(900)
         elif rc == 2:
             time.sleep(1800)
         elif rc != 0:

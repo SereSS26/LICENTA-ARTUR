@@ -96,9 +96,15 @@ def _make_pickle_module(mode: str, seen: set[tuple[str, str]], stubbed: set[tupl
             stubbed.add(ref)
             return type(f"Stub_{module}_{name}".replace(".", "_"), (_Stub,), {"_ref": ref})
 
+    def _refuse_legacy_load(*_args: Any, **_kwargs: Any) -> Any:
+        # torch only calls ``pickle_module.load`` on the legacy (pre-1.6, non-zip) path, which
+        # would bypass ``RestrictedUnpickler``. Refuse it explicitly (audit iter #4 §4) instead of
+        # relying on ``mmap=True`` rejecting non-zip files.
+        raise DisallowedGlobal("legacy (non-zip) checkpoint format refused by restricted loader")
+
     mod = types.ModuleType("roadobs_restricted_pickle")
     mod.Unpickler = RestrictedUnpickler  # type: ignore[attr-defined]
-    mod.load = pickle.load  # type: ignore[attr-defined]  # unused by torch zip path
+    mod.load = _refuse_legacy_load  # type: ignore[attr-defined]
     mod.__name__ = "roadobs_restricted_pickle"
     return mod
 

@@ -1,0 +1,489 @@
+{
+  "split": "RA-classic-60",
+  "source": "https://datasets-cvlab.epfl.ch/2019-road-anomaly/RoadAnomaly_jpg.zip",
+  "label_remap": {
+    "2": 1
+  },
+  "items": [
+    {
+      "image_id": "animals01_Guiguinto_railway_station_Calves",
+      "seq_id": "animals01_Guiguinto_railway_station_Calves",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals01_Guiguinto_railway_station_Calves.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals01_Guiguinto_railway_station_Calves.labels/labels_semantic.png",
+      "sha256": "163a7f97b9492017c56a683db6e02421ae5560e3128cc87d881ce668e877bf95",
+      "label_sha256": "c00e31e9397d5ebd1934fbbd957b7bdec1bc109ee6fa7f37b0b9e0f4d3361f74"
+    },
+    {
+      "image_id": "animals02_Zagori_On_the_road_to_Papigko",
+      "seq_id": "animals02_Zagori_On_the_road_to_Papigko",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals02_Zagori_On_the_road_to_Papigko.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals02_Zagori_On_the_road_to_Papigko.labels/labels_semantic.png",
+      "sha256": "beddf249f62613a9709260462d025e53eb11b81e614bb6fbf6209a2c3daa54bf",
+      "label_sha256": "e5149209378589dfa53f175659e652aef435583fef32e750682e589da4fa604f"
+    },
+    {
+      "image_id": "animals03_Zebras_in_the_road",
+      "seq_id": "animals03_Zebras_in_the_road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals03_Zebras_in_the_road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals03_Zebras_in_the_road.labels/labels_semantic.png",
+      "sha256": "f1d33b8a5b1e25a926dcf3260f61d895a7d2ad524a82aff4e3610db2d5de0c33",
+      "label_sha256": "e481887fab47e5fa497ffdde88bc8cdb464b4f2b8f77a321de9997cfe51c1788"
+    },
+    {
+      "image_id": "animals04_17_animal_casualties_so_far_in_2006",
+      "seq_id": "animals04_17_animal_casualties_so_far_in_2006",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals04_17_animal_casualties_so_far_in_2006.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals04_17_animal_casualties_so_far_in_2006.labels/labels_semantic.png",
+      "sha256": "e883d1f8089c898cfe62ebc76c23eb741766757faa7ed2ee509fc47d38b736c9",
+      "label_sha256": "bd52f1be9c74813bbf7e4058cd236e53996c66e33e17452d1fee2588aa68e19a"
+    },
+    {
+      "image_id": "animals05_cows_near_Phonsavan_Laos",
+      "seq_id": "animals05_cows_near_Phonsavan_Laos",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals05_cows_near_Phonsavan_Laos.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals05_cows_near_Phonsavan_Laos.labels/labels_semantic.png",
+      "sha256": "d854f7f00fd5b9d6f2e45d56fb3b5616b9f45f370a3fa01d3e7508c438b33778",
+      "label_sha256": "90a3528d81cfc9f522fdfb0158deb3453caa3dd8c3865ac0e609e2bc9981810b"
+    },
+    {
+      "image_id": "animals06_sheep_roads_lambs",
+      "seq_id": "animals06_sheep_roads_lambs",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals06_sheep_roads_lambs.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals06_sheep_roads_lambs.labels/labels_semantic.png",
+      "sha256": "925e2c0503d862d87bc33db17776d0ed6cdb02d467d75a830d0addd81e8e7c84",
+      "label_sha256": "1fa166bc9df96aa4bd736727c34fcdd25b53bcc477cfbf874c15d1464adeaab8"
+    },
+    {
+      "image_id": "animals07_Aihole_Pattadakal",
+      "seq_id": "animals07_Aihole_Pattadakal",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals07_Aihole_Pattadakal.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals07_Aihole_Pattadakal.labels/labels_semantic.png",
+      "sha256": "1efbe005b93297d820f55faf27c47c315ba2397fd4d6b1b478589cc13c835535",
+      "label_sha256": "3961e323f0cf479a952d10a489981e77bd9d5d04c61d0c34a4a2cabe6b4594f0"
+    },
+    {
+      "image_id": "animals08_on_the_main_street_of_village_Lin_Albania",
+      "seq_id": "animals08_on_the_main_street_of_village_Lin_Albania",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals08_on_the_main_street_of_village_Lin_Albania.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals08_on_the_main_street_of_village_Lin_Albania.labels/labels_semantic.png",
+      "sha256": "c759ca5fcc091882790cff0c6051e628e684c8f98d5e6006fb84e6229d523aa2",
+      "label_sha256": "7e93ea83372f0f39f8b6c286efdaffc679dce01dca854a99e1b4b3bdaaaf4c75"
+    },
+    {
+      "image_id": "animals09_working_together",
+      "seq_id": "animals09_working_together",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals09_working_together.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals09_working_together.labels/labels_semantic.png",
+      "sha256": "1a8e1b3e3eb6d8b5dffb1966d41bd9717f224be6109ce4fb834223fcab014f9b",
+      "label_sha256": "3f4cb3129bd12e024211e3cca426b523642530843eafb6bcfeb11d9ed0f807a3"
+    },
+    {
+      "image_id": "animals10_bovine_cattle_beside_road",
+      "seq_id": "animals10_bovine_cattle_beside_road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals10_bovine_cattle_beside_road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals10_bovine_cattle_beside_road.labels/labels_semantic.png",
+      "sha256": "49d4dc6f5cf5755eeac1d883f31636cc56398e002882b46e36cfcc143ffbff98",
+      "label_sha256": "ef9700a1a64ec59eaa6b21acd36e3e0c8913b263117783f46a6d5fe952152caa"
+    },
+    {
+      "image_id": "animals11_Cock_Pheasant_on_Romford_Road",
+      "seq_id": "animals11_Cock_Pheasant_on_Romford_Road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals11_Cock_Pheasant_on_Romford_Road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals11_Cock_Pheasant_on_Romford_Road.labels/labels_semantic.png",
+      "sha256": "0f84906445bfb21e7dc5e36855412b5e9508e2eba70e5392494534d4a3cfc52b",
+      "label_sha256": "10de881bee38974fb684b7d289f5445ca5a47abdedd57be6b65719222fb8ba45"
+    },
+    {
+      "image_id": "animals12_Collared_Peccary_crossing_the_road",
+      "seq_id": "animals12_Collared_Peccary_crossing_the_road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals12_Collared_Peccary_crossing_the_road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals12_Collared_Peccary_crossing_the_road.labels/labels_semantic.png",
+      "sha256": "23afc9ec30547b18d1b4897af36253bb95e576a2950889228fb7b0ce2c6b37e2",
+      "label_sha256": "a3ac4062bbddeaae46e34b130d817af9f80b1933fe1f6ca4dea1205bd0f2c28c"
+    },
+    {
+      "image_id": "animals13_jeune_bovin_sur_la_route",
+      "seq_id": "animals13_jeune_bovin_sur_la_route",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals13_jeune_bovin_sur_la_route.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals13_jeune_bovin_sur_la_route.labels/labels_semantic.png",
+      "sha256": "ae1e9fc1ce80bb51d95d5612991e8e28cde368122f7f9f1688a137063451405d",
+      "label_sha256": "a3b6e37fcf1e97c3eede1190e3511267201298311566954db82948c9df1282c8"
+    },
+    {
+      "image_id": "animals14_Dekemhare_Road",
+      "seq_id": "animals14_Dekemhare_Road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals14_Dekemhare_Road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals14_Dekemhare_Road.labels/labels_semantic.png",
+      "sha256": "5a287af4af8e0635df8e491d89d3df99e49a2b17a8d0c29a065cdc8e7110f043",
+      "label_sha256": "6bc70985eee1f5bca5d27280b6ca7c5c7ae0d4286efd8b2f300ab2e527ef85f5"
+    },
+    {
+      "image_id": "animals15_Doebeln_Pferdebahn",
+      "seq_id": "animals15_Doebeln_Pferdebahn",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals15_Doebeln_Pferdebahn.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals15_Doebeln_Pferdebahn.labels/labels_semantic.png",
+      "sha256": "a7f4931c3b2e6ba3747acd60fca99265d1e211a5067ed93ac8dee90a05bcceb3",
+      "label_sha256": "de1a1e7ad6ddcec482fbbdaf07ef9f4e1775467a8dbb13d0e1bda7f31133af2a"
+    },
+    {
+      "image_id": "animals16_Donkeys_of_Morocco",
+      "seq_id": "animals16_Donkeys_of_Morocco",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals16_Donkeys_of_Morocco.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals16_Donkeys_of_Morocco.labels/labels_semantic.png",
+      "sha256": "84a6ebb00ed219c4edb9f4011711ebc8cbc911527666682f24be402cec904618",
+      "label_sha256": "2ed4b815b926357b4c3c735b5c53598706827138a38cc80ef02e415d155a835b"
+    },
+    {
+      "image_id": "animals17_E6_near_Kvaenangen",
+      "seq_id": "animals17_E6_near_Kvaenangen",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals17_E6_near_Kvaenangen.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals17_E6_near_Kvaenangen.labels/labels_semantic.png",
+      "sha256": "3dcd90fb670ae63ec101185812d6ff9cc334754087a6fd94f31d4e55a2fb112e",
+      "label_sha256": "98d5fd0eaafbaaa357e31e5dc675d483d8ffd3a7d7ce8f672a2e406498cf2c9a"
+    },
+    {
+      "image_id": "animals18_Goose_on_the_road_Memphis",
+      "seq_id": "animals18_Goose_on_the_road_Memphis",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals18_Goose_on_the_road_Memphis.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals18_Goose_on_the_road_Memphis.labels/labels_semantic.png",
+      "sha256": "7cd80ff00e44a7f7cf0efa5677e4f6d4d688bfa0803abcb48dfa8df11d976b34",
+      "label_sha256": "9cc024787076ada445edcba556cb41c4dc270319d62bd4f03b29dc682c5f5189"
+    },
+    {
+      "image_id": "animals19_Porte_de_Roubaix",
+      "seq_id": "animals19_Porte_de_Roubaix",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals19_Porte_de_Roubaix.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals19_Porte_de_Roubaix.labels/labels_semantic.png",
+      "sha256": "87c16784841feb5d3e9741f435a40d494041daf239414dcbb15eb3b5c8e05e99",
+      "label_sha256": "2d4ddc658cd78ff4a36672bdc6e550fa4f12e6f250bd14da774563781dccd2fe"
+    },
+    {
+      "image_id": "animals20_Marcassin_Conchiglio",
+      "seq_id": "animals20_Marcassin_Conchiglio",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals20_Marcassin_Conchiglio.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals20_Marcassin_Conchiglio.labels/labels_semantic.png",
+      "sha256": "94e627a1c2b7bb6df677414009646d637d787dfb5ecc9340c48351d35649f665",
+      "label_sha256": "aaf1862325cecab4adc5c1acb242962885c8d17762f36ce630e2e79de05d6128"
+    },
+    {
+      "image_id": "animals21_On_The_Road_to_Gondar_Ethiopia",
+      "seq_id": "animals21_On_The_Road_to_Gondar_Ethiopia",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals21_On_The_Road_to_Gondar_Ethiopia.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals21_On_The_Road_to_Gondar_Ethiopia.labels/labels_semantic.png",
+      "sha256": "910c51680b8c47dfdb1512529ddc15a5d61fe893f6392bd8f9ce05320e1f6e1f",
+      "label_sha256": "6aafb193b39a8f69b210782266d2e6983864f1f3495da52a151f587967edd93a"
+    },
+    {
+      "image_id": "animals22_red_fox_on_road",
+      "seq_id": "animals22_red_fox_on_road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals22_red_fox_on_road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals22_red_fox_on_road.labels/labels_semantic.png",
+      "sha256": "85594e749b7cab859745541d207f8c4b1b47c3d28f976b1b42718bc376ba5840",
+      "label_sha256": "484efe6bfdf19a7b9ff5470728daf63c983f9c5dd664dba00befdbaf3094cb5c"
+    },
+    {
+      "image_id": "animals23_rhino_crossing_road",
+      "seq_id": "animals23_rhino_crossing_road",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals23_rhino_crossing_road.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals23_rhino_crossing_road.labels/labels_semantic.png",
+      "sha256": "2182f0f21c5c47b7571c1c2bf8b4380bb4bad8428b63bd3eedd7958e11554572",
+      "label_sha256": "dddf966deccfdde847f42ca48d0fe428ff12ef56f78a45eb6cc095249f9af566"
+    },
+    {
+      "image_id": "animals24_Sheep_Herders_Block_the_Road_Kaleybar_to_Eskanlu",
+      "seq_id": "animals24_Sheep_Herders_Block_the_Road_Kaleybar_to_Eskanlu",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals24_Sheep_Herders_Block_the_Road_Kaleybar_to_Eskanlu.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals24_Sheep_Herders_Block_the_Road_Kaleybar_to_Eskanlu.labels/labels_semantic.png",
+      "sha256": "abcf9be9195ca84fda6137c9b5e95f13f355b2254186c7d5c6f1155f2786d46b",
+      "label_sha256": "fe52a03a43229296ace9a156c068902d487a20d080af9377774f5848c383f256"
+    },
+    {
+      "image_id": "animals25_jablonna_dziki",
+      "seq_id": "animals25_jablonna_dziki",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals25_jablonna_dziki.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals25_jablonna_dziki.labels/labels_semantic.png",
+      "sha256": "734a47924a6b2a7b895491d670b88144f9c9e773ecb705d42fd33b2be8b8a7a3",
+      "label_sha256": "a21889bea0a09fced0042a325818f8e1299c991342208d106ba4cc13a0facbfe"
+    },
+    {
+      "image_id": "animals26_Unnamed_Road_Kazakhstan",
+      "seq_id": "animals26_Unnamed_Road_Kazakhstan",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals26_Unnamed_Road_Kazakhstan.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals26_Unnamed_Road_Kazakhstan.labels/labels_semantic.png",
+      "sha256": "e9595f12c4838fc1bbab431d7265b501fba2959c3f734b0dc01bbddde1bc8038",
+      "label_sha256": "0f3fcb7848a92b8ac48971a8c629311bfbdf5f20a35544ba2803b7d429a887c3"
+    },
+    {
+      "image_id": "animals27_wildlife_bear",
+      "seq_id": "animals27_wildlife_bear",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals27_wildlife_bear.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals27_wildlife_bear.labels/labels_semantic.png",
+      "sha256": "6d11ce666ebacdf53a810fc8097803f9badc6dab9fe7fdbac195a2b7196ed5e8",
+      "label_sha256": "c428955ec9b4f52bd912b5f3f686ed59bd78ff8e7392366efd0f5ba9b88f8b9a"
+    },
+    {
+      "image_id": "animals28",
+      "seq_id": "animals28",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals28.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals28.labels/labels_semantic.png",
+      "sha256": "08f8485f6fd9781f4c909f0e0cbb772327d4f81c8021ecd594bf6e97d3ff39b8",
+      "label_sha256": "5591c0ab5d2f6467e0ccf2a8f2e75abfbc339f6953c84441550266c4192468de"
+    },
+    {
+      "image_id": "animals29_Zebra_Crossing_Abbey_Road_Style",
+      "seq_id": "animals29_Zebra_Crossing_Abbey_Road_Style",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals29_Zebra_Crossing_Abbey_Road_Style.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals29_Zebra_Crossing_Abbey_Road_Style.labels/labels_semantic.png",
+      "sha256": "ee6a3a7e9a65ad71311c9744aea50b5aa017a246f8baefe420672f21746ef497",
+      "label_sha256": "06133129bd6c9496c3dde33467cd27df4b2467b612f20cf9b2502945fd3846ae"
+    },
+    {
+      "image_id": "animals30",
+      "seq_id": "animals30",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals30.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals30.labels/labels_semantic.png",
+      "sha256": "23f1ad42259d88790e38986f5fe8e2924a029eb4a6bc4cf069fa3deb3c0e8402",
+      "label_sha256": "71203015cb7941fcd0cd419840eccfa7e85eae0b2328c51cd966cfd99638b839"
+    },
+    {
+      "image_id": "animals31_deer",
+      "seq_id": "animals31_deer",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals31_deer.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/animals31_deer.labels/labels_semantic.png",
+      "sha256": "b6d1a9d855b4c96f97c6efa333a70d9f95cd11fd058a6640ea95559ad55c74a0",
+      "label_sha256": "40967558a66e79536fa7a9943e63391f45cd9210ae462497b24e3344917c1baf"
+    },
+    {
+      "image_id": "cones01_Beeston_MMB_A6_Middle_Street",
+      "seq_id": "cones01_Beeston_MMB_A6_Middle_Street",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones01_Beeston_MMB_A6_Middle_Street.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones01_Beeston_MMB_A6_Middle_Street.labels/labels_semantic.png",
+      "sha256": "a76b7006f54d25c329271c13884fb8d973f69b298bd1c65945e6e6dab8c8691d",
+      "label_sha256": "b611cdc36ee79f3d8495860211dabb860b9ca250394c0ac589e5198547395694"
+    },
+    {
+      "image_id": "cones02_Broadmoor_Manhole_Cones",
+      "seq_id": "cones02_Broadmoor_Manhole_Cones",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones02_Broadmoor_Manhole_Cones.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones02_Broadmoor_Manhole_Cones.labels/labels_semantic.png",
+      "sha256": "ba3d2e28bb175eb0af6c8a70c8896e35281c18032a77bc9ebe39743be4f80dd6",
+      "label_sha256": "a72717441b2705fde619f48f0330b1133962c6cf3fc81f37967d1fdd2b536cab"
+    },
+    {
+      "image_id": "cones03_Bang_Na_Trat_Highway",
+      "seq_id": "cones03_Bang_Na_Trat_Highway",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones03_Bang_Na_Trat_Highway.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones03_Bang_Na_Trat_Highway.labels/labels_semantic.png",
+      "sha256": "82036e09fd0bfb25d7b6e6fee7c332da4f070e3f929051af4c1cb828e98b593b",
+      "label_sha256": "6177770df2103e02a65ee0824c2933aaffde52053bced70231121b477ee93263"
+    },
+    {
+      "image_id": "cones04_Federation",
+      "seq_id": "cones04_Federation",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones04_Federation.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones04_Federation.labels/labels_semantic.png",
+      "sha256": "9513a0940616319846bb38b748fb35fe58aba17cf535299a309cdae31e35f38b",
+      "label_sha256": "08cbbc9b68ee92aac2d22dbb091de30f62943238fb248f505ab60ddb178dea34"
+    },
+    {
+      "image_id": "cones05_Corner_of_Kingsley_Park",
+      "seq_id": "cones05_Corner_of_Kingsley_Park",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones05_Corner_of_Kingsley_Park.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones05_Corner_of_Kingsley_Park.labels/labels_semantic.png",
+      "sha256": "3df7e0ece756fa978821a0c554babe9eed668d47af17e954502cfaacfa4f76a6",
+      "label_sha256": "ae68bd773fa6acbc61ed2e82008f90f2ca7dd98b92d6d7427b1036d886aa906c"
+    },
+    {
+      "image_id": "cones06_VnA_traffic_cones",
+      "seq_id": "cones06_VnA_traffic_cones",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones06_VnA_traffic_cones.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones06_VnA_traffic_cones.labels/labels_semantic.png",
+      "sha256": "fbd31af8c91b7e6b01e933dc1a0029cdf62809dfa16fdd398f1276054271112d",
+      "label_sha256": "4379d2ea13778d80247f89ab1b81835dc383e51c4500437052bdbedc539bb6b0"
+    },
+    {
+      "image_id": "cones07",
+      "seq_id": "cones07",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones07.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones07.labels/labels_semantic.png",
+      "sha256": "0fc3e9d6999cf08456ef04b7399cc8da107ef0e649fe316846e22919da39fd8b",
+      "label_sha256": "1d6a3a23389e713b644d4388bd870c00fa01771aca36f307591d1168bcb72321"
+    },
+    {
+      "image_id": "cones08_can",
+      "seq_id": "cones08_can",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones08_can.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/cones08_can.labels/labels_semantic.png",
+      "sha256": "70454604ed549f38f2312c1c046fd8091a79d323f9adddfa1f3aa0fcc384e994",
+      "label_sha256": "3d2f9d30f341f9216078b95790e807990ad6fda6eecd66d9397ccd472ad7ab3d"
+    },
+    {
+      "image_id": "lost_tires03",
+      "seq_id": "lost_tires03",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires03.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires03.labels/labels_semantic.png",
+      "sha256": "5ecebc4b0ae7256b87ef625ceefb630d925b180e2b353cda1b9164a8867c1d64",
+      "label_sha256": "ad91ddec27634256e3b2b8140d9ddeb9a0addabf577789a90a6fd39f249ab217"
+    },
+    {
+      "image_id": "lost_tires08",
+      "seq_id": "lost_tires08",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires08.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires08.labels/labels_semantic.png",
+      "sha256": "d8ea33e956adf39fca7bc8ca5dde29c4b2db31b07a720ba3b61fefad3464d9c7",
+      "label_sha256": "e27d77b0748575e8a3e84b7227d3bdc7f379dcfbc94eda13ba30ed677a9b99aa"
+    },
+    {
+      "image_id": "lost_tires09",
+      "seq_id": "lost_tires09",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires09.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/lost_tires09.labels/labels_semantic.png",
+      "sha256": "ba3ab08decef8ef044cc75c0325a7f04bf655b01dde77a8579c67ff58ebfea22",
+      "label_sha256": "96f3892d2b5e193188c85642810cc67847d862c3569b30fc6cf122f2d3f93388"
+    },
+    {
+      "image_id": "obstacles01_boulder",
+      "seq_id": "obstacles01_boulder",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles01_boulder.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles01_boulder.labels/labels_semantic.png",
+      "sha256": "c2cf6acc7088b5643bb2a105c1432e71da0bfc6e8babb6101a481bb192ce6c0c",
+      "label_sha256": "709808c51756c22125184d2a0221d5a2385f593a25b4a8f17324f842aa93314f"
+    },
+    {
+      "image_id": "obstacles02_rock",
+      "seq_id": "obstacles02_rock",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles02_rock.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles02_rock.labels/labels_semantic.png",
+      "sha256": "51864e988adb692a6b8c399e3c69ac395631f41920b96ea4c70ae847a393ad7c",
+      "label_sha256": "897e85f7b67afcbaecf21b9aac44bab8f0cbd0a7b4996d02e9f7b01f823f8183"
+    },
+    {
+      "image_id": "obstacles03_cardboard_czech_hedgehog",
+      "seq_id": "obstacles03_cardboard_czech_hedgehog",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles03_cardboard_czech_hedgehog.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles03_cardboard_czech_hedgehog.labels/labels_semantic.png",
+      "sha256": "59f4ac49f861b85f57e74cad99d2b770fe411ebe7ebe8a5db8d887a8420040b5",
+      "label_sha256": "76d9a7e0fe3e2555e373d7fafbff4950e36b20947658c886457e71c679dc89d6"
+    },
+    {
+      "image_id": "obstacles04_cardboard_czech_hedgehog",
+      "seq_id": "obstacles04_cardboard_czech_hedgehog",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles04_cardboard_czech_hedgehog.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles04_cardboard_czech_hedgehog.labels/labels_semantic.png",
+      "sha256": "caa0e656b0b6f1263cb28a5d6756b737e351585667990a4e0352d0682bd7e139",
+      "label_sha256": "456d767be875fe0fd8a930c5f9da4e781bfd9aff1592ae1ba84cf87a814228d4"
+    },
+    {
+      "image_id": "obstacles05_cardboard_czech_hedgehog",
+      "seq_id": "obstacles05_cardboard_czech_hedgehog",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles05_cardboard_czech_hedgehog.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles05_cardboard_czech_hedgehog.labels/labels_semantic.png",
+      "sha256": "c61842dce420a00cabcb8d08efa63472dea2dc19dc0b32bb5cd8f5908defebee",
+      "label_sha256": "23a8a4eadf4680231f76701d7fa1ef376e20fb87f83bfa687385a6d275d99934"
+    },
+    {
+      "image_id": "obstacles06_cardboard_czech_hedgehog",
+      "seq_id": "obstacles06_cardboard_czech_hedgehog",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles06_cardboard_czech_hedgehog.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles06_cardboard_czech_hedgehog.labels/labels_semantic.png",
+      "sha256": "26c1cf42ed414b94d5bcecf4fd3fdc278495af5f450f5fee99289965ae8494c7",
+      "label_sha256": "abb2b3f89b2824809d983aea211710dacaa4e8cf78a2f27f07b56fe816d8db17"
+    },
+    {
+      "image_id": "obstacles07_czech_hedgehog",
+      "seq_id": "obstacles07_czech_hedgehog",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles07_czech_hedgehog.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles07_czech_hedgehog.labels/labels_semantic.png",
+      "sha256": "45f08a46e6f261b438d8d3475161739ed63b7cb8365f67be6bd0332a7851af4b",
+      "label_sha256": "3730a898cb216a8b9f64d195d0a5c68ab94b2e16b84ff0fda359d1655face092"
+    },
+    {
+      "image_id": "obstacles08_boulder2",
+      "seq_id": "obstacles08_boulder2",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles08_boulder2.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles08_boulder2.labels/labels_semantic.png",
+      "sha256": "7ebddad109f5567f59ab7be6ae73752d3a976842774ac029d6b7fe4cdfd0c3a1",
+      "label_sha256": "f6d9274900f15b13235ce9564bfa5d8852934e724de2671f7051f02ba3fda487"
+    },
+    {
+      "image_id": "obstacles09_boulder3",
+      "seq_id": "obstacles09_boulder3",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles09_boulder3.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles09_boulder3.labels/labels_semantic.png",
+      "sha256": "30fc22d73d36cf39001319d69d13bf7c62cee4030282af39f0d25ced0e07274b",
+      "label_sha256": "3bbf3e62a338c120eaa686f257b99c1556e40d0128e3a828e699368d79cfa9e7"
+    },
+    {
+      "image_id": "obstacles10_boulder4",
+      "seq_id": "obstacles10_boulder4",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles10_boulder4.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles10_boulder4.labels/labels_semantic.png",
+      "sha256": "43929f28343eca2fd751c9a09ba9bc4a5e636e47496fef388f1b789efd0ce928",
+      "label_sha256": "638aae16f2be73f4c05fe3845daf44e0683dd4d189431cc60f9821193c864952"
+    },
+    {
+      "image_id": "obstacles11_boulder5",
+      "seq_id": "obstacles11_boulder5",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles11_boulder5.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles11_boulder5.labels/labels_semantic.png",
+      "sha256": "bed098e36513eb5fae54187e7acbbf90056da1f527d90e4287c9ead5238d6860",
+      "label_sha256": "b608df73f557aec6d9bf4f69d2d8baf065ec8217d29d04038468482ffee1799c"
+    },
+    {
+      "image_id": "obstacles12_rocks2",
+      "seq_id": "obstacles12_rocks2",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks2.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks2.labels/labels_semantic.png",
+      "sha256": "75d8a89792ddbdb66c806c0780a75e341e85e53e171a9dc1c35c487a56b210f3",
+      "label_sha256": "f4f891cf0648b6874dd286913fbaee27f6c9775d7bab188fef7819690d4541e5"
+    },
+    {
+      "image_id": "obstacles12_rocks4",
+      "seq_id": "obstacles12_rocks4",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks4.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks4.labels/labels_semantic.png",
+      "sha256": "68e786f3c9a103105fbcce6864ecc3ec1290fa4264ff0016eda7b2279814e188",
+      "label_sha256": "aeb3f90ffa8d45bd8f619e87adfbc7dc94ca90bc7b0455c95b89796d2a5df1de"
+    },
+    {
+      "image_id": "obstacles12_rocks5",
+      "seq_id": "obstacles12_rocks5",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks5.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks5.labels/labels_semantic.png",
+      "sha256": "8e668306854d1ae51b615439a9a6e847c12219f1d61e232703b2c9d9270f2c35",
+      "label_sha256": "70266b9ecace41d6004fac49da36848b0147cd58dcf061dabd1d5bc885cd92cd"
+    },
+    {
+      "image_id": "obstacles12_rocks6",
+      "seq_id": "obstacles12_rocks6",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks6.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/obstacles12_rocks6.labels/labels_semantic.png",
+      "sha256": "fade1a8a9c660f90dc2d18141246b2d3a915a803d4d4c2835a0b2472265ac359",
+      "label_sha256": "d5b44caed53e876470efa5059922a547790e2f384a9490a08a7d2550e1ba4d86"
+    },
+    {
+      "image_id": "vehicle01_man_carrying_dry_grass_on_bicycle",
+      "seq_id": "vehicle01_man_carrying_dry_grass_on_bicycle",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle01_man_carrying_dry_grass_on_bicycle.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle01_man_carrying_dry_grass_on_bicycle.labels/labels_semantic.png",
+      "sha256": "64946a4648b0ce88dfec697aa90179df93164a5b9736734f9a00950d02408dd2",
+      "label_sha256": "74d21663e38e31d7da61c90c63cb9e5e2c3cc2a580fd4269215b168b7587060e"
+    },
+    {
+      "image_id": "vehicle02_Broadmoor_Cones_Skidloader",
+      "seq_id": "vehicle02_Broadmoor_Cones_Skidloader",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle02_Broadmoor_Cones_Skidloader.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle02_Broadmoor_Cones_Skidloader.labels/labels_semantic.png",
+      "sha256": "2d33b7923315f602f8f345f81c98986332ab333d2e36a6f6c52820715d49b137",
+      "label_sha256": "c841d139e8bb0a2306cb34a7a528addb63d75bc2491902d8a9aeb5c96744aa68"
+    },
+    {
+      "image_id": "vehicle03_Fuhrwerke_in_China",
+      "seq_id": "vehicle03_Fuhrwerke_in_China",
+      "image": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle03_Fuhrwerke_in_China.jpg",
+      "label": "data/RoadAnomaly/RoadAnomaly_jpg/frames/vehicle03_Fuhrwerke_in_China.labels/labels_semantic.png",
+      "sha256": "308e44285fe4a846249d665a77fffa38c52ba5e395fe5de2c62ba0b66855bd88",
+      "label_sha256": "5aed7563a7739a029e779be17be3853fcc46eca52c920e8af1ae53775fa6ec2e"
+    }
+  ]
+}

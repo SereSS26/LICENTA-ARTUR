@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "algorithm": "sha256",
+  "generated_at_utc": "2026-12-14T13:46:39Z",
+  "generated_by": "ai",
+  "decision": null,
+  "roots": {
+    "eval": {
+      "tree_sha256": "cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea",
+      "n_files": 1,
+      "files": {
+        "eval/smiyc_wrapper.py": "25197d17d74a9b68bd305c444a9127088c1a65c314597004c29a28d168e32bee"
+      }
+    },
+    "manifests": {
+      "tree_sha256": "f2ef8f51b6d60058743e33df2e9e38273b8e40890ae093c59273e8a3445345d6",
+      "n_files": 5,
+      "files": {
+        "manifests/local_archives.json": "4604eb9eb195a044c3cff32bc7febed799c8a74ec311e552817552e85423be62",
+        "manifests/road_anomaly_60.json": "57cb0a9b90e1d0a26327ddc17171ccc592c2666948bf705f012f7353a107ae25",
+        "manifests/smiyc_at_val_10.json": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "manifests/smiyc_ot_val_30.json": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "manifests/third_party_pins.json": "a1a8a8c4d075897aceb443a33e8265f2d2fedf050dcae6de9997742710b755af"
+      }
+    }
+  }
+}

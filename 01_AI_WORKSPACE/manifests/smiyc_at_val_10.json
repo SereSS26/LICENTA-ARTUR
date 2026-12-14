@@ -1,0 +1,87 @@
+{
+  "split": "SMIYC-AT-val-10",
+  "source": "https://zenodo.org/api/records/5270237/files/dataset_AnomalyTrack.zip/content",
+  "label_remap": {},
+  "items": [
+    {
+      "image_id": "validation0000",
+      "seq_id": "validation0000",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0000.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0000_labels_semantic.png",
+      "sha256": "7691f950882380e26c9a46778d632c17c858dbae1448a69a39a178c1be54c78e",
+      "label_sha256": "7ae54327306f08b530306601e05e55bd06914e8e9d6c6eac0a6537affc02f6e9"
+    },
+    {
+      "image_id": "validation0001",
+      "seq_id": "validation0001",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0001.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0001_labels_semantic.png",
+      "sha256": "0529b2e290955f21838c61ff5979a0c15bdf2d5d16f9b6ca786d6e488c35d107",
+      "label_sha256": "d52a6c7adee6b8319aab825301e2f122d18c59a43006570f76554851e8b1c7bd"
+    },
+    {
+      "image_id": "validation0002",
+      "seq_id": "validation0002",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0002.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0002_labels_semantic.png",
+      "sha256": "42164c1a1cc5a71351475625a7ed90539806a23d8d965b183aea7ccae9e72fe6",
+      "label_sha256": "035b8dc7008dd21bab699b376d2a4b4d6f3f41dbdc2cb30dc82970a61c2a58e8"
+    },
+    {
+      "image_id": "validation0003",
+      "seq_id": "validation0003",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0003.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0003_labels_semantic.png",
+      "sha256": "a65503394f586e1a497f6cde0be8daf72ce4ad2f3c624d1a05267f7e5515df7c",
+      "label_sha256": "1c5a6c85302b23fa452ad53529e77ad4c13c199c6ff40675ddf680125fbf861f"
+    },
+    {
+      "image_id": "validation0004",
+      "seq_id": "validation0004",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0004.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0004_labels_semantic.png",
+      "sha256": "4ca21975e6f2275c3659565a747a360c0e7f3962f8b4a8ad591bd85c22a74a62",
+      "label_sha256": "9c269037db09c4ff4c7f31a57ccc1dd14651b29c771cc977a6e9a3ce2f8c1a09"
+    },
+    {
+      "image_id": "validation0005",
+      "seq_id": "validation0005",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0005.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0005_labels_semantic.png",
+      "sha256": "b29c799e29074093de1707b87dd0096025562d112cc44aad4da4e78d690d5b80",
+      "label_sha256": "a261c6fbbed6d11b896a066e42cbc07dde4206a40f785de19a03a8147406da43"
+    },
+    {
+      "image_id": "validation0006",
+      "seq_id": "validation0006",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0006.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0006_labels_semantic.png",
+      "sha256": "16da4173d2f3d141c4748ecca10c7cba5adf4c1424c961220f5c1e3552a831ac",
+      "label_sha256": "c3b82f2a2496ddd3dfe66b7d903b3f7585b58a2c10857a50a526cfc0d27d08f1"
+    },
+    {
+      "image_id": "validation0007",
+      "seq_id": "validation0007",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0007.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0007_labels_semantic.png",
+      "sha256": "6a4011e6b5b7283b411f397279064f930c466917792423cb43ce34eb47717a07",
+      "label_sha256": "bd006d6803547a0722ad6077ebc993c03c4690239ded9c011f34c65824a2f837"
+    },
+    {
+      "image_id": "validation0008",
+      "seq_id": "validation0008",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0008.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0008_labels_semantic.png",
+      "sha256": "739ad9ad7247ad3d0dac94ed46977c447af5042ccb9120f2fbb8b5d4125cd8fc",
+      "label_sha256": "c2c0eb4856f42cfe06ef03230559cdba1c2a34d4fb8ff7cc11cde317d024c3d1"
+    },
+    {
+      "image_id": "validation0009",
+      "seq_id": "validation0009",
+      "image": "data/SMIYC/dataset_AnomalyTrack/images/validation0009.jpg",
+      "label": "data/SMIYC/dataset_AnomalyTrack/labels_masks/validation0009_labels_semantic.png",
+      "sha256": "dbb9b85b284c2c06e81511cc020b3ce9dfecf75a0c6464fdf7661fcdbdbc7c74",
+      "label_sha256": "d8a37712dec433fb40ac5ce6055f37c10c82fdd17ca03710b9d9df39821c65c3"
+    }
+  ]
+}

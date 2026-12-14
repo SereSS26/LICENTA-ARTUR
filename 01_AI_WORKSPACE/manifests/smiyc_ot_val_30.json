@@ -1,0 +1,247 @@
+{
+  "split": "SMIYC-OT-val-30",
+  "source": "https://zenodo.org/api/records/5281633/files/dataset_ObstacleTrack.zip/content",
+  "label_remap": {},
+  "items": [
+    {
+      "image_id": "validation_10",
+      "seq_id": "validation_10",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_10.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_10_labels_semantic.png",
+      "sha256": "ced07d3dea1d52b4b33e9ca4e8ce81b1ea5b0f6ef4806abb95c8e86d53e3deac",
+      "label_sha256": "86e8ec97e80026397c7976834d4319f57c5517b482ce5811f3e92523ae91fb7f"
+    },
+    {
+      "image_id": "validation_11",
+      "seq_id": "validation_11",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_11.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_11_labels_semantic.png",
+      "sha256": "b37d48ec494405bc6584fe5c9215113d6f5e40ac1b1e29a630ffbe1c2fffa8ce",
+      "label_sha256": "edcf90dfa01dbe1e253e81e6bdeaaeac68dc251307f1ee152d8c03e1fd18568a"
+    },
+    {
+      "image_id": "validation_12",
+      "seq_id": "validation_12",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_12.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_12_labels_semantic.png",
+      "sha256": "d353e8054f530f055f83444955b3a57be6c42924112071eb617f38df6a508a94",
+      "label_sha256": "f91d7c950b4c99ae6270bc2f127425e95a3f469e3ac8e8d0a19aa23af871ee4d"
+    },
+    {
+      "image_id": "validation_13",
+      "seq_id": "validation_13",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_13.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_13_labels_semantic.png",
+      "sha256": "433721bbc92140ea08228533c8bd390eba900a9c2090df4b199af6809ded6910",
+      "label_sha256": "cb7687809cd03117073d7b5d7bf37351999ff470474587e49420ff0e9f645004"
+    },
+    {
+      "image_id": "validation_14",
+      "seq_id": "validation_14",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_14.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_14_labels_semantic.png",
+      "sha256": "83c3be999b7e1896e2cc71a8674a7af53b08d84dd88fe7710d95d27b6d1284d3",
+      "label_sha256": "6d8ea25193647ac9c329027294606b61d951690acde23ea6a2b63390b3484c24"
+    },
+    {
+      "image_id": "validation_15",
+      "seq_id": "validation_15",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_15.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_15_labels_semantic.png",
+      "sha256": "7960a3860b1c1998d1b1ee5b7a7b6d5f03ff1b8434b2b53ced9e1a79d1d57e32",
+      "label_sha256": "7c24aa64778140638b6aaa7b8591762fe047ed9f243f62262dc8239d3fe29c77"
+    },
+    {
+      "image_id": "validation_16",
+      "seq_id": "validation_16",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_16.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_16_labels_semantic.png",
+      "sha256": "a4bf23ffe9290c3b9f4b997adf37bc1824cbf6f1f2f8a5aba39c038e08993379",
+      "label_sha256": "3701ba4ac1bd091643e32be9666847ba0ebfe9029b63e8475eadf3aa792e592a"
+    },
+    {
+      "image_id": "validation_17",
+      "seq_id": "validation_17",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_17.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_17_labels_semantic.png",
+      "sha256": "b94bc6b8257cd6746919a9d7d563f41adcfceb6953b782f9ae3f5744de4018fe",
+      "label_sha256": "b48dbf45034eb925c6848585ea62c1efe248f4adc9752a44fbbbd315521eaf73"
+    },
+    {
+      "image_id": "validation_18",
+      "seq_id": "validation_18",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_18.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_18_labels_semantic.png",
+      "sha256": "ec789581c2d0fc01485ef1ed6f9e0d79df5da4a6210b47adec4f4cf4e541a9f6",
+      "label_sha256": "991f15953438a83a61b7a7dc9a62b6a771468229f0d58d5ebdcd6d6309c4a232"
+    },
+    {
+      "image_id": "validation_1",
+      "seq_id": "validation_1",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_1.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_1_labels_semantic.png",
+      "sha256": "e4b61b18197051912371aa3fb542d9dc7aa6a650eef1cff9deb5c8595f77d94c",
+      "label_sha256": "bac79c54c48fe86097b31e7234ac9f48c11c7b2a891bf6ab648afe12b852233f"
+    },
+    {
+      "image_id": "validation_20",
+      "seq_id": "validation_20",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_20.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_20_labels_semantic.png",
+      "sha256": "fb6ae21815f0747c45b388174a8e971ea123f3b2743a24c92c0db23794e31445",
+      "label_sha256": "799a766e7c84fdff739827e344360ee97e9337fc6135e8eb87b345e47240d272"
+    },
+    {
+      "image_id": "validation_2",
+      "seq_id": "validation_2",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_2.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_2_labels_semantic.png",
+      "sha256": "0321c083693956a03990809ce37944d68812f406ed92d7ff07cb7dff128be931",
+      "label_sha256": "bf9d9871be2d6cd4e1a10438fe361ba6bd57fd3c461c1817ba6a78370a6ff10e"
+    },
+    {
+      "image_id": "validation_30",
+      "seq_id": "validation_30",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_30.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_30_labels_semantic.png",
+      "sha256": "9f64ff1a7d4997c69e00d36a570efa5138ce7acde2db936f80f4520da0d38744",
+      "label_sha256": "99d1dc38e970e1c2a0fe65261dee96f59db7f44c2a5b0373dd860b649abba351"
+    },
+    {
+      "image_id": "validation_31",
+      "seq_id": "validation_31",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_31.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_31_labels_semantic.png",
+      "sha256": "ba204a7f73a122164437185fd14f0a0d16dfd54dfb4eec25f78b38389531ca3b",
+      "label_sha256": "5460e1c719113b5b1b40b47e5117545ede78e387fb1bce68d08a9817811311fa"
+    },
+    {
+      "image_id": "validation_32",
+      "seq_id": "validation_32",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_32.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_32_labels_semantic.png",
+      "sha256": "4c1155db0614001007d93b4fd23693e5934d997276873176ce37f0509132e822",
+      "label_sha256": "7013844bfd91eed8181f024dfadbff27d801b1f2e43239668ce649f9fc732227"
+    },
+    {
+      "image_id": "validation_33",
+      "seq_id": "validation_33",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_33.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_33_labels_semantic.png",
+      "sha256": "c180bf61bed336932724b74be259272369eeeac1d062a4b6fcea3c27839a4de2",
+      "label_sha256": "9dfa17d3557824e06d91fb87f59f90011f5a83ee5e99c649996759112175f4f7"
+    },
+    {
+      "image_id": "validation_34",
+      "seq_id": "validation_34",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_34.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_34_labels_semantic.png",
+      "sha256": "3234828ac0fe48acdfd3f465c7c5d110966e226bce1056f38bc38a39e1f35be2",
+      "label_sha256": "866916f08840e5a142ad88297514ee1e6d0932b7c4d17de55d9c8ae2e48cd699"
+    },
+    {
+      "image_id": "validation_35",
+      "seq_id": "validation_35",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_35.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_35_labels_semantic.png",
+      "sha256": "e3cbeb81a675f6872ecc99c6721e21b1fed09150c24da8281a69340e9e253005",
+      "label_sha256": "e1179a21d03fcf893ec688b3556d518dc502e34af6fc6c01ff3ea3675454c52b"
+    },
+    {
+      "image_id": "validation_36",
+      "seq_id": "validation_36",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_36.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_36_labels_semantic.png",
+      "sha256": "7b1540468347c1a43feee5a5e8ea736b8b77afbd760255be383554cf62d64607",
+      "label_sha256": "1a086109bc20016f62d5fedde7ddde681a85ea9bcfe5b2e362e87c71c1f83ff3"
+    },
+    {
+      "image_id": "validation_37",
+      "seq_id": "validation_37",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_37.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_37_labels_semantic.png",
+      "sha256": "17f6c4ad212b1c1c3b1dfa9551346f31a5a19bc7d20f772d27adddd40406ca8f",
+      "label_sha256": "d6fd8d74a26bd0b8b53379e5212245f0c72988c7f06a009c0cc7ae57c6d18efb"
+    },
+    {
+      "image_id": "validation_38",
+      "seq_id": "validation_38",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_38.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_38_labels_semantic.png",
+      "sha256": "46e80b8303d2c9d4c2c9a125a968d8f73cf788622828b488f33654fc157f9b96",
+      "label_sha256": "418359a895a6d7e2f9a9439bc34bab99f1c41680268f475fc889ed134a91717b"
+    },
+    {
+      "image_id": "validation_39",
+      "seq_id": "validation_39",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_39.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_39_labels_semantic.png",
+      "sha256": "2ee24a72e5c583f1e8b10ba41cde792a48dbf73fc4beafbccc8ea58a737ed94e",
+      "label_sha256": "59c67f203f9bf35ccc1e2ff93f61acf1e2c43dfb814788877132ea88911be521"
+    },
+    {
+      "image_id": "validation_3",
+      "seq_id": "validation_3",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_3.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_3_labels_semantic.png",
+      "sha256": "9952063f0221be4f85b58236dde8cb650e855bb36ea39302f08bad5908618121",
+      "label_sha256": "ed4b994422051e4b5b11cb899da31f4d79cd9dc66695c673327a89fcb1d86924"
+    },
+    {
+      "image_id": "validation_40",
+      "seq_id": "validation_40",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_40.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_40_labels_semantic.png",
+      "sha256": "dea020eb22427cc168335a422b32832645b44fe44e5becb9268e3e8949dab9fc",
+      "label_sha256": "33da78dca5c5d6549444cf40b9f4f8345b04d42fe9dfe16e0f304d85ed76dc81"
+    },
+    {
+      "image_id": "validation_4",
+      "seq_id": "validation_4",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_4.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_4_labels_semantic.png",
+      "sha256": "79daca743ad4ab4fff399cfa071b5ba52a1ba3705c32c3ead34bbe8b2e040404",
+      "label_sha256": "0cb891ed5060eb4601eead1240cc80a6c24b597e37586bcdc9286701b0e097cd"
+    },
+    {
+      "image_id": "validation_5",
+      "seq_id": "validation_5",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_5.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_5_labels_semantic.png",
+      "sha256": "8474774041d99e9923fb290fff2d59f1e966a234b044d67c4393ecb7f341b5a7",
+      "label_sha256": "7371868eba537afbe55cb24c2350eff4b90695dbfeceedb31227f9aecb57ab97"
+    },
+    {
+      "image_id": "validation_6",
+      "seq_id": "validation_6",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_6.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_6_labels_semantic.png",
+      "sha256": "c89d6933bfd850dd6c6fa5e66ba0475749478ea40a5e6f23560374d175f91748",
+      "label_sha256": "a6bd87300b8a5b66c7d1299442badc284995b1bee9f8b8ce765471e140df6e9b"
+    },
+    {
+      "image_id": "validation_7",
+      "seq_id": "validation_7",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_7.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_7_labels_semantic.png",
+      "sha256": "7ed3b7ce1ec5dc83bdd1641c442b63cae9d9bd30f98d7cc6a3aa4004b02f5b9d",
+      "label_sha256": "d69f5b7760b92c49a07eb892993bf5e7f2805b414446467dbb0c8f2e51b40534"
+    },
+    {
+      "image_id": "validation_8",
+      "seq_id": "validation_8",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_8.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_8_labels_semantic.png",
+      "sha256": "2817657e9a7cf8614f0742ed609664b217a604fababfbfa257c80a82cddf9ed2",
+      "label_sha256": "22e5ba4868ebb625c73a8fe08f4f070caacec5f090ac2a6ef4a8eb3ffbe0b258"
+    },
+    {
+      "image_id": "validation_9",
+      "seq_id": "validation_9",
+      "image": "data/SMIYC/dataset_ObstacleTrack/images/validation_9.webp",
+      "label": "data/SMIYC/dataset_ObstacleTrack/labels_masks/validation_9_labels_semantic.png",
+      "sha256": "632503e1f26bba29cc8a6eb324e183322b26b8bbda0433bbae40d72fba73e0f4",
+      "label_sha256": "484e400db4abea6dca0df41929e34e6f42be0d5f9cf1e6943fce7eed7da8413b"
+    }
+  ]
+}
