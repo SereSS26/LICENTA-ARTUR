@@ -177,6 +177,7 @@ def main() -> int:
         sys.executable, "-B", str(Path(__file__).resolve()),
         "--manifest", str(manifest_path),
         "--track", args.track,
+        "--task-id", args.task_id,
         "--worker-out", str(out_json),
     ]
     if args.max_frames is not None:
