@@ -25,6 +25,9 @@ __pycache__/
 01_AI_WORKSPACE/queue/
 01_AI_WORKSPACE/results/
 01_AI_WORKSPACE/third_party/*/
+01_AI_WORKSPACE/coord/.council.lock
+01_AI_WORKSPACE/coord/AUTONOMOUS_LOG.md
+01_AI_WORKSPACE/coord/STATE.json
 
 # Downloaded paper PDFs (kept locally for reading; not redistributed on GitHub)
 02_DOCUMENTATIE_ARTUR/papers/*.pdf
