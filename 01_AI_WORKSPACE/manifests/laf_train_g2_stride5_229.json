@@ -1,0 +1,1843 @@
+{
+  "split": "LaF-train-G2-stride5-229",
+  "source": "https://huggingface.co/datasets/kumuji/lost_and_found (train/ only; test/ sealed for HOLDOUT)",
+  "label_remap": {
+    "0": 255,
+    "1": 0,
+    "2": 1
+  },
+  "items": [
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000000_000060",
+      "seq_id": "01_Hanns_Klemm_Str_45_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "04e3ff326b414dd4dda09377eb5af9b4b43a3be69d0641d8922d15c78f6c4cfd",
+      "label_sha256": "0e4185f2e7ac93d23e63d6941f2f540d49a1f28a33e39b0957d81caf67df0b19"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000000_000110",
+      "seq_id": "01_Hanns_Klemm_Str_45_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "b3df58ffe59894bae163a74a4a48729fc82a962446d984bfafc9a67053563259",
+      "label_sha256": "352619b7455e9982accec3a89a15eb4eb4d760f8ed2181af6fc13aae09bb87ff"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000000_000160",
+      "seq_id": "01_Hanns_Klemm_Str_45_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "6403d4e161889610171c618cf65ab1bf57256fb985765f97a023253d78da627e",
+      "label_sha256": "7b323a79b1b007efc0790d101b19ed90b777a3cb3299a8f9089e7478d9152afb"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000000_000210",
+      "seq_id": "01_Hanns_Klemm_Str_45_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000210_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000210_gtCoarse_labelTrainIds.png",
+      "sha256": "74f82b48271f8e8f75c345cec05bb4687334797626dc797d0ba77bbe373c1e67",
+      "label_sha256": "a18f98731d91b4a47ce4553b03729352af2a1c2432c711a41c04b9698dfc1404"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000000_000260",
+      "seq_id": "01_Hanns_Klemm_Str_45_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000260_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000000_000260_gtCoarse_labelTrainIds.png",
+      "sha256": "9cc39ea20588a22c7a9790fdaa348adfae758ee2cc34beea2abe33b90e46124f",
+      "label_sha256": "620d903b045fea9d3914111ee4c3151497535a6ce3d75cab5479bad2606aa621"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000001_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "4fea435793293ba507fdb45d8e2e5af23b27fc340df4816cd0bb58c2b7b7f463",
+      "label_sha256": "fde4b6a770af6fe2c38144b39665c222d69b49ac3472b3c04a578170ee40b260"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000001_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "11262f0898ef42e16e8eb31986e8fb891f52773d50eedf6f3356bde992967bbf",
+      "label_sha256": "404d8ea1732b966815e970f60b84690d0517d7fee9108e984227989e916291b0"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000001_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "943089335dbb46287a487519c2bf238899a677a1786c68f08bda91be483d7703",
+      "label_sha256": "ae3917f852d743d23aed21e442f61e79151eaa0158f4c2e662f8a317c785d2fa"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000001_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "7ae835aee3a68383fcdaf6be98e72577a4293d9a58e63d63487a15e42c3e0036",
+      "label_sha256": "d4340e81c15916005544ccf3620dcf1c7157d59ef39205e70d9a3a2fa4a91eb0"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000001_000220",
+      "seq_id": "01_Hanns_Klemm_Str_45_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000001_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "2677c13175186b86e62ab68e840f7eed2444296057b22e9d1f644e7f88242b92",
+      "label_sha256": "405ed777cbde965c5c739a95fabe6751b00160f8350d0cdd53f95f32a4cc5a59"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000002_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "6e6c8e49dad7833334c56896bc544d9523b74caa5843a63258285c80fccdea73",
+      "label_sha256": "cd67ff7157de0551b7766cc22e0504fcfb12e825b664ab235d02a2722982f2e7"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000002_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "fc9c96f31caa30b2efbed8451fcc6dcc65c6519efe0158f3f45d34029baf108d",
+      "label_sha256": "5938173b4ddbc37efa3884ed0eced7d9fe7786e046aa5c5d504bf9652e1028ee"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000002_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "072ad2cf7ee267e88bd5358031759f8a01a45a57c3a8b1d029aa9b9897819708",
+      "label_sha256": "05c9a42f12e1d5f70a2deb2419e863b083187f9dfa07fea88180162750c5fe85"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000002_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "a8d27217c1baed05129f5dfd424f43a2b5aaa99506b017d903a5d20d860b086d",
+      "label_sha256": "753ad9b85e944c7281cbc20b658a2a167ef58c3b1327e009238f20777fd76f8e"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000002_000220",
+      "seq_id": "01_Hanns_Klemm_Str_45_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000002_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "7457862755f3f03905e2651790fcf542243550b29340506584751c095a695289",
+      "label_sha256": "c46988bec7f90b71b996082da0bf7cbec4ba40717b26827ef9b2bdaa4e917baf"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000003_000030",
+      "seq_id": "01_Hanns_Klemm_Str_45_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "2ba80a1156db935e6286d54755ccad990740d33b7ed856761f3dd522212129ad",
+      "label_sha256": "fe31627b6493bd0d4f0424e271519da92273c9f552baef21aa4354e28f37962c"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000003_000080",
+      "seq_id": "01_Hanns_Klemm_Str_45_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "11f2e75c57250a180c0ea493fd3d331940d4b1c8f82639551b572c7bdcbaae0f",
+      "label_sha256": "dd2cd2e8b133cc535f839036d09d559f22981ad31c5a50f5854f619cabd76ca5"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000003_000130",
+      "seq_id": "01_Hanns_Klemm_Str_45_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "3f00a0dbd67c6bcf2e33fcbfa958ad366ba828cde215786dbeabf2e5a5d552d5",
+      "label_sha256": "86a9c0a4462ccefa0e92cd4e5af8ed9402bd7ac9711dbb71919e377689c087e9"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000003_000180",
+      "seq_id": "01_Hanns_Klemm_Str_45_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000003_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "eb1e6f2fd4b9251c1134b1aff2abcd7a866eba0b0b66d4d219cdc650427cf445",
+      "label_sha256": "6ca7869ed4a437a5fd99860103f6699789b28bceb8f9a6e5acdb32459c026058"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000004_000030",
+      "seq_id": "01_Hanns_Klemm_Str_45_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "a75182a18940096cd26d68b0abef15d804832e0255a321f9f01e929a348930ae",
+      "label_sha256": "715b6351248118baf562bbd3f19c1cf57b64605c3a8c9c2e9160cec95b37ad61"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000004_000080",
+      "seq_id": "01_Hanns_Klemm_Str_45_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "4575f503f72e1f99ff0859ee9b1a2e676fd7f5f72e58d624760bce6e7efa7094",
+      "label_sha256": "719de63c4fce6669b18fc39d84d1af33e1e1f271689219f657920f525da1dcfe"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000004_000130",
+      "seq_id": "01_Hanns_Klemm_Str_45_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "9425f0a425b39fdbd3581552d2032158c67143bf0804bba2d7df22a7b0984269",
+      "label_sha256": "f259d685b29e9367c31b947566d3312ab5e9a890b46cec322a5b3f3043f766f9"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000004_000180",
+      "seq_id": "01_Hanns_Klemm_Str_45_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000004_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "4e1dbb0e834091a8542febd355d154ab7f90f8d0045c96f7654bee12484b0005",
+      "label_sha256": "f6f55df196bfa9bd9e2fa40affb3561a7ccaae1d899ba850f67c6fda41ddad8d"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000005_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "13a37b0ebab0eb44480dc654d339b04094986f6cd300fb4eb6a56d2006eb68e8",
+      "label_sha256": "4cfd653a8ec2c5a7b61d66779bbff63b3ac55e5bf5d57d6f63203c59614e26a7"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000005_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "c6dec4de2092eaf0f541501f144acf6314456fe9f8a08a9b46887db16d8d600c",
+      "label_sha256": "d0bbdbb9e77974b44106a3c526843b8b4f4cc558d49fa958ba4cbeab5befba2e"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000005_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "dd6d6c42c91b6b755b5635feec2d90f15b3b77ac57747b828ff1c590d348acd3",
+      "label_sha256": "b440afb878fe21ff2c1b9c9e928c298c0b1d1ad056ea9cd7844e85092f26787c"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000005_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "a73de0a02b1fe5aec6626621a966531ab21db4de275bca4782c519eaf7730f58",
+      "label_sha256": "17e2e755ee43446a099990f6224b8d7097c079b0a18b7af0efa14224d1583910"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000005_000220",
+      "seq_id": "01_Hanns_Klemm_Str_45_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000005_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "54bdeb810e9b8c373e65ff55824b784115ed74241366337bcbcfc14073099bb0",
+      "label_sha256": "98c21cf3a7556a4187aefeda69351e408dc201f7392f416e53fd9073d85fe77c"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "a2d6b71c1d1780d04c58476c055199dafd9a166830b0b54c10de46ee859ab56a",
+      "label_sha256": "33850b578b8bfcfe76f327434b9bbab5620b40db9f0d8488d5d21b67ce980be6"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "9877ffe225f2e1a6f359ab9f8c288a5f43fa55695e8fb1f4b978dcda79084dfe",
+      "label_sha256": "bf0a5a9967d266499e0f94d26468e96ab278a26352c810b7612e95e89cb27417"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "b2181623533c0b1cb8cf48690b74fd19c12f80d5677cb5081a872dc07315a982",
+      "label_sha256": "ee2dbaa2fde98c5761ab03944d86ee30d4780b36012e9b9ad8a917fd6b668a40"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "9568d32829670bbe2260980a6ea94b73a7e08e50f3fff4728a2caf21176382fe",
+      "label_sha256": "42d74a3ac978cbbe1562fc6c283d2dffdb6790613b3b86f6a0f7e029034297cd"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000220",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "2c8440546c0db5b3cbfa7fd4dd3de0bf8ce9de5eb970bc3b2df2a60a3bcafc5c",
+      "label_sha256": "f2604a011928518cf310323376a920aafd139ac064f07a4f9fd7aec9dddf3001"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000006_000270",
+      "seq_id": "01_Hanns_Klemm_Str_45_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000270_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000006_000270_gtCoarse_labelTrainIds.png",
+      "sha256": "50bdc6537e86cdc049e35486f5f92c53b94bab5d23570c281e904ddb84f693cd",
+      "label_sha256": "8b31582d31d2381a433a30f7ee5b5badbcc4187db66a6ec3e1317e8869a88507"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000007_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "3324b419f54aed7b6c7495700a760dc26fcce4f7e482171e6b016e715b5ecd5b",
+      "label_sha256": "0b992e3a3eaaaf0157b2abc83d7740943cc9cb6979dc0c4e8ea4f4c7e87f463e"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000007_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "8d044dc321bed81eeb9711ca1c86f63fce1f354b1ac66f07c7317293b8004c4f",
+      "label_sha256": "b26ae98a80398fba343c803b89b90bb405cbc9e337423b091cf1b3de1b1193c2"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000007_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "c8ce9b49b70f2c4ce0646fb0c932ac593ffcef53adc0f4b1e2ca00e10ff57d13",
+      "label_sha256": "fe689c4605f7dc7fa0085196c0d3d4671a5d0e5d08186ff417ea080b694341e7"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000007_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "225885c23375cfe4eb4645c08cf3d017831c3c698a3372dfd29aad644d8027dc",
+      "label_sha256": "08b3557293e64002052988e33542954b5b0098849252843d092e1c73c8e95d06"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000007_000220",
+      "seq_id": "01_Hanns_Klemm_Str_45_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000007_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "e3afdb66430f9cbe1a19169b73a4543de5daa547de2f6d737b6350171a6c10d2",
+      "label_sha256": "b80fc4526547931ceb07738594d279ba2d84caadf7be9a66bf350b5713363f6d"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000040",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000040_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000040_gtCoarse_labelTrainIds.png",
+      "sha256": "2ca22e6fb55feae5cf0c047fe21701b131afae1740b23ec2a0bee9a3fc09827e",
+      "label_sha256": "12986582b16f9d93657e74a75df354638c57d07cd5a69a2cdc39db7ffb43a2a9"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000090",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000090_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000090_gtCoarse_labelTrainIds.png",
+      "sha256": "21d7d5ac2595de289a1c3778c21cb6739f0b6588a4842739f30a56afce890448",
+      "label_sha256": "eed93607577a22aad8389ed23116e80c0268883e6a08a2adcc45a1867e681b5d"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000140",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000140_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000140_gtCoarse_labelTrainIds.png",
+      "sha256": "c921302ec78c22f7badf42398327b93a064d92cb0a1ffcabda0d796f5bb84deb",
+      "label_sha256": "40bcbe970aea519afb2e6261a36eb749d562878929a16c9f1ee0eb332d0efa58"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000190",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000190_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000190_gtCoarse_labelTrainIds.png",
+      "sha256": "3322377354baf7ad5546355c36f7ccb2f446dd11eef3e294e41d3f7e6bf59cb5",
+      "label_sha256": "6987fb79298535b0e4b697b6a20308f015f4d8d922f6ccef54bbffcf16d490d0"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000240",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000240_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000240_gtCoarse_labelTrainIds.png",
+      "sha256": "d96e213a2feb3fbd6faf803f663576f3d31866cd0ad99b79d4240c94e396d29c",
+      "label_sha256": "2a3a71c5c898dc2f247e30aad279b5cf23237755f7736b89d32efd001691d678"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000008_000290",
+      "seq_id": "01_Hanns_Klemm_Str_45_000008",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000290_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000008_000290_gtCoarse_labelTrainIds.png",
+      "sha256": "3e381b960872ae93c225c33e47984e068bd308dc13961ae41ae04c039887a10b",
+      "label_sha256": "8ac98cc55a918794413ba4df0026b5b23cfcea77e5264bb9be5c3f7b6dd678b2"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000009_000030",
+      "seq_id": "01_Hanns_Klemm_Str_45_000009",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "04f5a6261bfa2fae5e35df13d137d2ac9e89c4274087512a76eeb2bd71eab995",
+      "label_sha256": "d3f41cc8aa9eaa249f72020f86e284c317a6e0a961ab167a203d5a19dee5b96c"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000009_000080",
+      "seq_id": "01_Hanns_Klemm_Str_45_000009",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "31abd004f8422bc9bc09338dfebc44cdc2ecfc351b9d48183951dd35d24e6e41",
+      "label_sha256": "830fc20bf3fd375423030d94bed63db6af2b75bb7b68bb1857ecdc7f650c9d57"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000009_000130",
+      "seq_id": "01_Hanns_Klemm_Str_45_000009",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "4b2a24b5eb3d7dffb8b6fc5ae6751d5a3ce3443297dbcd16e347de5bb8d519bd",
+      "label_sha256": "069855b7a08ebda427b34ddc58f87ffb8359b91f4130bc1cc7753d2a01a08774"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000009_000180",
+      "seq_id": "01_Hanns_Klemm_Str_45_000009",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "9ccf8b89b306eb3bc1f3eaecc86b6d3fd65d6afbd00ba9caf256ed47945ed722",
+      "label_sha256": "aaa45280d4b8d931886dccd1a4046848fd23db441f180207fdf7ed4c7a8e72ac"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000009_000230",
+      "seq_id": "01_Hanns_Klemm_Str_45_000009",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000009_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "0275525a8a206c6818a1e64796c6c8f00af797e617502c1ff58e2ec66d68b897",
+      "label_sha256": "61075050262c3a2a041aec14deec8cbb33147870b26b7ccf4d96f6732eb11226"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000010_000020",
+      "seq_id": "01_Hanns_Klemm_Str_45_000010",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "d582585afd261467a5e9c13e1d126b3716d66e16f2abfacde5609eb9cb589011",
+      "label_sha256": "41b3c428f7064822c83db3defcc1456eb59659417f1525eb400d03f44f2e8725"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000010_000070",
+      "seq_id": "01_Hanns_Klemm_Str_45_000010",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "8eae6044208e0ee2e23676d05622695cb8864b32fd6b974eaf89af87d78b747f",
+      "label_sha256": "bb5c05207702a29d5bebe63fe67a4d3021fa89ebb800337813800fb702430a56"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000010_000120",
+      "seq_id": "01_Hanns_Klemm_Str_45_000010",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "b76ba8770d9c2c9132331fa66af2e593da348d69244562194cbbe40dfa84001e",
+      "label_sha256": "89f27e70821ca637282ca2db12ebcd6b1b97b77ebc5f398563235a869a24e776"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000010_000170",
+      "seq_id": "01_Hanns_Klemm_Str_45_000010",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000010_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "02806d6a48c86805d34c4a22529d70cf8e031d3e19cd1f6bac3191430b6e7fcf",
+      "label_sha256": "b951dc5c6b39fc80c01059adf648797a1ab5109dd4f772eab86c16d2ba8c4da6"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000011_000030",
+      "seq_id": "01_Hanns_Klemm_Str_45_000011",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "57101ca0aaf62197e7639cbb3c1d96f6ff1c153b026bcc4dd8f3164e83ff61e4",
+      "label_sha256": "6d85b775567d17c4236f54ed74bc03120d7a06b02d1b8dc6c9d09318c1c2ea83"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000011_000080",
+      "seq_id": "01_Hanns_Klemm_Str_45_000011",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "e853ed0f407ab24b34c93dfdeb5c430be6752d20ae12fea1307e5500bd42d29e",
+      "label_sha256": "50c9b648249fa36a1671379edbedb513e4f5f52fc197cf116030d180a5dcbfa9"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000011_000130",
+      "seq_id": "01_Hanns_Klemm_Str_45_000011",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "a5b8e5e1092c4e868590b9c7542ff4bfd5f04b0c759571239e13ac3f5695e805",
+      "label_sha256": "4ca0d769ba770364ca4ce47f2dd776969aff3d45944a815e07957b5583fe9db3"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000011_000180",
+      "seq_id": "01_Hanns_Klemm_Str_45_000011",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "3b903943391dec28bcf1588a2af02ac8330f640d99185c4faad034789727716b",
+      "label_sha256": "46445a8b176ccbb42ce0013bbf10c028a47fc696a5821c1a55b3b4c1b6e79e94"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000011_000230",
+      "seq_id": "01_Hanns_Klemm_Str_45_000011",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000011_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "e7207cc643b4f84f5782f67d58f358a1002c9df486e81f224f9ae8668063454c",
+      "label_sha256": "3552bcde296de18c6705c994af4089ee3d3644c62f32fa072bb8be3609a7d20e"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000012_000140",
+      "seq_id": "01_Hanns_Klemm_Str_45_000012",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000140_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000140_gtCoarse_labelTrainIds.png",
+      "sha256": "7c0838769ee8470bcd97243f4057d85e84992217e9a769a3ccb0b62cd04f4b67",
+      "label_sha256": "26e1d6e3768dd4caf4860ecbe53d578ac7fbb7d5856aed0c96f1dde41fe6883c"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000012_000190",
+      "seq_id": "01_Hanns_Klemm_Str_45_000012",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000190_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000190_gtCoarse_labelTrainIds.png",
+      "sha256": "2c6313f300e378d947a82bb79e83d2681d48977ceffdb5c82d62b70bbf6312f5",
+      "label_sha256": "cae62508b91edb7b4fd8c515e37d127d5c1039445ff7218d67b53e67a70afc5b"
+    },
+    {
+      "image_id": "01_Hanns_Klemm_Str_45_000012_000240",
+      "seq_id": "01_Hanns_Klemm_Str_45_000012",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000240_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/01_Hanns_Klemm_Str_45/01_Hanns_Klemm_Str_45_000012_000240_gtCoarse_labelTrainIds.png",
+      "sha256": "8a96ecfcef366ce779dd403a23c7a56fe7e3361087d775c3af9992f528557cea",
+      "label_sha256": "177e5c2456e40df8d69da8f4481b17492e65e12de31da56e4895f010787de3f6"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000000_000020",
+      "seq_id": "03_Hanns_Klemm_Str_19_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "5301abd7aa514bf30cef34c97ae47bd8586f64790828eddfbec2cf7a1f6c5de6",
+      "label_sha256": "0018c3c95d0b8552842a1d4fe640535a0f3deea8e6f092659c06d77dbe093a8c"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000000_000070",
+      "seq_id": "03_Hanns_Klemm_Str_19_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "9c6f95ee5f966ffc3dc81b041f7a7498ec2f2d3a206c5f6945948019320121dd",
+      "label_sha256": "549016e301f449ce4f93e7b8961f47d9859411013e581a14d0e26b5487edf05c"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000000_000120",
+      "seq_id": "03_Hanns_Klemm_Str_19_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "19df107fc2a4e697108953e7885bb93e70f1fc4d6c2f8b7b414236d18de873f3",
+      "label_sha256": "403e500d3387cd9b4bdda13ffc4080d1b7815bf168cfe2a140c9ad1709eed3a6"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000000_000170",
+      "seq_id": "03_Hanns_Klemm_Str_19_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000000_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "f8a06771493b8686fb7f9f0c8ad62e520853f4f98fd83b289ac9e744f7bda166",
+      "label_sha256": "f54472dc038030c195c128032cd26af72ebbd615834179b1cff8ba612203d966"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000001_000020",
+      "seq_id": "03_Hanns_Klemm_Str_19_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "713587a8f03bbb5a9d4ca410ec18428cb9a900455a276255689e8d6b0bf7660e",
+      "label_sha256": "ae08bf503abe778fdfcfcf1880a0e012caed29f39550e72570c7db6fbe3dab4f"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000001_000070",
+      "seq_id": "03_Hanns_Klemm_Str_19_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "64d448dd010126219cf43e2ac440daedb0032f8cd99caad3b493bd4a47903a85",
+      "label_sha256": "94bcf72df800d4f4cc7b15300d3dc2500c9bbe5430ebda4e1b728104f1d31f45"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000001_000120",
+      "seq_id": "03_Hanns_Klemm_Str_19_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "51388e5f17a7fa18f4ea4dd15a7b0d1c271c4c09d267d8040831ca06cc3fe107",
+      "label_sha256": "c5d990a5781de0a57dbd43057f9357d8fa72dbed83bf723cc8358e2189dde075"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000001_000170",
+      "seq_id": "03_Hanns_Klemm_Str_19_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000001_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "bc426a662681f48d2199bd3d0fccab2315a9cde828dba032a7a1ddeb73a8c155",
+      "label_sha256": "6d6e473412cf1a26bfc004e2d32045abee7675de9c82c66562a24d10abe12bcb"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000002_000020",
+      "seq_id": "03_Hanns_Klemm_Str_19_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "e21cc732ca2fe50e882f6b352402a8d44cfff51cdaa982c28236dcbefafb6123",
+      "label_sha256": "237179d2088121b892d3418b7f3026c144a232e15069aa5c1f105d54db616d3c"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000002_000070",
+      "seq_id": "03_Hanns_Klemm_Str_19_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "e6c37b8fe1db3b42b7ea57197097fa15b6c8e9573d0ce6d03f52b69231c232cf",
+      "label_sha256": "565a51a5e21cd6bcffbf244de33da73f98dc82de9332cbc5eb3583014e6d3cf7"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000002_000120",
+      "seq_id": "03_Hanns_Klemm_Str_19_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "44e773b163043d359930484223c5a5be550e46093f4843fde2d3795a64cf9850",
+      "label_sha256": "32b37861061a84d1a651580046e209882d2640cc71bf95a7923b33743daf8b71"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000002_000170",
+      "seq_id": "03_Hanns_Klemm_Str_19_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000002_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "be06e7ed2ace7b2155004695c72c460de6ec2443940cbc7fa91aa28dc13e22ac",
+      "label_sha256": "1dac1b80965e8ead91bad80ab8d0ee7b0088984324e45703cc4e2785462e9a74"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000003_000030",
+      "seq_id": "03_Hanns_Klemm_Str_19_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "6762e18d99842aceec8c0295f46bc6b601308b484dc716597186489a6ca53d4c",
+      "label_sha256": "a4d36cc2b4415b16cfd4deef0c772337786802ff92208eddb5b84b07ec23d2d3"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000003_000080",
+      "seq_id": "03_Hanns_Klemm_Str_19_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "9851c32831b0d909c7ec5e1536bc7da55f2c8692aae76314e92b3f1a1acc38d9",
+      "label_sha256": "f7b4ae3d76555713b3c27936a1aa309323ad0d8f1c665dfc69f800d2eaf52f1d"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000003_000130",
+      "seq_id": "03_Hanns_Klemm_Str_19_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "dd31223b673fc4e5197e1486f559f9ebe011351fac6e1ee96ad92221c5d2f54d",
+      "label_sha256": "140273832db23888225381ce0e1bba58b7c68476862f4f768c24e34cd1932632"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000003_000180",
+      "seq_id": "03_Hanns_Klemm_Str_19_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000003_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "f862f75f7dded531b5eea765aac84484497b6ad53bd2b7ebf0a40649425d0c67",
+      "label_sha256": "78650578045ccd609b6dfba14b1161f57838a9bdebb8be3db20800f282afd454"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000004_000030",
+      "seq_id": "03_Hanns_Klemm_Str_19_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "5019e8ad82a21974f9e7c024904e261b43039d2f789d9e49381f109b22166928",
+      "label_sha256": "711943ad179bd6d32b4364a607dbb9c4bf0d188510217d89f067ab910809b3d3"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000004_000080",
+      "seq_id": "03_Hanns_Klemm_Str_19_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "35573addef76e214af198535407d76a0579757cb9b9b200229c64cb53458b707",
+      "label_sha256": "87f236956b1c4e6bbb61e9849ee479197c6d5221c2ccc8ec2b7e2225df43f75e"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000004_000130",
+      "seq_id": "03_Hanns_Klemm_Str_19_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "1420f29683d2ee3bed358439616b9f100b4f84d03d9c1f125ab9d31b156efbd6",
+      "label_sha256": "317349d8dd752e9d976cd61fa29ad449a2abdd107249c4a39e86ed52227ad605"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000004_000180",
+      "seq_id": "03_Hanns_Klemm_Str_19_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000004_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "9f3008fb6b40daf38e2817118036e1cafc20b7fec95c7952a5dff3ff2f5c9986",
+      "label_sha256": "f077e0dad1b2775c2c100ed0b4bfa5e2a4a80505f36353884b230ad7b8883e0b"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000020",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "1dd1be390bdacd86ed2a38b42a65a093c5867cbfc8620b2930ac6bd6275d21fe",
+      "label_sha256": "aeb735834e4f30dd0c7b9420ad8732086b25358cb36d531367109e5deb738e8c"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000070",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "d1bc66f9fb5294f8e4cab1dfed6e5232c27ad0f3489f1ea28b563ae55724eb7a",
+      "label_sha256": "72858c8a4ffeb2c0e8178b9cc3468cd8843209230a1c48cc4333f88f0de9d3d7"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000120",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "555e46255c2c145e432927defddcf952e70a32e01e669370c958dcaf54062dd0",
+      "label_sha256": "8eff69c06766911382b7cfdf235a6dce3f56185a40b3eef63f7b2da54c53bc84"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000170",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "7a26cea84bf86eb0bc707391e8915f8c75b2b60bb043e1e0550bbc304f09111b",
+      "label_sha256": "98106ee6f14e741a16bcfde297fa327fabc6394a29f3bd366505970b7d747564"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000220",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "24f11e4bfce15da19904bb2f99076c53e610f762ce21b24da9d7297f7ad1659c",
+      "label_sha256": "756bc16a937b7f2e682bc8e4155bd2c77eb3e6e426e8d3fde863a32d03758403"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000005_000270",
+      "seq_id": "03_Hanns_Klemm_Str_19_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000270_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000005_000270_gtCoarse_labelTrainIds.png",
+      "sha256": "c1a0bdb0fa74ef6362f8fda5cb47f264e5b82215c5f1fd9d14d8b0738d5b4113",
+      "label_sha256": "3b12d839bb8500e1d68344ad6d17b962b6a9eb05996c899f2b29feb754ae34fa"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000006_000020",
+      "seq_id": "03_Hanns_Klemm_Str_19_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "3dae38c5fc8b488240584d685232683d41e40778f656318e20aa5ac93b072482",
+      "label_sha256": "d1eed425c51d390aed2d396c60a1d4606c08f7048cbb8e3fd692552f05099700"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000006_000070",
+      "seq_id": "03_Hanns_Klemm_Str_19_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "9eadaf39ad36dd0ce62ab474d5dd961ebf1c47cb52d7a1739397b508f11b4e95",
+      "label_sha256": "e6452de38ebd8d8abf3b6059ff6fbc96d2376ad53e9ccc89898a186efbbcc755"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000006_000120",
+      "seq_id": "03_Hanns_Klemm_Str_19_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "c7b065b975fda2ed80db19bc2362374b478492b8555dd896b5822ae23298ccff",
+      "label_sha256": "1c44e9cf991c3d8005c39bb3bfd916ec685c489b6be6abc497980a7d3e29c020"
+    },
+    {
+      "image_id": "03_Hanns_Klemm_Str_19_000006_000170",
+      "seq_id": "03_Hanns_Klemm_Str_19_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/03_Hanns_Klemm_Str_19/03_Hanns_Klemm_Str_19_000006_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "8f1ff34987f5a1e9e0cb3f0cfd3c5ae3fb9f1ef89b5ba438bc44b5fa3c3baf6c",
+      "label_sha256": "5adbcb763f39387f1f94e2ccf8e391d2475e4817390ab1677f70ba9501625105"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000000_000030",
+      "seq_id": "06_Galgenbergstr_40_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "01292d15f23712730c8032ee48a94ff22ca6c972da8ec61e56a3d29a1c9c74fd",
+      "label_sha256": "36bcfe4a288ade586bac2684757bb47942c7e893695166ab9cab5e204060dc69"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000000_000080",
+      "seq_id": "06_Galgenbergstr_40_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "6cd6df14f6b86611f5d3a52dabd8d5097809cca409e062f9b70704a7cd86ee11",
+      "label_sha256": "6a71d332ec0f2d810aba0e2e26d7b577592583f5d0bc9acd50ccefc31c87ccc0"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000000_000130",
+      "seq_id": "06_Galgenbergstr_40_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "3c706cf70b4e702e3dfb167cfb836ab867b29482a35cf78c8d1d283a5b6cc964",
+      "label_sha256": "c924748e098c7efc62e336f73c3e1e330bb0a70dc2cc952a73e2b188e90eb10b"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000000_000180",
+      "seq_id": "06_Galgenbergstr_40_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000000_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "0e5801429404fb6a1cadb26f3da9263e91116064580c51233d7d32efe584f892",
+      "label_sha256": "0cd28e0618ec91b0d4897256deee37d4a58a4d7a49594a14484e7de10aa9e4fb"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000001_000030",
+      "seq_id": "06_Galgenbergstr_40_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "b299ab00bf2712ed879f9a1db73b633a8df1c7a880c23e327d2dbbeaadfa3cb9",
+      "label_sha256": "5c411b2466901a096c4532978d6f3164fa5b88e2ebfb7cbf3ac96f354800fdef"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000001_000080",
+      "seq_id": "06_Galgenbergstr_40_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "29ad3c8d6388e4cd7b3f721e0a7b07ed9422d56f7e159435e16053a6135c3549",
+      "label_sha256": "3250e3c048baf58fdb88199f8529603c0ec383d490099723b6f5f3e1c60e1550"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000001_000130",
+      "seq_id": "06_Galgenbergstr_40_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "ada863dfbe8c18afb6d95565e7b6d0fbd5c5603a63fcaff323756efe7de111d1",
+      "label_sha256": "b78bf79fd8bf60097dac5a3121b8308516e1886403184ffd52314f8c18d77a51"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000001_000180",
+      "seq_id": "06_Galgenbergstr_40_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "9466358f98a3b5e58bf141c8cda44bb56e8f5009a3dd7c89d333add71f3c6559",
+      "label_sha256": "b6e2f1292c2d70748d669eb95320efc9547b5387e76d2563fdc2e841e18378a3"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000001_000230",
+      "seq_id": "06_Galgenbergstr_40_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000001_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "02d6728976202c104bf65a648b214be03b97e19483f679bdee97a560f416ac57",
+      "label_sha256": "efcc0d7b856b7c30079b2d1e8eb26c04bb991fecaa2f9c61da31f2b5d6cc79b6"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000002_000050",
+      "seq_id": "06_Galgenbergstr_40_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000050_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000050_gtCoarse_labelTrainIds.png",
+      "sha256": "e212d337befe8e2cc66c8fe5ef856b607ba59a009cc28f3930c1f1b4118944c8",
+      "label_sha256": "afd4f56090a93a1180ac8fc88b086101e8bd4b505ddfd7bca840a93c0a7a236a"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000002_000100",
+      "seq_id": "06_Galgenbergstr_40_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000100_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000100_gtCoarse_labelTrainIds.png",
+      "sha256": "a9542922ed3bf86b0cfb263d2621a1ec26463d6441244bb693c214d9c1c1a688",
+      "label_sha256": "4e384c7b9c3cc2a1b0dc195eeba7a171550123b73d3793ed9f0b1c62820d4be2"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000002_000150",
+      "seq_id": "06_Galgenbergstr_40_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000150_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000150_gtCoarse_labelTrainIds.png",
+      "sha256": "2cc9cad17427150f7c06221dddbbac1a3805fabd87157a4e71b65a2a37ce681e",
+      "label_sha256": "24e3cbce3622c321ea55e8412f576474b37da2975c4644d864912b4f783cf62a"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000002_000200",
+      "seq_id": "06_Galgenbergstr_40_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000200_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000200_gtCoarse_labelTrainIds.png",
+      "sha256": "844d6323e76adf8f9505211eeb5bbd548dbf0d6baa1b9c3516b88a124cd9ba02",
+      "label_sha256": "029b5882335a8e1fa7f93cad223b26d132f8ae41e663fcfaac30580348c071a8"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000002_000250",
+      "seq_id": "06_Galgenbergstr_40_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000250_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000002_000250_gtCoarse_labelTrainIds.png",
+      "sha256": "cafc6e25196f76773a598d3b66a51bd8aa46882249280af9ccc8036800dfc4cf",
+      "label_sha256": "08e83a0807840fd917e67dc1eff68b6c2e437f8d2fe7f6fcced5265a3122effe"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000003_000020",
+      "seq_id": "06_Galgenbergstr_40_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "f8c675acb908e60d177d9f66cf841cf89e4116fb811244edc87c37e074aa432c",
+      "label_sha256": "02ff7591247c50113f76aea11aa19d67db7d66654ef85224b25ba72b0a758090"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000003_000070",
+      "seq_id": "06_Galgenbergstr_40_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "ab59cbf29d1fc81b81c1f46e9cdadb93f5b428a84a2211acd2b3b7fee6b70b17",
+      "label_sha256": "39751dd01e426f6b792e4cbaa86861e57f50136174fd101834f68a4ef63affe6"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000003_000120",
+      "seq_id": "06_Galgenbergstr_40_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "be1062da17265a8fbead435bfa8381d4c250f881ab4d77a67cc31838bc83f937",
+      "label_sha256": "e431a3346a1a78b27074a5f3ea7754f1b6079477933dc571bc6dc9b3cfd6d09c"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000003_000170",
+      "seq_id": "06_Galgenbergstr_40_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "a47fb70d4162874cb307af6ea68e3857d9198b3c094570d3c5587910db7a4ab5",
+      "label_sha256": "51675075020b547f92266dbee9cf2ed943d286e1b73670a45ab78deb1e5e6b9c"
+    },
+    {
+      "image_id": "06_Galgenbergstr_40_000003_000220",
+      "seq_id": "06_Galgenbergstr_40_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/06_Galgenbergstr_40/06_Galgenbergstr_40_000003_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "1c9ea20b474644b262caba0b19de49fc81f499f5e474397fef5a63588fe0aff9",
+      "label_sha256": "5c1e4ee481ccb7f3a8fd8bc018203b5a2f29af12affa6b15d44fd09cf7a11569"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000000_000020",
+      "seq_id": "10_Schlossberg_9_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000000_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000000_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "059dc8f4b7919f38eef91256ba66316b5031ae882502ef932830e62b13ef9589",
+      "label_sha256": "175a8e43d631e1c1d5c823e536377eb14bbdac89ee420e94a06ce4521862e72f"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000000_000070",
+      "seq_id": "10_Schlossberg_9_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000000_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000000_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "d99996d3155efab7117f608ca59e2c1af4de49a58ad65a86465b5289d78f6bf0",
+      "label_sha256": "e992280fa101c9e492c7237edd8ca91a9b9d51617721898a700e25941cbf3ba3"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000000_000120",
+      "seq_id": "10_Schlossberg_9_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000000_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000000_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "a571da20de69cd27c1e586eebb5ca6e937f57f01513a113119ce8474978c98e5",
+      "label_sha256": "c73e54dec8ed3a8a7c4e2b73e67ca369754bad7c4f8baa47b8bb9b4353fda2b0"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000000_000170",
+      "seq_id": "10_Schlossberg_9_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000000_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000000_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "7787329208c1dcd8e33f343548efacaec99972fcdf2ebf582eb7c33374a468d3",
+      "label_sha256": "916bc3fb8d259eff6dbe02c14f9ac9051e7832d07ae64b0e0e9b9cf408a8adba"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000001_000040",
+      "seq_id": "10_Schlossberg_9_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000001_000040_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000001_000040_gtCoarse_labelTrainIds.png",
+      "sha256": "34e3dd80ddd91afd78051ec9bd0da068081c6cae46ca704b32e44b034f220080",
+      "label_sha256": "acadd87d900b4c359e14d4040ff4d58c9850bfb683f1ba79f181ee0aaf116bc6"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000001_000090",
+      "seq_id": "10_Schlossberg_9_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000001_000090_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000001_000090_gtCoarse_labelTrainIds.png",
+      "sha256": "fd550206f2bb266a8d55fad18e073e1025ea19c3dbc9ad41ad48ae2a21acd036",
+      "label_sha256": "294ae1423c3923552dac24a37d4a595fdad8e79ac3f30aee545ac9a875a59efb"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000001_000140",
+      "seq_id": "10_Schlossberg_9_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000001_000140_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000001_000140_gtCoarse_labelTrainIds.png",
+      "sha256": "3e435e923006c1818212ebd118cd58b8ef4a052b8859d940333b2d9c8f7e4908",
+      "label_sha256": "18ab868c2fb2d5ef49a3033ed7cef8a114528f1fea2dc49d6fbaa7d770ec1c3c"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000001_000190",
+      "seq_id": "10_Schlossberg_9_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000001_000190_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000001_000190_gtCoarse_labelTrainIds.png",
+      "sha256": "e51410c71d7a6829b0a266143c0f178fa80b49a2555bd7df6e30ce5ce60d09e7",
+      "label_sha256": "bd8e15797b33dcdf9135c586117c7fe822425a87e7d432f0bd3775ae1808eee2"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000002_000020",
+      "seq_id": "10_Schlossberg_9_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000002_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000002_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "d377dc560ac61261d8e8f1eacdb65ad0b10aa4629b1ac2331cd4e53a114bcd70",
+      "label_sha256": "62caa7d61ade3a8ca750427e8ed082fae0029fe967502cc40f61b22f6685dbd3"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000002_000070",
+      "seq_id": "10_Schlossberg_9_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000002_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000002_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "48ece008ed4f711ae78e585ee23887d3e77ec231bd23f5f57930e12d6f289102",
+      "label_sha256": "b5934af4b4497622d16db8d33194c3b39feeedc51a46fe8745d7da9a3f3f485c"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000002_000120",
+      "seq_id": "10_Schlossberg_9_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000002_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000002_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "047c302d83440730ed811fbed941e9602de1cbf93edd20e1ba6576efde0f0dfc",
+      "label_sha256": "338d4568ec8497f33a76bc03f0f0364304b673e63f2c844127c841a74767be17"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000002_000170",
+      "seq_id": "10_Schlossberg_9_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000002_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000002_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "1531697c41fb1aaf28d48d5e7dde30a698dee3ed68e62268af630a234d921a3a",
+      "label_sha256": "7e3ebcd00014cb5a368c2ca6d5f95bd29b10f91dc2113110c91146e380704ce1"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000003_000010",
+      "seq_id": "10_Schlossberg_9_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000003_000010_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000003_000010_gtCoarse_labelTrainIds.png",
+      "sha256": "21d943372271c76b49eb8e655ef53aabe0973acf93a9f8deab9377b1e7f39a38",
+      "label_sha256": "6fb9a4a81dfc7f0f4290fd3545fe5502a179dcd9e91c3b3a339f594811e23073"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000003_000060",
+      "seq_id": "10_Schlossberg_9_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000003_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000003_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "fe5c3463031378aadcab51b989b191db482ab79feb15b4d02946a2b92da97dd3",
+      "label_sha256": "747802aff64dea2102066b1a9493533e258f7610ad1e8fa86ba14ac5a6e6b301"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000003_000110",
+      "seq_id": "10_Schlossberg_9_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000003_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000003_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "69d94abe116b7c099c4ac973084ee33532a47b932783355626dda5f186aff0e9",
+      "label_sha256": "7d79cec442155df4b785bf8a045b4c8acfb5ed8646f8fac529656dfa97b07539"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000003_000160",
+      "seq_id": "10_Schlossberg_9_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000003_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000003_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "35b2a8bec9ea5317a30aacdab0108c03ead98b0b91e0de17f19b7afad5d586ce",
+      "label_sha256": "757ddda29266c09ca652d42ea95c98efa110c5a42506aadada6fecdb3513a0cc"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000004_000010",
+      "seq_id": "10_Schlossberg_9_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000004_000010_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000004_000010_gtCoarse_labelTrainIds.png",
+      "sha256": "88b5330a2df558ca8f21d1bfcbcd788d85d88f6096ddaf6283883795c0871c1a",
+      "label_sha256": "61378fac68ff033dd64d6d0e26e7aff75b20963e9b886e7906d84dd512a6a2bd"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000004_000060",
+      "seq_id": "10_Schlossberg_9_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000004_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000004_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "a155aa495b6c16e811a191af24f3885a3f6e9c77e544d233757970754f0d86d5",
+      "label_sha256": "97a2395f2c4f8dc815d7f82a08fa6018f53baecc49ec0b5ea617df7135c7ec99"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000004_000110",
+      "seq_id": "10_Schlossberg_9_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000004_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000004_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "4cee868787c783dcf032185646e7dafc37b37cf9a04f9d8e1457195bd5f8749d",
+      "label_sha256": "3a901ba58b34c2529fdf47dcab97c0ad8e0b7f55fdbe88808c0720bda5f421c6"
+    },
+    {
+      "image_id": "10_Schlossberg_9_000004_000160",
+      "seq_id": "10_Schlossberg_9_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/10_Schlossberg_9/10_Schlossberg_9_000004_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/10_Schlossberg_9/10_Schlossberg_9_000004_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "19f3cdb340a9a3f514b4c97532e43ded7670487ed78f5f7a0e45e212332b4c76",
+      "label_sha256": "e378e287fdc0c5a7670c1299d31de2b44b008aa335d70a26deaadd6f7e415fcb"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000000_000030",
+      "seq_id": "11_Parkplatz_Flugfeld_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "b49b7245351059e6ee961846b93bd72461aa7824d843b098ab2ed8266920b7b1",
+      "label_sha256": "c60d6b16fa1fece6581dacfcba380b995b23346176fcfa651b6c63581d4a9a57"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000000_000080",
+      "seq_id": "11_Parkplatz_Flugfeld_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "67d45d3d9f87b52dd448c3b80feae20f5a92148b5da8cb025d0257ceb0eeafea",
+      "label_sha256": "2bb6ba4dd5a56bf30414daa621fed5b0ed34120b2489fa94d92c7b4ff9ccac19"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000000_000130",
+      "seq_id": "11_Parkplatz_Flugfeld_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000000_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "866d842a8053d51e660d88b179f892ea01582361c1805786052b46b1cbf1d35b",
+      "label_sha256": "7a4fe82e240aae9817818c8d9da19e3ad0c96da14e7165e5928803f6fb6ac620"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000001_000070",
+      "seq_id": "11_Parkplatz_Flugfeld_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "d3a677e592d32585b25a30b7167d75d304d609ed80b94c871a0cf1f83e8317ee",
+      "label_sha256": "438acdbed26321dd62cc281143c8f634d7a79712f803e1fe0121c5f57d68da40"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000001_000120",
+      "seq_id": "11_Parkplatz_Flugfeld_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "1fcef85e15b25cf6ea9ba5797abfb686c893e8959b04c9f4f3b161d100ac221b",
+      "label_sha256": "48767a6f44c52eb64849d79941c0ff0f39c4c14b70c398525fc3dfedb26cdce0"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000001_000170",
+      "seq_id": "11_Parkplatz_Flugfeld_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "c9789eec13c19a7822f9f7409e027b0f323bdad3a284cd5f068fbb4381cd5beb",
+      "label_sha256": "c0763276d5328a484d385e5d0bdbf118876a910dd0c6de113374725497946e77"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000001_000220",
+      "seq_id": "11_Parkplatz_Flugfeld_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000001_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "8f35a0b4e109e55f0da91aa070723d6e09157486200ba47d95b650134a75a22a",
+      "label_sha256": "56e7c084335f2381fe9b22bd961ab28ae4588de82b055b7df9fe19f585dc6ee4"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000002_000020",
+      "seq_id": "11_Parkplatz_Flugfeld_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "48560ce462851c99b742442f8a1a0f83494a207b1b82fd0ffa85ae3ece123683",
+      "label_sha256": "14ecee39a2bef1d2e8b899a8972d7c0938bfd3c6c5579a384914b9e14dba8e37"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000002_000070",
+      "seq_id": "11_Parkplatz_Flugfeld_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "853ace3857d9fafaa986e7fec6b8c83093eb254a5505b4c06c521cca600c4c6a",
+      "label_sha256": "af89e5aa940a3dc2d498ed6b20526415d6f76e0e2a4a259b642f29c336045e36"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000002_000120",
+      "seq_id": "11_Parkplatz_Flugfeld_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "433b6b92a7b3101f7f57638445442c39640f7e056112a4782ed310d48bdbfb2e",
+      "label_sha256": "7e80f2aaefa8481dd9e400bfe58634a8b4d2b9b7639e4ce4ff36294716d61144"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000002_000170",
+      "seq_id": "11_Parkplatz_Flugfeld_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000002_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "34546d79768f1039848e6bca969bd45704548f2710de5b6dec92936fd882cb6f",
+      "label_sha256": "5cc04d61757ca2f391e2af61e221045be516b02e3e4981d0f6cb02cc56b454c9"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000003_000020",
+      "seq_id": "11_Parkplatz_Flugfeld_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "0a6fc9bef873172e6acc23cd896a896b96f8c4b917c101f609be821619b4035a",
+      "label_sha256": "73eb4bb4f7b021611e2254f27611844f609e5a4918790c8766f9725dca61ed02"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000003_000070",
+      "seq_id": "11_Parkplatz_Flugfeld_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "da31a44729e0173f2b090ff8d25c9942126ebdfb865170a822f03b6f622121e6",
+      "label_sha256": "84b52ff39343d3adaa6adf142deccc131dcc48716904af3125fdd078062627c5"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000003_000120",
+      "seq_id": "11_Parkplatz_Flugfeld_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "80fa4ca6d7c7010361dc1fa1d58a50d9ff39117c440e0e2a7a745669f8a9eacf",
+      "label_sha256": "bad466fb2c1d282fe6df62b4d0e9ccb9747ddcc3675f2e62ef2f21bf020edde2"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000003_000170",
+      "seq_id": "11_Parkplatz_Flugfeld_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000003_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "d0712bf893dd171c0664b09393765f8c12582f9bd195f7e52e586624f340476b",
+      "label_sha256": "1ad3ea638b56d08026c36fc0e9b798e4ccf24b3e6885960148855422dfaece63"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000004_000020",
+      "seq_id": "11_Parkplatz_Flugfeld_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "8d7adea44d6278e21fdc3a5578924abc49d6d87972c42e56a3f7060bf4eae9bf",
+      "label_sha256": "3585dd9e087d60e16973e81c864c8e44906147ecbad3185cb5bd09ee080c70ef"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000004_000070",
+      "seq_id": "11_Parkplatz_Flugfeld_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "43920ced96c62d7784f5c191dc2bb1fa125f67b2469d11b960b58fea99e2591b",
+      "label_sha256": "90ba84007a3541eba9ff02405c9d20a3ee3adf5f1f40bb56a89ac8e06a2fc226"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000004_000120",
+      "seq_id": "11_Parkplatz_Flugfeld_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "bdbab2c22b8f2c630e2e4b49c0b4da9fd4ba622f61b32ea39febc7ab5177e9de",
+      "label_sha256": "d130459a9b94613ee615759c3276d761f2d952e820bd604a814238ce660f30fc"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000004_000170",
+      "seq_id": "11_Parkplatz_Flugfeld_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000004_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "288c0f99a37fa2bad9396d7426227eac60916acf9320603e11f6d385f7590bb8",
+      "label_sha256": "3a60c8c1d2a56a79ca965d03a438f6142663f5ffa21b0ef0077de820670dc2aa"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000005_000030",
+      "seq_id": "11_Parkplatz_Flugfeld_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "4b8f9a166d874331831b9feb93a7a98884e95a08c78e608334aa74122ac8c0a2",
+      "label_sha256": "eef18481c782a62b77768b756af37bcbce6fe4f211fd95987241dbcbab85cd34"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000005_000080",
+      "seq_id": "11_Parkplatz_Flugfeld_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "c62610d2cbd6d556de15f1dcb334bfb7276737387bdc02d5f0849cf7347bf560",
+      "label_sha256": "dc21365f4eb09b394b8287dd88f49a83e703b0021a01d977ace99d2aa3dc7eee"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000005_000130",
+      "seq_id": "11_Parkplatz_Flugfeld_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "686e599cd301371dcdd66c94e93091dca718613fa59d5a6a686680dd3882853e",
+      "label_sha256": "c6d3a7fe45b27f30091391c0db4d62993ae0ca56e64d2cef866c737d681b332f"
+    },
+    {
+      "image_id": "11_Parkplatz_Flugfeld_000005_000180",
+      "seq_id": "11_Parkplatz_Flugfeld_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/11_Parkplatz_Flugfeld/11_Parkplatz_Flugfeld_000005_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "91f3c6c074d8342d1cac76964ef61c4363cfe199caa288da35af892db32bf18d",
+      "label_sha256": "67ae03f9e4908f1a0e71e1166b52b6800aef082ffc6ced94149e8bc6900edcfa"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000010",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000010_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000010_gtCoarse_labelTrainIds.png",
+      "sha256": "1934097503696fb5e78f81511d493a7e3ac891931b0b0934f7c4bec2952b0209",
+      "label_sha256": "5947089339ea92c2a6b6e30ea86d13e11dd2b3b3bf0166da8621cf6cbc010776"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000060",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "d20c4df758aa1a05afaff74e9af5cec5e19701fc76d4abdd4dc42911d3a437ed",
+      "label_sha256": "a1be43fd41feb7dd4f701812d4f219fadb05b264dcdbf86a569de55b4105540e"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000110",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "b9e96517c1e5f1a9cb2277f8d5225f59501715e4b10310188b94aea825c295f1",
+      "label_sha256": "940fc740870ac803dde148d9e37c4cf97e6350a1e878aeec1e852948aba5edac"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000160",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "de291fad4849984d4cc0974e9cd5167afeb766e1af95cf0fadc73c8fd8d436e8",
+      "label_sha256": "48dc9e8dcbbc793bdb9de609a884f4186288d06e5c380c461d9d91168c3f0827"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000210",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000210_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000210_gtCoarse_labelTrainIds.png",
+      "sha256": "006e646ff2ebd400ee1069b4dbe299b847c4cf07b85e5c843f9f2609cfdef94d",
+      "label_sha256": "3d746d67195767b57b23b5bc8301728a79844a9b9aeae43f989086e4695e6254"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000260",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000260_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000260_gtCoarse_labelTrainIds.png",
+      "sha256": "05211b418ef17487709e3657df5df962d6f8aacec6581bd69b1cbdcfa1c144ed",
+      "label_sha256": "d91c31e04de0c3e90da8233fdbac026d928545bdbd337b6b26cd45901d659e72"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000000_000310",
+      "seq_id": "12_Umberto_Nobile_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000310_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000000_000310_gtCoarse_labelTrainIds.png",
+      "sha256": "a9c2dee05a46aa6df3d1102ac5c634313c30dda7fc84105610a5b253c59492b3",
+      "label_sha256": "19d7b5cffba041c2a827f425fd3716e31f0be28f13160c804579917888e2712e"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000020",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "da117b2c3222df47f2c225505b4c3a846d39cd6eee12f94d6615057947cb3185",
+      "label_sha256": "59726da46484d185ddb752161b1a8087a864362e24bff3f17a25aff83a291e75"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000070",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "9b0b0ef5a34a24a20eebd60fb47c1aa6dd97a118f4ef5ab674ce312fa9d5236a",
+      "label_sha256": "74eb1adb01fb813f73a3b8fc4567a46f04fd34a5a24ee701f5b4ba65f8dc8764"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000120",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "66fe94eebf80b12c2f0567c01e6a220460e611eb7f87aec106a6b252355f1822",
+      "label_sha256": "e6884bdbda8ab6f7da3223fa7d911d5aaccfa5106c8980f9225369773591e169"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000170",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "c3bd3969086573237e92631ca60e131516b8c961d4062257c265e8994d10dfe0",
+      "label_sha256": "fc9ab3970c4de9831bc0f56ed124c6d02881454fbd4d6e6be3e2df8373a7172f"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000220",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "fb5b7aa7b5c920600e62a66d90081832c03b12f955c26ea84e393facc047e04a",
+      "label_sha256": "0df59177c9559f76d9d47ea740aef7b5fc6a5ef8460efd72d960cb2c774583a3"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000001_000270",
+      "seq_id": "12_Umberto_Nobile_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000270_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000001_000270_gtCoarse_labelTrainIds.png",
+      "sha256": "70e93ab3b7160f24e1d9271440585133095dd143f7cdfbe79609bad5c8526cb4",
+      "label_sha256": "9587f78658f40207f85c56f8f14e2e52ceddb708b069eba4c460d1f2e0447196"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000002_000010",
+      "seq_id": "12_Umberto_Nobile_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000010_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000010_gtCoarse_labelTrainIds.png",
+      "sha256": "e35f05022c9a4bf47a108acf29df5fd6ca8270ef54f44845740be532a866dffb",
+      "label_sha256": "b4b4cbf92a04016d92f9c931da07b431fdf21f033eb67ae379ce51b91c1020ab"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000002_000060",
+      "seq_id": "12_Umberto_Nobile_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "373bf1dad1d3501f4d80dd5ee684fc123fe097c675e03890a3417c8a9cc01549",
+      "label_sha256": "6bd951f5a0f07dd2ae79465368bb28f868316b9f3e2ce7160630a0e0487d6f2e"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000002_000110",
+      "seq_id": "12_Umberto_Nobile_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "ebb84e9416ab63fb1ad49d4150593a0ca450d01825fa29de4f0132b2ff99e059",
+      "label_sha256": "7ff33ca6ebfe7fbb6e05c83c2de092251d8f34ff74de599744e1be4e932b8298"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000002_000160",
+      "seq_id": "12_Umberto_Nobile_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "e4d0cb42447d98f083887db89546787b6d8ab0d63d7d05316986ce830c8b065e",
+      "label_sha256": "37477f6c57e96e3b603148fdf6d34b3588e58d5cc6a4a06a620998fcec7342cc"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000002_000210",
+      "seq_id": "12_Umberto_Nobile_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000210_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000002_000210_gtCoarse_labelTrainIds.png",
+      "sha256": "131499d5b36be207f4932808dc3e9f180c96ab997948dc052d289dacf45e9b3f",
+      "label_sha256": "7d9db585020a8d5c8610f01d97bfa33bfd60874d83bbf09f9fa703c2d188107e"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000003_000020",
+      "seq_id": "12_Umberto_Nobile_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "52e7d0b8f91920893247bcda57940d0359389352f63c7bcc364f1058bf17160c",
+      "label_sha256": "52a4e2565a6d47b4b75b84788a6a4dda17adc832efe7942f0d3c8d731fb37b5a"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000003_000070",
+      "seq_id": "12_Umberto_Nobile_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "35680f73ad112fc6ab36c88a9dbbdff93e80e8b26069cc4685c4aaf35193c08f",
+      "label_sha256": "f44fdd047c07f218f5112619368575439fae700625fd9da1787ff41c3e3afa27"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000003_000120",
+      "seq_id": "12_Umberto_Nobile_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "f08343f357664b5dea36abb76b7c857db7a5c9fe7fa460dadfe30b5420677790",
+      "label_sha256": "288a54158e4d3361e4032a4358b7d21bac3a6f27791464efd1fa4f97bb7ef841"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000003_000170",
+      "seq_id": "12_Umberto_Nobile_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000170_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000170_gtCoarse_labelTrainIds.png",
+      "sha256": "71aa86fe6586d77af1b083ed9b1add96b57e5d6fa63ab51901993ca404b76a26",
+      "label_sha256": "ad087bd2324f400bd7d9811b0d66015c4780fefed963483e6b5dd3cd574fb52a"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000003_000220",
+      "seq_id": "12_Umberto_Nobile_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000220_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000003_000220_gtCoarse_labelTrainIds.png",
+      "sha256": "a6e2fa5d657294a0fc7f6a40c0cfde2c11f20285fa22b8051401fd7876ba6b93",
+      "label_sha256": "b95d163ac76abf913f0339976b10241f706f52a3157380592208be289c7e00f5"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000004_000160",
+      "seq_id": "12_Umberto_Nobile_Str_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "107eeb3731a24fa3e868a731b7ab6fa555cfc731eef371a732807367a4081a7f",
+      "label_sha256": "d342703103e36b021660387160ddc2fddd492c7b9929b5e891151d86020674dc"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000004_000210",
+      "seq_id": "12_Umberto_Nobile_Str_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000210_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000210_gtCoarse_labelTrainIds.png",
+      "sha256": "0c9cb2e53cfeeae834f5b8759c26a0dc19a3470977f9ce4387d9027e8c28af7f",
+      "label_sha256": "28443ff41f412ddeedcf29e63092df3d1f2560d87c5c2e3ca01fd198efeb8f28"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000004_000260",
+      "seq_id": "12_Umberto_Nobile_Str_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000260_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000260_gtCoarse_labelTrainIds.png",
+      "sha256": "1c55b83ddad97961b489870832b7423ccc65ce49910fee0f8bd61877c7134db0",
+      "label_sha256": "6b7d0c4a677b454519a8b678deee316fdc628a2c9462bcbb01e8c9b559bf0073"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000004_000310",
+      "seq_id": "12_Umberto_Nobile_Str_000004",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000310_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000004_000310_gtCoarse_labelTrainIds.png",
+      "sha256": "359e84951a8efb9e5dde1b6cdb20c34c352bc19d90c014010695651abae31a96",
+      "label_sha256": "c9d60f154440ca2cd6c1afdf0efb17391bfb3474ec727938258ee73869572030"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000005_000080",
+      "seq_id": "12_Umberto_Nobile_Str_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "90430949701d975763b6c254b94bc2063896fd9e2e5fee07c57dbd002b48127d",
+      "label_sha256": "8777d14bafc987927f34666dc2ce72b40cecedb714fe12194061ff253e1d198c"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000005_000130",
+      "seq_id": "12_Umberto_Nobile_Str_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "212b0e515874854fd982dbfd4b8c2fa03bdd6ae92ff2278d67ced0ddd1edc041",
+      "label_sha256": "9b8b83ec70776d8a231b52a866809b326841f80bd98ebf4c9a88866c8d1cbf38"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000005_000180",
+      "seq_id": "12_Umberto_Nobile_Str_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "86912ae369da151be6e8fb64bddcd7a23b61e28fcd61d3db23cca91c0490b20b",
+      "label_sha256": "098fbaa2286bc4d5322750609a3e36ab9674d270e51b8bb3147e500a6f1d3be1"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000005_000230",
+      "seq_id": "12_Umberto_Nobile_Str_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "f541d962f9e5c41dd55da36594002fa6acc598d771437f94ccce898504614de7",
+      "label_sha256": "ddce94aaa6d284e958f92889825ee8b3a4fcbbd3f225a8b725ce0b863abc49bb"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000005_000280",
+      "seq_id": "12_Umberto_Nobile_Str_000005",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000280_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000005_000280_gtCoarse_labelTrainIds.png",
+      "sha256": "8f32a388d548e0048c8828573cfec42168315496b1daa00acfb00dd9c832b502",
+      "label_sha256": "e2767537cf9c4f1323ffc5c7a8d3837688d09713030f1ce3b3d96eb44c229232"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000030",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "85017fdd1b1d6f74d94e4bbee6e1a7b9845cbe2d02f9a3be35cb8cfee3c2d65b",
+      "label_sha256": "ae1dc2817196e3851b080a6540ffa5bc045013ad55aefdc670bbbbfbd3dfd12a"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000080",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "18631a80cbc0422ab2120e359caadeb5d68b7623c6e11d4f10779fd9400bdc8d",
+      "label_sha256": "f419b5b24e76e97b11710e4410eb4797638ce38d96618571ba1b0f6b4d31a068"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000130",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "50571462fac3daaf17d3b39eba2da44235bbc0e4f18216add8962d9a4e7b995a",
+      "label_sha256": "8fd9aee96afa15f5bd80cea999984b918a0348e8b9bbe4cdd2455d4a39e23b0f"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000180",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "64fd1bdef112529553733f9f465a2f9b6c7c8ba0bea611b6fb4aa393faeb5444",
+      "label_sha256": "caecc766695e6b166ca18d862b2850e3c933b163ecea820987bbb60e7689b39c"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000230",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "6b697647f850efdcfc2d1d15df55b369a16e3dac26de6530217348912dcd1125",
+      "label_sha256": "2a32a45c7887329306d8d21c606d98da7e18f0ae131bd0fb7c4cfa8b6af6417c"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000006_000280",
+      "seq_id": "12_Umberto_Nobile_Str_000006",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000280_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000006_000280_gtCoarse_labelTrainIds.png",
+      "sha256": "8804556e8f74dbd4fe9b1acefb16a81ba7a85e1bcdc02eecbd2710b7d8d1201e",
+      "label_sha256": "ad9501e9359f8964d1dfbddd4bfb0dad1222ee1034bc8582d3f9775ceed1bc5d"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000030",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "810f1b0f9423754e3bc615398e840bbab3122a941565aaee0f7d468d44e1e710",
+      "label_sha256": "8ccd44e2877eabc0a4499e3274d351a4d0bdc0c7d0acf30ed30f591186b99cf3"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000080",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "eb47b69ff67374051e2e677d16ab6b21236c076cfede94887f60ddaa0182ebe4",
+      "label_sha256": "c8c2ee26ec0d8a83ded87ec47cf9ccd72e955713e4a856593cb5ff6e38df5ae6"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000130",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "80577b360b23a47f487700b1c1345dbb16bb848154c7d792eece092cff37992a",
+      "label_sha256": "f82705970c2dc3269db93259093fbbc67f93a73e9617e9cb6608622955b2d88b"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000180",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "b63c0adfe8729f8fab58c33e567dca5174232c29212c56b19af32ca10dc44ff5",
+      "label_sha256": "d37206376f7cc3183910da60b64cff64f8104c32d79e14e482cc22c272b9f617"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000230",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "6df7b3e08eb8a150ff3ec9559ea71a0a45314f57ccb4036991a757e1b45b756e",
+      "label_sha256": "25cafdb095db78abde2c23884ec23c60816fdec4a849a1f0880470a1e63fc3dc"
+    },
+    {
+      "image_id": "12_Umberto_Nobile_Str_000007_000280",
+      "seq_id": "12_Umberto_Nobile_Str_000007",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000280_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/12_Umberto_Nobile_Str/12_Umberto_Nobile_Str_000007_000280_gtCoarse_labelTrainIds.png",
+      "sha256": "51870c7e02ff3696fcb1e3e88bcea07b5f2a9a84051ce5e7c607af1d14a1548d",
+      "label_sha256": "fd9e346395b4f53c695e4d79dd839b43052aaf8cf96e1db38c43d2a7ee9b8dba"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000030",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "53fb04de148c97b204d5c83483939bc9d03b10da6a23a901d0ab18a3f337c49a",
+      "label_sha256": "54a9c280d826f3c2ce15c9d86c6c49eee50c78ebaffca0ae795e89d8e5f00f89"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000080",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "422865dade71f87b7937810fd41a779362e3589f37107c0fd81e155d4ffafc9f",
+      "label_sha256": "d915e2d6a43c0f318757390b35efe0a3169a2ec497613684dd7be5a68029a056"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000130",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "59cf35a48c26c32538d37f614d2d7c0d90d51472b3fc88d5a778e0d5a64e8baa",
+      "label_sha256": "6782f53a21d758b55665d1b2ad76d02f03388f1f141c73cdf1fa81d7945b0947"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000180",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000180_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000180_gtCoarse_labelTrainIds.png",
+      "sha256": "853b914daf74fbf09dc46d9f606c1523e2d2025a44d6117e479df78720b96c47",
+      "label_sha256": "f43869e0fa5ed37a17ddfc80025659640a5e262568fdaba9e174fd024da965ef"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000230",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000230_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000230_gtCoarse_labelTrainIds.png",
+      "sha256": "353dd2a133c25c48cf0c0f8c3087f8f99f9cf71e1c03d8fd1c23ce6a69582232",
+      "label_sha256": "aac85b64eb9f045c2bc925379a2cf50ccc5b9b703826eb939f72f1c51562a3d3"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000000_000280",
+      "seq_id": "13_Elly_Beinhorn_Str_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000280_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000000_000280_gtCoarse_labelTrainIds.png",
+      "sha256": "9fad313033cca9236464998807d1330fb6ef7f2585bceace8ebb07d267ad6983",
+      "label_sha256": "45f85dc05d7d7cd92c6ffe0608f04a4eebb3a276d7e397b032289b2fa343d052"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000001_000040",
+      "seq_id": "13_Elly_Beinhorn_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000040_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000040_gtCoarse_labelTrainIds.png",
+      "sha256": "1ca46b8dd4d4374cefeedacd16410d7d26b8d381d36f0d947d9ca5a6c58d1b77",
+      "label_sha256": "58d251da1b3ea6146de7596a7b6a23a48fc01323073b839ebbb2089bf3a10893"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000001_000090",
+      "seq_id": "13_Elly_Beinhorn_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000090_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000090_gtCoarse_labelTrainIds.png",
+      "sha256": "cda450a363ae796407266f2c02ba841e070f0eb0ee8eeaf91fd4a8c22da63121",
+      "label_sha256": "676881a0221e14c9e351f16a3af89eba557054a572f06bbf50780af9a212ab3b"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000001_000140",
+      "seq_id": "13_Elly_Beinhorn_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000140_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000140_gtCoarse_labelTrainIds.png",
+      "sha256": "6a9205ba29407357bb4766e50632b6fc1d66f9a5a3a77795f0c2bcc2cb55d0bd",
+      "label_sha256": "ab81ad9177733aca243242b2897f9d5768e5539e008e37a4122b21a07c32bd8b"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000001_000190",
+      "seq_id": "13_Elly_Beinhorn_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000190_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000190_gtCoarse_labelTrainIds.png",
+      "sha256": "007aca01ba1cb3cea1d82f02d1b9637bc15835752cc83be1d5f6996f3df740d8",
+      "label_sha256": "77f8b213993ca80926333d3e752d966b8e3d1e1e0bc074e7862d3981fb848816"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000001_000240",
+      "seq_id": "13_Elly_Beinhorn_Str_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000240_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000001_000240_gtCoarse_labelTrainIds.png",
+      "sha256": "064e13be5989f9434205d78456ce012ad97c210ab2ff135d1259829db6bb943d",
+      "label_sha256": "24ba13f09bb82e4b63a5a0e8277312e67b43f80ae5c3ca70e8f1acef182ec5c3"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000002_000020",
+      "seq_id": "13_Elly_Beinhorn_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "1d4e781e09fcfcaf6a28c5742c626fcbd10c54d7ad4e3ba4cd2beb1b32fe57d7",
+      "label_sha256": "3c10167481ff1fe7a821f2f733c6a05c0d899f93e45ca9ef10efdeb2b3c12218"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000002_000070",
+      "seq_id": "13_Elly_Beinhorn_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "555038b26fe94a150b51a1dc7b2391e2df1a11eb0343a75c77ec7c4eb0e0a042",
+      "label_sha256": "5721ab90f4f08974e698ed6508e7dbb51aeaba9070a3c834be57437764d5a043"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000002_000120",
+      "seq_id": "13_Elly_Beinhorn_Str_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000002_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "b4f9c2eb16abab13225a717dc5523bed3c31dfc87ae2996799bfdfc723c44ba7",
+      "label_sha256": "52c7dbe30d14d4d5c882984c943ff6730b58bf4fd2fdcabe0b9b498618b9e2f1"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000003_000060",
+      "seq_id": "13_Elly_Beinhorn_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000060_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000060_gtCoarse_labelTrainIds.png",
+      "sha256": "d00c07dfeff52372b7844ccd882c49ac1b9e27c0ba9e50e9e1906380ab3da71e",
+      "label_sha256": "deb3965252d7497a6934ad04b761f00f8e9323bb6204ae9cc338c5908528c359"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000003_000110",
+      "seq_id": "13_Elly_Beinhorn_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000110_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000110_gtCoarse_labelTrainIds.png",
+      "sha256": "2263a2fa77963a2ccc768af0210c3a0c532627d4d597a355248256579b56e6e6",
+      "label_sha256": "e8e94012fcecfba3842c77408f689eba9cad564906b409a34795fe4aa95fd595"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000003_000160",
+      "seq_id": "13_Elly_Beinhorn_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000160_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000160_gtCoarse_labelTrainIds.png",
+      "sha256": "4721707c6ee8631dfca66fcb497b0de92b3658aeb81c96c5680a362d49f20469",
+      "label_sha256": "bda4dbaaf6c050d2d913a118e4b6becea5d486c52f31bb35bf49a5202a235b4a"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000003_000210",
+      "seq_id": "13_Elly_Beinhorn_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000210_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000210_gtCoarse_labelTrainIds.png",
+      "sha256": "0f65eed23933c1c5db20c65c8983209b38bed3f159d0c427819c7f269c328b0d",
+      "label_sha256": "2399cd6014d12bc9c1122be95e2d824ab9abf1dc3f410a7fc051cb1fc7a20cb2"
+    },
+    {
+      "image_id": "13_Elly_Beinhorn_Str_000003_000260",
+      "seq_id": "13_Elly_Beinhorn_Str_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000260_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/13_Elly_Beinhorn_Str/13_Elly_Beinhorn_Str_000003_000260_gtCoarse_labelTrainIds.png",
+      "sha256": "3e8aba40fbac8c831d5aadfd4d325b149fa55e48fa2a1493428165331a5b4b65",
+      "label_sha256": "2b445bada6466fa3f0a45448cff9a56118ada69f0be80da297d400b44b13b894"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000000_000020",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000020_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000020_gtCoarse_labelTrainIds.png",
+      "sha256": "529ebf9e9303038bcabdac9ca3cb83a8c851122226c57216b8da393f2cc3fc76",
+      "label_sha256": "843e547a37cc0178d685f2e367b7a985e5e2bfebf9e95a99fcb3b0e8766223f8"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000000_000070",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000070_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000070_gtCoarse_labelTrainIds.png",
+      "sha256": "71a75e191a2afc24e5edfac314420c10b566c4c235c855338ff8a27c2eae5dbe",
+      "label_sha256": "7182169bc1da7fa8f7c539f0aa60551000ddd4edda6b1eb04df1b156418c3801"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000000_000120",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000000",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000120_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000000_000120_gtCoarse_labelTrainIds.png",
+      "sha256": "1a51245a935e008e6ddcf12f3960594e0a082f0563ef7d844d634484012e17aa",
+      "label_sha256": "9e1d0fc0c5cd960f823efd80eaaa9c53be3d740ac28052201bbb149e449dde4e"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000001_000040",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000040_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000040_gtCoarse_labelTrainIds.png",
+      "sha256": "e3ec8e0e4635b1425cbfbd7a07f0ddd6d2b73070c5b25f63fb48bbb3557eea9e",
+      "label_sha256": "8a2ab55a19105b7125b8acfc5dc853594c2155c77931a9cf48c4741d64f6f856"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000001_000090",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000090_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000090_gtCoarse_labelTrainIds.png",
+      "sha256": "ee4928c8057626153f54d77ee8b7ad8db7bc8452a42aae87c63be5b77b1b9b74",
+      "label_sha256": "1a949c9b7d3a64461b4d16a1208a60a41947a389ddbc5e3be22aadbe5383acba"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000001_000140",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000001",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000140_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000001_000140_gtCoarse_labelTrainIds.png",
+      "sha256": "99c2bdf4a99c24fe7c2189762f1ef2cfcfdd110ea1050d76d3ecf55a817581b4",
+      "label_sha256": "d7ca85028cb06f88c3def796af6cfa5a8b2e8481d0e721a66aca68e44e3109b6"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000002_000050",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000050_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000050_gtCoarse_labelTrainIds.png",
+      "sha256": "4dd50fbba08796aae738296d73f1394dc8507ebf21944f9621228893c61c12df",
+      "label_sha256": "a5e7928a5a1cf54409645b8ec546fac946764536864e64d38554d72a297d38fa"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000002_000100",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000100_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000100_gtCoarse_labelTrainIds.png",
+      "sha256": "a9feba536dbe5ab10769f1a5e084ca16ea706a3edc6c1e8f08a8e433415bfc1f",
+      "label_sha256": "a5dcc9ccce475360f876b29a14a2d236f0b083c416851c338b9e09c010109b4f"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000002_000150",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000002",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000150_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000002_000150_gtCoarse_labelTrainIds.png",
+      "sha256": "79dd778d09bbc40a2d9f316ed0895a8177be19bcb48be8892623bdd215feb457",
+      "label_sha256": "d9ec464537af520848eae83af9b8743e20667548b8d7c956aca3a8460701baae"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000003_000030",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000030_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000030_gtCoarse_labelTrainIds.png",
+      "sha256": "734ea018e3d9e2148dbec815d66a7aa39147eb5acbbc5841d59f86e2321095a9",
+      "label_sha256": "1dd7dfcd27fdbf2db2c27bc892b06f43da7a6cbb564b017f5306a69d94f8a177"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000003_000080",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000080_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000080_gtCoarse_labelTrainIds.png",
+      "sha256": "8cb9537ba50e10b29a6bf2f4f8f1d68bc2a2c25b3276632c2d68bcc112c58594",
+      "label_sha256": "0052e38fedabb791d420014d9b39ff4aa94920531997c51d6909161420f8641a"
+    },
+    {
+      "image_id": "14_Otto_Lilienthal_Str_24_000003_000130",
+      "seq_id": "14_Otto_Lilienthal_Str_24_000003",
+      "image": "data/LostAndFound_dev_real/leftImg8bit/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000130_leftImg8bit.png",
+      "label": "data/LostAndFound_dev_real/gtCoarse/train/14_Otto_Lilienthal_Str_24/14_Otto_Lilienthal_Str_24_000003_000130_gtCoarse_labelTrainIds.png",
+      "sha256": "c3481f3ac7c41cf4ace8d00ece0d5dfcb7e01e0d88b66d939f6b771c17e64ec6",
+      "label_sha256": "d5a2fd9fb8590b77ea103d762670282f777e3392f202eaa7fadf796fbdda4fa0"
+    }
+  ]
+}

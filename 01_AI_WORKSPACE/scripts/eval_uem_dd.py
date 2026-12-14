@@ -47,13 +47,18 @@ def load_label(path: Path, remap: dict[str, int]) -> Any:
         raise FileNotFoundError(f"Could not read label {path}")
     if raw.ndim == 3:
         raw = raw[:, :, 0]
-    arr = raw.astype(np.uint8, copy=True)
-    for k, v in remap.items():
-        arr[arr == int(k)] = int(v)
-    return arr
+    arr = raw.astype(np.uint8, copy=False)
+    if remap:
+        lut = np.arange(256, dtype=np.uint8)
+        for k, v in remap.items():
+            lut[int(k)] = int(v)
+        return lut[arr]
+    return arr.copy()
 
 
-def run_offline_worker(manifest_path: Path, track: str, worker_out: Path, max_frames: int | None) -> int:
+def run_offline_worker(
+    manifest_path: Path, track: str, worker_out: Path, max_frames: int | None, exact_pixel_metrics: bool = True
+) -> int:
     os.environ["WANDB_MODE"] = "disabled"
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
     sys.dont_write_bytecode = True
@@ -75,7 +80,8 @@ def run_offline_worker(manifest_path: Path, track: str, worker_out: Path, max_fr
 
     # Load model with full provenance & PEP 578 offline guard
     runner = UEMDDRunner.load("cuda", apply_budget=True)
-    ev = sw.SMIYCEvaluator(manifest_entries, sw.EvalConfig(track=track, exact_pixel_metrics=True))
+    spill = "/tmp" if len(manifest_entries) > 100 else None
+    ev = sw.SMIYCEvaluator(manifest_entries, sw.EvalConfig(track=track, exact_pixel_metrics=exact_pixel_metrics, spill_dir=spill))
 
     latencies_ms: list[float] = []
     win_counts: list[int] = []
@@ -165,13 +171,17 @@ def main() -> int:
     ap.add_argument("--agent", default="gemini")
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--max-frames", type=int, default=None)
+    ap.add_argument("--no-exact-pixel-metrics", action="store_true", help="Skip exact RAM-heavy pixel metrics for >100 large frames")
     ap.add_argument("--worker-out", type=Path, default=None, help="Internal offline worker mode")
     ap.add_argument("--upload-only", type=Path, default=None, help="Upload an already-computed offline worker JSON to Forge")
     args = ap.parse_args()
 
     manifest_path = args.manifest if args.manifest.is_absolute() else (WS / args.manifest)
     if args.worker_out is not None:
-        return run_offline_worker(manifest_path, args.track, args.worker_out, args.max_frames)
+        return run_offline_worker(
+            manifest_path, args.track, args.worker_out, args.max_frames,
+            exact_pixel_metrics=not args.no_exact_pixel_metrics,
+        )
 
     if args.upload_only is not None:
         out_json = args.upload_only if args.upload_only.is_absolute() else (WS / args.upload_only)
@@ -187,6 +197,8 @@ def main() -> int:
         ]
         if args.max_frames is not None:
             cmd.extend(["--max-frames", str(args.max_frames)])
+        if args.no_exact_pixel_metrics:
+            cmd.append("--no-exact-pixel-metrics")
         print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
         proc = subprocess.run(cmd, cwd=str(WS))
         if proc.returncode != 0:
