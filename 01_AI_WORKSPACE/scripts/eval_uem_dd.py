@@ -146,6 +146,7 @@ def run_offline_worker(manifest_path: Path, track: str, worker_out: Path, max_fr
         "metrics": metrics,
         "per_image": per_image,
         "per_component": payload["per_component"],
+        "allow_nan_keys": sorted(payload.get("allow_nan_keys", ())),
         "provenance_runner": runner.provenance,
     }
     worker_out.parent.mkdir(parents=True, exist_ok=True)
@@ -165,29 +166,38 @@ def main() -> int:
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--max-frames", type=int, default=None)
     ap.add_argument("--worker-out", type=Path, default=None, help="Internal offline worker mode")
+    ap.add_argument("--upload-only", type=Path, default=None, help="Upload an already-computed offline worker JSON to Forge")
     args = ap.parse_args()
 
     manifest_path = args.manifest if args.manifest.is_absolute() else (WS / args.manifest)
     if args.worker_out is not None:
         return run_offline_worker(manifest_path, args.track, args.worker_out, args.max_frames)
 
-    # Driver mode: run offline inference child, then upload online to CoreWeave Forge
-    out_json = WS / "results" / args.stage / f"{args.task_id}.json"
-    cmd = [
-        sys.executable, "-B", str(Path(__file__).resolve()),
-        "--manifest", str(manifest_path),
-        "--track", args.track,
-        "--task-id", args.task_id,
-        "--worker-out", str(out_json),
-    ]
-    if args.max_frames is not None:
-        cmd.extend(["--max-frames", str(args.max_frames)])
-    print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
-    proc = subprocess.run(cmd, cwd=str(WS))
-    if proc.returncode != 0:
-        raise SystemExit(proc.returncode)
+    if args.upload_only is not None:
+        out_json = args.upload_only if args.upload_only.is_absolute() else (WS / args.upload_only)
+    else:
+        # Driver mode: run offline inference child, then upload online to CoreWeave Forge
+        out_json = WS / "results" / args.stage / f"{args.task_id}.json"
+        cmd = [
+            sys.executable, "-B", str(Path(__file__).resolve()),
+            "--manifest", str(manifest_path),
+            "--track", args.track,
+            "--task-id", args.task_id,
+            "--worker-out", str(out_json),
+        ]
+        if args.max_frames is not None:
+            cmd.extend(["--max-frames", str(args.max_frames)])
+        print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
+        proc = subprocess.run(cmd, cwd=str(WS))
+        if proc.returncode != 0:
+            raise SystemExit(proc.returncode)
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
+    allow_nan = set(data.get("allow_nan_keys", ()))
+    # Derive undefined recall_bin_* keys for empty bins (n_comp_bin_* == 0) if absent
+    for k, v in data["metrics"].items():
+        if k.startswith("n_comp_bin_") and v == 0:
+            allow_nan.add("recall_bin_" + k[len("n_comp_bin_"):])
     from roadobs.inference.uem_dd import CKPT_DIR, DINO_PTH
     from roadobs.tracking import ForgeRun, collect_provenance
 
@@ -223,6 +233,7 @@ def main() -> int:
             metrics=data["metrics"],
             per_image=data["per_image"],
             per_component=data["per_component"],
+            allow_nan_keys=allow_nan,
         )
         print(f"[eval_uem_dd] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
     return 0
