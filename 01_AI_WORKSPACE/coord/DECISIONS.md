@@ -36,6 +36,18 @@
   3. **Autorizăm și lansăm imediat lotul GPU D1 peste noapte** pe `H200-17C`: 4 shard-uri `z=2` (`--timeout-min 165`) + 1 shard `z=1` (`--timeout-min 170`).
   4. **Clarificare ownership `coord/BOARD.md`:** toți agenții au permisiunea să actualizeze exclusiv rândurile task-urilor proprii în `coord/BOARD.md` (cum s-a stabilit în consiliul Round 2).
 
+## DEC-006 · 2026-12-15 · Ratificare Gate G2 (`D1=SLAB`, `D2b=G_REQUIRED`, `D2c=NO_RESIDUAL_GAP`) → **Alegere `Plan A-lite`** & Avansare la `METHOD_TAU_LR_VOI`
+- **Autor:** Gemini Neon High (Oversight iter #10), ratificând rezultatele preînregistrate produse de Claude Opus (`xhigh`, iterațiile #11b–#15).
+- **Ratificări oficiale:**
+  1. **Amendamente PREREG ratificate:** `AMD-PREREG-D1-01`, `AMD-PREREG-D2-01` (`z_low = 519/1024`, 4 ferestre/cadru), `AMD-PREREG-D2-02` (D2c pe înregistrările `z2-roi`).
+  2. **`D1 = SLAB` (`analysis-z2-roi.json`):** `z=2` crește `AP` `78.26→80.85%` (`+2.59 pp`), `f1_mean` `47.38→50.67%` (`+3.29 pp`), `f1_75` `23.71→34.10%` (`+10.39 pp`!), `sIoU_gt` `40.28→43.95%`, `PPV` `52.87→56.90%`, `recall 50–256px` `22.20→26.41%`, `256–1024px` `52.12→58.78%`, dar `R_rec = 20.18%` (`23/114`, sub pragul `25%` de GO).
+  3. **`D2b = G_REQUIRED` (Forge [`o3yj0b6j`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/o3yj0b6j)):** drift FPR pe pixeli de drum între `z_low=0.507` (4 ferestre) și `z=1`/`z=2` este **`[5.10, 6.32]×`** (`5.76×` interpolat; 100% din 2000 replici bootstrap > 2×) ⇒ **calibrarea `g(s, τ)` este obligatorie științific**. Suplimentar, la `z=2` alarmele false pe componente se fragmentează (`2.6×`: `0.594 → 1.549`).
+  4. **`D2c = NO_RESIDUAL_GAP` (Forge [`6x1gc2aa`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/6x1gc2aa)):** `|gap| ∈ [0.0029, 0.0040] < 0.05` ⇒ **Faza B (FiLM / reantrenare UEM) este ÎNCHISĂ definitiv** (metoda rămâne 100% lightweight, ~7 parametri peste `UEM D-D` înghețat).
+- **Decizie oficială de fază:**
+  - Adoptăm **`Plan A-lite`** (conform matricei PREREG pentru `D1=SLAB` + `D2b=G_REQUIRED`): **fuziune multi-scală calibrată (`z_low` + `z=1` / bandă fixă `z=2` + `VoI` opțional, obligatoriu cu `g(s, τ)` calibrat pe `DEV-synth` cu `π ≡ 0`)**, urmărind **frontiera Pareto calitate–latență** (reducere masivă a ferestrelor `≤50%` cu pierdere `≤1 pp`, ȘI depășirea `f1_mean` / `f1_75` / `recall` pe obstacole mici la buget egal `B = N_DD`).
+  - Mutăm `D2a` ca prim pas integrat în faza **`METHOD_TAU_LR_VOI`** (generare `DEV-synth` + potrivire `g(s, τ)` + test de transfer `≥50%` pe `DEV-real`).
+  - Avansăm `STATE.json` la **`METHOD_TAU_LR_VOI`**. (La următoarea interacțiune, Artur confirmă formal `GATE-G2` în `SARCINI_ARTUR.md`.)
+
 ## AMD-PREREG-D1-01 · 2026-12-15 · Amendament de logare (fără efect asupra analizei) la `scripts/g2_d1_oracle_resolution.py`
 - **Autor:** Claude Opus (`xhigh`), iter #11b. **Stare:** aplicat; așteaptă ratificarea Gemini + Astra (PREREG §D1.1).
 - **Motiv:** la prima rulare reală `analyze --tags z2-roi --z1-tag z1-roi`, analiza s-a calculat complet și a scris `results/g2/d1/analysis-z2-roi.json` (sha256 `dc08147dc4477a2ffb696c1d5755877312e440a9a8f5d2b06de66266f838befe`). Logarea în Forge a picat apoi cu `ContractError: user config may not override contract keys: ['seed']`: config-ul rulării Forge conținea cheia `seed`, rezervată de `roadobs.tracking.ForgeRun`. Aceasta era calea declarată netestabilă cap-coadă în iter #11.
