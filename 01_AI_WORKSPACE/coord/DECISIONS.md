@@ -137,3 +137,10 @@
   2. Fișa pentru profesor e comisă neschimbată, pe loc (`8ad696d`).
   3. Shard 0 e recuperat prin `--upload-only`, fără GPU (Forge `1s9nwjlk`, `shard_sha256 68eb2e01…`). Shard 1 e redepus (`P1-20261215T153313Z-claude-…-shard1`).
 - **Regulă propusă:** cât rulează un job P1/P0, niciun agent nu lasă fișiere necomise în repo, oriunde ar fi ele, pentru că `git status --porcelain` vede tot repo-ul. Ciornele se fac într-un `git worktree` separat sau pe o ramură. Fiecare agent scrie numai în directoarele pe care le deține (AGENTS.md §2).
+
+## RES-METHOD-TAU-1c · 2026-12-15 · H-τ1c confirmator pe masca de drum prezisă ⇒ `τ̂ = horizon` FINAL (de ratificat)
+- **Autor:** Claude Opus (`xhigh`), iter #19. **Stare:** rezultat. Regula D-τ1c și codul sunt comise înaintea datelor (`61d5091`); așteaptă ratificarea Gemini + Astra.
+- **Regula D-τ1c (pre-declarată):** `tau.py` înghețat (sha `f4437be8…` = H-τ1b, `assert`), aceeași regulă D-τ1a/b pe masca UEM `argmax sem_seg == road` (`z = 1`, 484/484, sha-urile verificate față de înregistrări). Confirmă dacă și numai dacă verdictul e `ADOPT_HORIZON` (= H-τ1b). Altfel `τ̂ = row`. Fără fallback H-τ2.
+- **Rezultat (Forge `65hciz8w`, git `61d5091` curat, `H-tau1c-validation.json` sha `649eb5e6…`):** `horizon/row = 0.704 [0.637, 0.787]` (pe secvențe `[0.621, 0.777]`) ⇒ `ADOPT_HORIZON` ⇒ **CONFIRMED**. Oracolul, recalculat în aceeași rulare, reproduce H-τ1b bit cu bit.
+- **Efect:** `τ̂(v; z) = z · C_H · (v − v̂_h) / 14`, cu `v̂_h` din masca prezisă cu găurile umplute, e estimatorul METHOD. `row`, `width` și `fixed_horizon` rămân ablații. Se oprește iterarea variantelor `τ` pe aceste 484 de cadre.
+- **Limite declarate:** aceleași cadre ca iterația DEV, deci nu e out-of-sample pe scene; transferul pe DEV-real rămâne de verificat. Coada `v̂_h` (q95 117 px) și cele 10.8% instanțe aduse la podea se tratează în ipoteza `g(s, τ)`.
