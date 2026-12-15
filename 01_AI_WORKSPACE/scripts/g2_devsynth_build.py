@@ -549,20 +549,36 @@ def verify_frame(item: dict[str, Any], frame: dict[str, Any], off: Any, img_path
     if n != len(pastes) or item["n_pastes"] != len(pastes):
         bad.append(f"{iid}: {n} obstacle components, {len(pastes)} pastes recorded")
     sizes = np.bincount(lab.ravel(), minlength=n + 1)[1:]
-    for p in pastes:
-        y0, x0, y1, x1 = p["bbox"]
-        ks = set(np.unique(lab[y0:y1, x0:x1][obs[y0:y1, x0:x1]]).tolist())
-        if len(ks) != 1:
-            bad.append(f"{iid}: paste {p['source']} spans components {ks}")
+    slices = ndimage.find_objects(lab)
+    comp_by_key: dict[tuple[tuple[int, int, int, int], int], list[int]] = {}
+    for k, sl in enumerate(slices, 1):
+        if sl is None:
             continue
-        k = ks.pop()
+        cb = (int(sl[0].start), int(sl[1].start), int(sl[0].stop), int(sl[1].stop))
+        comp_by_key.setdefault((cb, int(sizes[k - 1])), []).append(k)
+    matched_ks: set[int] = set()
+    for p in pastes:
+        key = (tuple(int(x) for x in p["bbox"]), int(p["area"]))
+        cands = [k for k in comp_by_key.get(key, []) if k not in matched_ks]
+        if not cands:
+            bad.append(f"{iid}: paste {p['source']} bbox/area {key} not matched to a unique component")
+            continue
+        k = cands[0]
+        matched_ks.add(k)
         lo, hi = BINS[p["bin"]]
         if sizes[k - 1] != p["area"] or not lo <= p["area"] < hi:
             bad.append(f"{iid}: paste {p['source']} area {sizes[k - 1]} vs {p['area']} bin {p['bin']}")
-        comp = lab == k
-        ring = chebyshev_dilate(comp, MARGIN)[MARGIN:-MARGIN, MARGIN:-MARGIN] & ~comp
-        if not (raw[ring] == RAW_ROAD).all():
+        y0, x0, y1, x1 = p["bbox"]
+        if y0 < MARGIN or x0 < MARGIN or y1 > H - MARGIN or x1 > W - MARGIN:
+            bad.append(f"{iid}: paste {p['source']} violates {MARGIN}px border margin")
+            continue
+        ry0, rx0, ry1, rx1 = y0 - MARGIN, x0 - MARGIN, y1 + MARGIN, x1 + MARGIN
+        comp = lab[ry0:ry1, rx0:rx1] == k
+        ring = ndimage.binary_dilation(comp, structure=np.ones((3, 3), dtype=bool), iterations=MARGIN) & ~comp
+        if not (raw[ry0:ry1, rx0:rx1][ring] == RAW_ROAD).all():
             bad.append(f"{iid}: paste {p['source']} road ring broken")
+    if len(matched_ks) != n:
+        bad.append(f"{iid}: matched {len(matched_ks)}/{n} obstacle components")
     # the official evaluation path: remapped label -> non-empty ROI -> pinned SMIYC default_instancer (50 / 10)
     lbl = load_label(lbl_path, item["_remap"])
     if int(np.count_nonzero(lbl < 255)) == 0:

@@ -89,7 +89,7 @@
 
 ## AMD-PREREG-D2-03 · 2026-12-15 · Specificația generatorului determinist `DEV-synth v1` (comis & ratificat înaintea oricărei rulări UEM pe `DEV-synth`)
 - **Autori:** Claude Opus (`xhigh`, iter #15b — generator & dryrun) + Gemini Neon High (review, fix ROI gol, ratificare). **Stare:** RATIFICAT (CPU-only, fără model, fără GPU).
-- **Script fixat:** `scripts/g2_devsynth_build.py` sha256 `10ecfe2739a34ca4b94a0e15f9167b85089b792f9f8c4e865eeff07f76451aeb`.
+- **Script fixat:** `scripts/g2_devsynth_build.py` sha256 `319a049afa8370fb1da4b83c4260918db6e3b55afbefa2d4228a06745e7963cb` (fix verificator `verify_frame` din `10ecfe27…`: potrivire bijectivă `(bbox, area)` per componentă pentru obiecte concave neatinse cu bbox-uri suprapuse + verificare explicită margine `MARGIN=4 px`; zero schimbări în generator — output-ul pe disc identic octet cu octet).
 - **Specificație înghețată (`dev_synth/v1`):**
   - **Cadre de bază:** toate cele **484** cadre Cityscapes `leftImg8bit/val` care conțin pixeli de drum (`gtFine_labelIds == 7`, `1024×2048`: `frankfurt 267`, `lindau 45`, `munster 172`). Cele 16 cadre fără niciun pixel de drum (14 `lindau`, 2 `munster`) au ROI complet gol (`label == 255` peste tot) și sunt respinse de contractul `SMIYCEvaluator` / `frame_records`; sunt excluse determinist strict din `gtFine_labelIds` și înregistrate în `dev_synth_v1_build.json`.
   - **Pool sursă:** cele `754` măști nevide și fără crowd din `data/COCO/annotations/ood_seg_val2017/` (Meta-OoD pe COCO `val2017`, disjunct de `train2017` folosit la antrenarea UEM; suprafața maximă 8-conexă per mască).
