@@ -69,7 +69,34 @@ used anywhere and is not an argument for adoption.
    segmentor-PREDICTED road mask (UEM ``argmax sem_seg == road``) of the same frames (H-tau1c, confirmatory).
    If H-tau1c does not adopt, ``tau_hat = row``.
 
-Sub-commands: ``extract-instance-ids`` | ``self-test`` | ``run [--mode online|offline|disabled]``.
+H-tau1b result (git ``8676be8``, Forge ``n8kwznzq``, JSON sha ``371a2e06...``): ``ADOPT_HORIZON`` (``horizon/row =
+0.674 [0.607, 0.761]``), status ``PROVISIONAL_PENDING_H-tau1c_PREDICTED_ROAD``.
+
+**H-tau1c (confirmatory; ``run --road predicted``; this section committed before any H-tau1c number is computed):**
+
+* Road mask = the UEM D-D segmentor's own prediction ``argmax sem_seg == road`` (Cityscapes trainId 0) on the
+  DEV-synth v1 image (pasted obstacles included, i.e. the deployed input), captured at ``z = 1`` exhaustive by
+  ``scripts/g2_d1_oracle_resolution.py --save-road-mask-dir`` in the 2 shards ``devsynth-z1-full`` (queue jobs
+  ``...gemini-...-shard0`` git ``4edc0b1`` / ``...153313Z-claude-...-shard1`` git ``8ad696d``, both worker-clean, same
+  ``plan_sha256 f1723fde...``; the only diff between the two worker commits is a planning .md). 1-bit PNGs in
+  ``data/DEV_synth/v1_pred_road_z1/``. Integrity, all asserted: both shard record files sha-pinned; record
+  ``image_id`` set == the 484 manifest ids; every mask's sha256 == its record's ``pred_road_mask_sha256`` and its
+  pixel count == ``pred_road_px``; mask tree sha pinned; shape ``(1024, 2048)`` bool.
+* Frozen: ``src/roadobs/method/tau.py`` sha must equal the H-tau1b one (``f4437be8...``, asserted), margin 8, same
+  objects / eligibility (GT ``instanceIds``; the road source is the only change), same statistic, same fallbacks,
+  same bootstrap (2000, seed 0), same rule ``decide()`` = D-tau1a/b. The oracle analysis is recomputed in the same
+  run and must reproduce the H-tau1b sigmas and verdict bit-for-bit (regression, asserted); the GT hole invariance
+  stays asserted on 484/484.
+* Rule D-tau1c: H-tau1c CONFIRMS iff ``decide()`` on the predicted road returns the H-tau1b verdict
+  (``ADOPT_HORIZON``) -> ``tau_hat = horizon`` is final for the METHOD phase. Anything else (``KEEP_ROW``, or a
+  switch of the D-tau1a candidate to ``ADOPT_WIDTH``, which would be a different estimator selected on the
+  confirmation data) -> ``tau_hat = row`` is final and the road-mask estimators are ablations. No H-tau2 fallback
+  (chain step 3); H-tau2 on the predicted road is reported as information only.
+* Information only, no decision: margins 0 / 16 on the predicted road; per-frame ``|v_h(pred) - v_h(GT)|`` on frames
+  ok under both; IoU of the predicted road with the visible GT road (``labelRaw == 1``); the 1-px floored fraction
+  per estimator (H-tau1b limitation: 703/7523 horizon residuals floored).
+
+Sub-commands: ``extract-instance-ids`` | ``self-test`` | ``run [--mode ...] [--road oracle|predicted]``.
 CPU only, no model, no GPU, nothing but small JSON written (``results/method/tau/``).
 """
 
@@ -128,6 +155,21 @@ RATIO_MAX = 0.90
 MAD_K = 1.4826
 OUT_DIR = WS / "results/method/tau"
 EST = T.ESTIMATORS                     # ("horizon", "width", "row", "fixed_horizon")
+# H-tau1c (predicted road), all pinned before the run
+HYP_C = "H-tau1c"
+H_TAU1B_JSON = WS / "results/method/tau/H-tau1b-validation.json"
+H_TAU1B_JSON_SHA256 = "371a2e0621d9094d89f660002c0492dccbf6514b62466f11d997a9c03e733036"
+TAU_MODULE_SHA256_FROZEN = "f4437be842ef3ab504a06bda0dc7f245964627f9752aa87ce1071acb74556e94"   # == H-tau1b
+PRED_PARENT, PRED_SUB = WS / "data/DEV_synth", "v1_pred_road_z1"
+PRED_TREE_SHA256 = "fc360d0780e9e0e4aa67f117015914f5a54884fb4f34bd592d03533831f7f2e4"   # 484 files
+PRED_SHARDS = {
+    "results/g2/d2a/devsynth-z1-full/shard-00of02.json.gz":
+        "68eb2e01350256423556286b819d0b13714a172bf54b4528bea57cb152a0015f",
+    "results/g2/d2a/devsynth-z1-full/shard-01of02.json.gz":
+        "e0b8e7b28fe147780df683b3c41b708d3e0a5e5d65f5960096442ec8c55dbd5b",
+}
+PRED_PLAN_SHA256 = "f1723fde"          # prefix, both shards
+DS_ROAD_RAW = 1                        # labelRaw: 0 void/other, 1 road (visible), 2 pasted obstacle
 
 
 # ------------------------------------------------------------------------------------------------ hashing
@@ -189,8 +231,29 @@ def _read(path: Path, dtype: Any) -> np.ndarray:
     return a
 
 
+def load_pred_road(path: Path, sha256: str, n_px: int | None = None) -> np.ndarray:
+    """The segmentor's 1-bit road PNG (written by ``PIL.Image.fromarray(bool).save``) -> bool (H, W), integrity-checked."""
+    from PIL import Image
+
+    if sha256_file(path) != sha256:
+        raise RuntimeError(f"{path}: predicted road mask sha256 mismatch vs its record")
+    with Image.open(path) as im:
+        if im.mode != "1":
+            raise RuntimeError(f"{path}: PNG mode {im.mode!r}, expected '1'")
+        a = np.asarray(im)
+    if a.shape != (H, W) or a.dtype != np.bool_:
+        raise RuntimeError(f"{path}: unexpected {(a.shape, a.dtype)}")
+    if n_px is not None and int(a.sum()) != n_px:
+        raise RuntimeError(f"{path}: {int(a.sum())} road px != record {n_px}")
+    return a
+
+
 def process_frame(item: dict[str, Any]) -> dict[str, Any]:
-    """Geometry fits (3 road variants) + eligible instances for one DEV-synth base frame. Pure function of files."""
+    """Geometry fits (3 road variants) + eligible instances for one DEV-synth base frame. Pure function of files.
+
+    If ``item`` carries ``pred_road_mask`` (H-tau1c), the segmentor-predicted road is fitted too (``geom_pred_*``);
+    the GT fits and the hole-invariance check are computed exactly as before.
+    """
     base_label = WS / item["base_label"]
     label = WS / item["label"]
     if sha256_file(base_label) != item["base_label_sha256"] or sha256_file(label) != item["label_sha256"]:
@@ -231,10 +294,18 @@ def process_frame(item: dict[str, Any]) -> dict[str, Any]:
             insts.append({"inst_id": int(iid), "cls": CLASSES[iid // 1000], "v_top": int(v0), "v_b": int(v1),
                           "h_px": int(hpx), "w_px": int(x1 - x0 + 1), "area": int(area[iid]),
                           "border": bool(border), "eligible": bool(not border and hpx >= MIN_H_PX)})
-    return {"image_id": item["image_id"], "cs_id": cs_id, "seq_id": item["seq_id"], "city": city,
-            "geom": geoms[PRIMARY_MARGIN], "geom_by_margin": geoms, "hole_invariant": hole_inv[PRIMARY_MARGIN],
-            "hole_invariant_by_margin": hole_inv, "inst_consistent": inst_consistent,
-            "n_road_px": int(road_cs.sum()), "instances": insts}
+    out = {"image_id": item["image_id"], "cs_id": cs_id, "seq_id": item["seq_id"], "city": city,
+           "geom": geoms[PRIMARY_MARGIN], "geom_by_margin": geoms, "hole_invariant": hole_inv[PRIMARY_MARGIN],
+           "hole_invariant_by_margin": hole_inv, "inst_consistent": inst_consistent,
+           "n_road_px": int(road_cs.sum()), "instances": insts}
+    if "pred_road_mask" in item:
+        pred = load_pred_road(WS / item["pred_road_mask"], item["pred_road_mask_sha256"], item["pred_road_px"])
+        vis = raw == DS_ROAD_RAW
+        inter, union = int((pred & vis).sum()), int((pred | vis).sum())
+        out |= {"geom_pred_by_margin": {mg: T.fit_road_geometry(pred, trunc_margin=mg).as_dict()
+                                        for mg in (PRIMARY_MARGIN, *SENS_MARGINS)},
+                "pred_road_px": int(pred.sum()), "pred_iou_visible_gt_road": inter / union if union else float("nan")}
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ statistics
@@ -446,6 +517,23 @@ def with_margin(frames: list[dict[str, Any]], mg: int) -> list[dict[str, Any]]:
             for fr in frames]
 
 
+def with_pred(frames: list[dict[str, Any]], mg: int) -> list[dict[str, Any]]:
+    """Same frames / instances, geometry from the segmentor-predicted road at margin ``mg`` (H-tau1c)."""
+    return [{**fr, "geom": fr["geom_pred_by_margin"][mg]} for fr in frames]
+
+
+def decide_h1c(dec_pred: dict[str, Any], verdict_h1b: str) -> dict[str, Any]:
+    """Pre-declared rule D-tau1c (module docstring): confirm iff ``decide()`` on the predicted road == H-tau1b."""
+    if not verdict_h1b.startswith("ADOPT_"):
+        raise ValueError(f"H-tau1c is only reached after an H-tau1b ADOPT, got {verdict_h1b!r}")
+    confirmed = bool(dec_pred["adopt_road_mask_tau"] and dec_pred["verdict"] == verdict_h1b)
+    return {"H-tau1b": verdict_h1b, "H-tau1c": dec_pred["verdict"], "confirmed": confirmed,
+            "tau_hat": dec_pred["tau_hat"] if confirmed else "row",
+            "status": "FINAL_CONFIRMED_ON_PREDICTED_ROAD" if confirmed else
+                      "FINAL_ROW (H-tau1c did not reconfirm H-tau1b; road-mask estimators are ablations)",
+            "rule": "confirm iff decide(predicted road) == H-tau1b verdict; else tau_hat=row; no H-tau2 fallback"}
+
+
 # ------------------------------------------------------------------------------------------------ self-test
 def _synthetic_frames(rng: np.random.Generator, n: int, vh_sd: float) -> list[dict[str, Any]]:
     """Frames whose objects obey the flat-road law around a per-frame horizon; geometry from a synthetic road."""
@@ -512,6 +600,40 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
     mf = [{**f, "geom_by_margin": {0: {"x": 0}, 8: f["geom"]}, "hole_invariant_by_margin": {0: False, 8: True}}
           for f in fr4[:2]]
     checks["with_margin"] = with_margin(mf, 0)[0]["geom"] == {"x": 0} and with_margin(mf, 8)[1]["hole_invariant"]
+    # H-tau1c: rule D-tau1c + predicted-mask plumbing / integrity
+    adopt_h = {"adopt_road_mask_tau": True, "verdict": "ADOPT_HORIZON", "tau_hat": "horizon"}
+    adopt_w = {"adopt_road_mask_tau": True, "verdict": "ADOPT_WIDTH", "tau_hat": "width"}
+    keep = {"adopt_road_mask_tau": False, "verdict": "KEEP_ROW", "tau_hat": "row"}
+    checks["h1c_confirm"] = decide_h1c(adopt_h, "ADOPT_HORIZON")["tau_hat"] == "horizon" and \
+        decide_h1c(adopt_h, "ADOPT_HORIZON")["confirmed"]
+    checks["h1c_keep_row"] = decide_h1c(keep, "ADOPT_HORIZON")["tau_hat"] == "row"
+    checks["h1c_candidate_switch_is_row"] = decide_h1c(adopt_w, "ADOPT_HORIZON")["tau_hat"] == "row" and \
+        not decide_h1c(adopt_w, "ADOPT_HORIZON")["confirmed"]
+    try:
+        decide_h1c(adopt_h, "KEEP_ROW")
+        checks["h1c_unreachable_after_keep_row"] = False
+    except ValueError:
+        checks["h1c_unreachable_after_keep_row"] = True
+    pf = [{**f, "geom_pred_by_margin": {8: {"p": 8}, 0: {"p": 0}}} for f in fr4[:2]]
+    checks["with_pred"] = with_pred(pf, 8)[0]["geom"] == {"p": 8} and with_pred(pf, 0)[1]["geom"] == {"p": 0} and \
+        with_pred(pf, 8)[0]["instances"] is fr4[0]["instances"]
+    import tempfile
+
+    from PIL import Image
+
+    mask = T._trapezoid(H, W, 400.0, 3.0, 1024.0)
+    mask[700:760, 900:980] = False                                    # an obstacle hole
+    with tempfile.TemporaryDirectory() as td:
+        mp = Path(td) / "x_road_pred.png"
+        Image.fromarray(mask).save(mp, format="PNG")                  # exactly as the GPU worker writes it
+        sm = sha256_file(mp)
+        checks["pred_mask_roundtrip"] = bool(np.array_equal(load_pred_road(mp, sm, int(mask.sum())), mask))
+        for bad_kw in ({"sha256": "0" * 64}, {"n_px": int(mask.sum()) + 1}):
+            try:
+                load_pred_road(mp, **({"sha256": sm} | bad_kw))
+                checks[f"pred_mask_rejects_{next(iter(bad_kw))}"] = False
+            except RuntimeError:
+                checks[f"pred_mask_rejects_{next(iter(bad_kw))}"] = True
     ok = all(checks.values())
     print(json.dumps({"ok": ok, "n_pass": sum(checks.values()), "n_checks": len(checks), "checks": checks,
                       "tau_module": {"n_pass": st["n_pass"], "n_checks": st["n_checks"]},
@@ -650,6 +772,182 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pred_items(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Attach each manifest item's predicted-road record (path, sha, px); every pin asserted."""
+    import gzip
+
+    recs: dict[str, dict[str, Any]] = {}
+    shard_meta = []
+    for rel, sha in PRED_SHARDS.items():
+        p = WS / rel
+        if sha256_file(p) != sha:
+            raise SystemExit(f"{rel}: shard sha256 mismatch")
+        d = json.loads(gzip.decompress(p.read_bytes()))
+        if d["manifest_sha256"] != MANIFEST_SHA256 or not d["plan_sha256"].startswith(PRED_PLAN_SHA256) or \
+                d["z"] != 1.0 or d["mode"] != "exhaustive" or d["worker_git_dirty"]:
+            raise SystemExit(f"{rel}: shard header does not match the pinned z=1 exhaustive plan")
+        shard_meta.append({"file": rel, "sha256": sha, "worker_git_sha": d["worker_git_sha"],
+                           "worker_queue_job": d["worker_queue_job"], "n_records": len(d["records"])})
+        for r in d["records"]:
+            if r["image_id"] in recs:
+                raise SystemExit(f"{r['image_id']}: duplicated across shards")
+            recs[r["image_id"]] = {k: r[k] for k in ("pred_road_mask", "pred_road_mask_sha256", "pred_road_px")}
+    if set(recs) != {it["image_id"] for it in items}:
+        raise SystemExit("predicted-road records do not cover exactly the manifest image ids")
+    tree = tree_sha256(PRED_PARENT, PRED_SUB)
+    if tree != (PRED_TREE_SHA256, N_FRAMES):
+        raise SystemExit(f"predicted road mask tree mismatch: {tree}")
+    return [{**it, **recs[it["image_id"]]} for it in items], {"shards": shard_meta, "mask_tree_sha256": tree[0]}
+
+
+def cmd_run_predicted(args: argparse.Namespace) -> int:
+    """H-tau1c: frozen code + rule D-tau1a/b on the segmentor-predicted road, rule D-tau1c (module docstring)."""
+    t0 = time.time()
+    sha, dirty = git_state()
+    if dirty and args.mode != "disabled":
+        raise SystemExit("refusing a logged run from a dirty tree (commit first)")
+    tau_sha = sha256_file(WS / "src/roadobs/method/tau.py")
+    if tau_sha != TAU_MODULE_SHA256_FROZEN:
+        raise SystemExit("tau.py differs from the H-tau1b version (frozen code required)")
+    if sha256_file(H_TAU1B_JSON) != H_TAU1B_JSON_SHA256:
+        raise SystemExit("H-tau1b result sha256 mismatch")
+    h1b = json.loads(H_TAU1B_JSON.read_text())
+    if sha256_file(MANIFEST) != MANIFEST_SHA256:
+        raise SystemExit("manifest candidate sha256 mismatch")
+    pins = {"cityscapes_gtFine_labelIds_val": (tree_sha256(CS_ROOT, "gtFine"), CS_GT_LABELIDS_TREE_SHA256),
+            "dev_synth_v1_labelRaw": (tree_sha256(DS_ROOT, "labelRaw"), DS_LABELRAW_TREE_SHA256),
+            "cityscapes_instanceIds_val": (tree_sha256(INST_ROOT, "gtFine"), INST_TREE_SHA256)}
+    bad = {k: v[0][0] for k, v in pins.items() if v[0][0] != v[1]}
+    if bad:
+        raise SystemExit(f"input tree pins mismatch: {bad}")
+    items0 = json.loads(MANIFEST.read_text())["items"]
+    if len(items0) != N_FRAMES:
+        raise SystemExit(f"{len(items0)} manifest items != {N_FRAMES}")
+    items, pred_prov = _pred_items(items0)
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        frames = list(ex.map(process_frame, items, chunksize=4))
+    n_cons = sum(fr["inst_consistent"] for fr in frames)
+    if n_cons != len(frames):
+        raise SystemExit(f"instanceIds inconsistent with labelIds on {len(frames) - n_cons} frames")
+    hole_by_margin = {mg: sum(fr["hole_invariant_by_margin"][mg] for fr in frames)
+                      for mg in (PRIMARY_MARGIN, *SENS_MARGINS)}
+    if any(v != len(frames) for v in hole_by_margin.values()):
+        raise SystemExit(f"GT hole invariance violated (frames invariant per margin: {hole_by_margin})")
+    # regression: the oracle analysis must reproduce H-tau1b bit-for-bit
+    res_or = analyse(frames)
+    regress = {"sigma_equal": res_or["sigma"] == h1b["sigma"],
+               "verdict_equal": res_or["decision"]["verdict"] == h1b["decision"]["verdict"],
+               "ratio_point_equal": res_or["ratio_point"] == h1b["ratio_point"]}
+    if not all(regress.values()):
+        raise SystemExit(f"oracle path does not reproduce H-tau1b: {regress}")
+    # the confirmatory analysis
+    fp = with_pred(frames, PRIMARY_MARGIN)
+    res = analyse(fp)
+    h1c = decide_h1c(res["decision"], h1b["decision"]["verdict"])
+    h2 = h_tau2(fp, res["rows"])           # information only (no fallback, chain step 3)
+    if not h2["consistent_with_fixed_horizon"]:
+        raise SystemExit("H-tau2 vectorised residuals disagree with the fixed_horizon reference")
+    sens = {}
+    for mg in SENS_MARGINS:
+        a = analyse(with_pred(frames, mg))
+        sens[mg] = {k: a[k] for k in ("n_frames_geom_ok", "geom_fail_reasons", "sigma", "ratio_point",
+                                      "ratio_ci95_frame_boot", "v_h_quantiles", "implied_height_m_horizon",
+                                      "decision", "n_floored")}
+    both = [(fr["geom_pred_by_margin"][PRIMARY_MARGIN]["v_h"], fr["geom"]["v_h"]) for fr in frames
+            if fr["geom_pred_by_margin"][PRIMARY_MARGIN]["ok"] and fr["geom"]["ok"]]
+    dvh = np.abs(np.array([a - b for a, b in both]))
+    iou = np.array([fr["pred_iou_visible_gt_road"] for fr in frames])
+    qs = ("0.05", "0.25", "0.5", "0.75", "0.95")
+    n_el = res["n_instances"]["eligible"]
+    info = {"v_h_abs_diff_pred_vs_gt": {"n_frames_both_ok": len(both),
+                                        **{q: float(np.quantile(dvh, float(q))) for q in qs},
+                                        "frac_le_10px": float((dvh <= 10).mean()),
+                                        "frac_le_25px": float((dvh <= 25).mean())},
+            "pred_iou_visible_gt_road": {q: float(np.nanquantile(iou, float(q))) for q in qs},
+            "floored_frac": {e: res["n_floored"][e] / n_el for e in EST},
+            "floored_frac_oracle_h_tau1b": {e: res_or["n_floored"][e] / n_el for e in EST},
+            "same_eligible_instances_as_oracle": res_or["n_instances"] == res["n_instances"]}
+    if not info["same_eligible_instances_as_oracle"]:
+        raise SystemExit("eligible instance set differs between oracle and predicted analyses")
+    out = {"what": f"METHOD {HYP_C}: confirmatory tau_hat on the UEM-predicted road (argmax sem_seg == road, z=1), "
+                   f"frozen tau.py + rule D-tau1a/b, margin {PRIMARY_MARGIN}; rule D-tau1c",
+           "script": "scripts/method_tau_validate.py", "script_sha256": sha256_file(Path(__file__)),
+           "tau_module_sha256": tau_sha, "git_sha": sha, "git_dirty": dirty,
+           "env": {"python": platform.python_version(), "numpy": np.__version__,
+                   "scipy": __import__("scipy").__version__},
+           "constants": {"HPX_FLOOR": T.HPX_FLOOR, "MIN_H_PX": MIN_H_PX, "RATIO_MAX": RATIO_MAX,
+                         "TRUNC_MARGIN_PX": PRIMARY_MARGIN, "SENS_MARGINS": list(SENS_MARGINS), "classes": CLASSES},
+           "inputs": {"manifest_candidate": str(MANIFEST.relative_to(WS)), "manifest_sha256": MANIFEST_SHA256,
+                      **{k: v[1] for k, v in pins.items()}, "predicted_road": pred_prov,
+                      "h_tau1b_json_sha256": H_TAU1B_JSON_SHA256},
+           "hole_invariant_frames_by_margin_gt": hole_by_margin, "inst_consistent_frames": n_cons,
+           "oracle_regression_h_tau1b": regress, "tau_self_test_ok": T.self_test()["ok"],
+           **{k: v for k, v in res.items() if k != "rows"},
+           "h_tau1c": h1c, "h_tau2_informative": h2, "sensitivity_by_margin_informative": sens,
+           "informative": info,
+           "per_frame": [{"image_id": fr["image_id"], "seq_id": fr["seq_id"],
+                          "geom_pred": fr["geom_pred_by_margin"][PRIMARY_MARGIN], "v_h_gt": fr["geom"]["v_h"],
+                          "pred_road_px": fr["pred_road_px"], "pred_iou_visible_gt_road": fr["pred_iou_visible_gt_road"]}
+                         for fr in frames],
+           "seconds": round(time.time() - t0, 1)}
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = OUT_DIR / f"{HYP_C}-validation.json"
+    out_path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    brief = {k: out[k] for k in ("n_frames", "n_frames_geom_ok", "geom_fail_reasons", "n_instances", "n_floored",
+                                 "sigma", "ratio_point", "ratio_ci95_frame_boot", "ratio_ci95_seq_block_boot",
+                                 "implied_height_m_horizon", "v_h_quantiles", "decision", "h_tau1c",
+                                 "oracle_regression_h_tau1b", "informative", "seconds")}
+    brief["h_tau2_informative"] = {k: h2[k] for k in ("v_h0", "ratio_point", "ratio_ci95_frame_boot", "verdict")}
+    brief["sensitivity_by_margin_informative"] = {mg: {k: v[k] for k in ("n_frames_geom_ok", "sigma", "ratio_point",
+                                                                         "decision")} for mg, v in sens.items()}
+    brief |= {"out": str(out_path.relative_to(WS)), "sha256": sha256_file(out_path)}
+    print(json.dumps(brief, indent=1), flush=True)
+    if args.mode == "disabled":
+        return 0
+
+    from roadobs.tracking import ForgeRun, collect_provenance
+
+    prov = collect_provenance(manifest_path=MANIFEST)
+    metrics: dict[str, Any] = {"n_frames_geom_ok": out["n_frames_geom_ok"],
+                               "n_instances_eligible": n_el, "tau_self_test_ok": float(out["tau_self_test_ok"]),
+                               "adopt_road_mask_tau": float(out["decision"]["adopt_road_mask_tau"]),
+                               "h1c_confirmed": float(h1c["confirmed"]), "seconds": out["seconds"],
+                               "trunc_margin_px": float(PRIMARY_MARGIN)}
+    metrics |= {f"sigma_{e}": v for e, v in out["sigma"].items()}
+    metrics |= {f"ratio_{k.replace('/', '_over_')}": v for k, v in out["ratio_point"].items()}
+    for k, (lo, hi) in out["ratio_ci95_frame_boot"].items():
+        kk = k.replace("/", "_over_")
+        metrics[f"ratio_{kk}_ci95_lo"], metrics[f"ratio_{kk}_ci95_hi"] = lo, hi
+    metrics |= {f"v_h_q{q}": v for q, v in out["v_h_quantiles"].items()}
+    metrics |= {f"implied_height_m_{c}": v for c, v in out["implied_height_m_horizon"].items()}
+    metrics |= {f"floored_frac_{e}": v for e, v in info["floored_frac"].items()}
+    metrics |= {f"v_h_absdiff_pred_gt_q{q}": info["v_h_abs_diff_pred_vs_gt"][q] for q in qs}
+    metrics |= {f"pred_iou_visible_gt_road_q{q}": v for q, v in info["pred_iou_visible_gt_road"].items()}
+    metrics |= {"h2_info_ratio_camera_horizon_over_row": h2["ratio_point"], "h2_info_v_h0": h2["v_h0"]}
+    for mg, v in sens.items():
+        metrics |= {f"sens_m{mg}_sigma_{e}": x for e, x in v["sigma"].items()}
+        metrics[f"sens_m{mg}_n_frames_geom_ok"] = v["n_frames_geom_ok"]
+    per_image = [{"image_id": fr["image_id"], "seq_id": fr["seq_id"], "geom_ok": fr["geom"]["ok"],
+                  "reason": fr["geom"]["reason"], "v_h": fr["geom"]["v_h"], "slope": fr["geom"]["slope"],
+                  "n_rows_fit": fr["geom"]["n_rows_fit"], "pred_road_px": fr["pred_road_px"],
+                  "pred_iou_visible_gt_road": fr["pred_iou_visible_gt_road"],
+                  "n_eligible": sum(o["eligible"] for o in fr["instances"])} for fr in fp]
+    with ForgeRun(stage="debug", task_id=f"METHOD-{HYP_C}-validate", agent=args.agent, split="DEV-synth-v1",
+                  prereg_id="METHOD", provenance=prov, mode=args.mode,
+                  tags=("method:tau", f"hyp:{HYP_C}", "road:predicted-uem-z1", f"verdict:{out['decision']['verdict']}",
+                        f"h1c_confirmed:{h1c['confirmed']}", f"tau_hat:{h1c['tau_hat']}"),
+                  config={"hypothesis": HYP_C, "kind": "estimator-validation-confirmatory",
+                          "script_sha256": out["script_sha256"], "tau_module_sha256": tau_sha,
+                          "trunc_margin_px": PRIMARY_MARGIN, "h_tau1c": h1c, "n_boot": N_BOOT, "bootstrap_seed": SEED,
+                          "estimators": list(EST), "rule": out["decision"]["rule"],
+                          "pred_mask_tree_sha256": PRED_TREE_SHA256, "verdict": out["decision"]["verdict"]}) as run:
+        run.log_artifact_file(out_path, name=f"METHOD-{HYP_C}-validation", artifact_type="diagnostic")
+        run.finalize(n_evaluated=len(frames), n_manifest=len(items), metrics=metrics, per_image=per_image,
+                     per_component=res["rows"], allow_nan_keys=[k for k, v in metrics.items()
+                                                                if isinstance(v, float) and math.isnan(v)])
+        print(f"[{HYP_C}] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+    return 0
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -660,7 +958,11 @@ def main() -> int:
     p.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     p.add_argument("--workers", type=int, default=12)
     p.add_argument("--agent", default="claude")
+    p.add_argument("--road", default="oracle", choices=("oracle", "predicted"),
+                   help="oracle = GT road (H-tau1b, default); predicted = UEM argmax road (H-tau1c, confirmatory)")
     args = ap.parse_args()
+    if args.cmd == "run" and args.road == "predicted":
+        return cmd_run_predicted(args)
     return {"extract-instance-ids": cmd_extract_instance_ids, "self-test": cmd_self_test, "run": cmd_run}[args.cmd](args)
 
 
