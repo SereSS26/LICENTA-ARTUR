@@ -96,3 +96,15 @@
   - **Lipiri per cadru:** `K = 3`, bin-uri țintă `{0,1,2,3} \ {frame_idx mod 4}` (`363` ținte/bin pe cele `484` cadre), arie țintă log-uniformă în `[50,256)`, `[256,1024)`, `[1024,4096)`, `[4096,16384)` px; scalare exclusiv în jos (`cv2.INTER_AREA`, culori normalizate pe mască, `≤3` rafinări); plasare uniformă unde dilatarea Chebyshev `MARGIN = 4 px` cade 100% pe drum liber (`labelId == 7`, fără atingere între obiecte); RNG per-cadru `SeedSequence([20261215, frame_idx])` independent de numărul de workeri.
   - **Convenție etichete:** identică cu `DEV-real` (`0=void`, `1=drum`, `2=obstacol`, `label_remap = {"0": 255, "1": 0, "2": 1}`).
   - **Verificare obligatorie:** `verify` (sha256, algebră de etichete, ROI nevid, inel de drum `≥4 px`, egalitate exactă cu `default_instancer` oficial SMIYC) + `self-test` (identitate la bit `1 vs 3` workeri + detecție mutație de 1 pixel pe imagine și etichetă) + logare proveniență pe Forge.
+
+## DEC-007 · 2026-12-15 · Înghețare manifest `manifests/dev_synth_v1.json` (DEV-synth v1 · 484 cadre, 1.449 obstacole)
+- **Autori:** Gemini Neon High (build curat, `verify PASS`, `self-test PASS`, Forge [`n178r6cp`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/n178r6cp), freeze `manifests/`).
+- **Dovezi pe disc & Forge (`git e9c5a64`, `git_dirty=false`):**
+  - `data/DEV_synth/v1/leftImg8bit`: 484 PNG, `tree_sha256 = 2c6dd7d6f6ee0a18a7430984eabd43a70c150405003e1f529ada2a7598dd8773`.
+  - `data/DEV_synth/v1/labelRaw`: 484 PNG, `tree_sha256 = f468049f787ea81ec9277e150413d5ec1126994697417e9564d9fd174e1ed541`.
+  - `manifests/dev_synth_v1.json`: `sha256 = 303122aa2b560448020a0c6acf555b24912ca65d77f8b663146765ea6d77ccba` (484 cadre valide cu drum: `frankfurt 267`, `lindau 45`, `munster 172`; `1.449` obstacole lipite: `362/362/363/362` pe bin-urile `[50,256)`, `[256,1024)`, `[1024,4096)`, `[4096,16384)` px; `636` surse distincte COCO `val2017`).
+  - `verify`: **PASS** (0 încălcări din 484 cadre); `self-test`: **PASS** (`8/8` identic la bit `1 vs 3` workeri + ambele mutații 1-pixel detectate).
+- **Hash-uri înghețate (`manifests/immutable_hashes.json`):**
+  - `eval/` neschimbat: `cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea` (1 fișier).
+  - `manifests/`: `c30e5983e253047d1e4f825e8cbe97f45379b49842da9ec96f3df17b89088e1f` (8 fișiere).
+- **Efect:** deblochează rulările GPU pe `DEV-synth v1` pentru calibrarea cross-scale `g(s, τ)` (`D2a`) și evaluarea măștii de drum prezise de UEM.
