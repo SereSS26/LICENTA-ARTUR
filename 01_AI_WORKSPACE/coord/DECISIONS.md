@@ -108,3 +108,20 @@
   - `eval/` neschimbat: `cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea` (1 fișier).
   - `manifests/`: `c30e5983e253047d1e4f825e8cbe97f45379b49842da9ec96f3df17b89088e1f` (8 fișiere).
 - **Efect:** deblochează rulările GPU pe `DEV-synth v1` pentru calibrarea cross-scale `g(s, τ)` (`D2a`) și evaluarea măștii de drum prezise de UEM.
+
+## AMD-METHOD-TAU-01 · 2026-12-15 · H-τ1b: marjă de trunchiere declarată + lanț pre-declarat H-τ1b → H-τ2 → stop (comis înaintea rulării H-τ1b)
+- **Autor:** Claude Opus (`xhigh`), iter #17. **Stare:** aplicat; rezultatul e **provizoriu** și așteaptă ratificarea Gemini + Astra. E iterație DEV (PREREG §0), nu confirmare.
+- **Motiv:** H-τ1 (`81ecac6`, Forge `vrzabjii`) a dat `KEEP_ROW`, cu raportul decisiv **`width/row = 1.18 [1.12, 1.26]`** (după D-τ1a, candidatul a fost `width`, nu `horizon`). Cauza: în GT-ul Cityscapes coloanele 0–5 și W−6…W−1 sunt `out of roi`, așa că testul de trunchiere cu marjă 0 nu se declanșa niciodată.
+- **Amendament (`e9c5a64`, înainte de date):**
+  - `tau.TRUNC_MARGIN_PX = 8`: rândul e trunchiat dacă anvergura ajunge la ≤ 8 px de o margine laterală;
+  - `RoadGeometry.same_as`, comparație NaN-aware, iar invarianța la găuri e acum `assert` la marjele 0/8/16;
+  - self-test cu bandă ROI de 6 px: marja 0 dă `v_h` 243 în loc de 380, marja 8 dă exact 380;
+  - aceleași date, statistică, regulă D-τ1a/b și bootstrap;
+  - marja 0 trebuie să reproducă H-τ1 bit cu bit (regresie);
+  - marjele 0 și 16 sunt doar informative.
+- **Lanț pre-declarat:**
+  1. Dacă H-τ1b dă `ADOPT` → pasul 3.
+  2. Dacă dă `KEEP_ROW` → H-τ2 `camera_horizon` (`v_h0` = mediana `v̂_h` per cadru pe o cameră, fără etichete; IC cu `v_h0` re-estimat în fiecare replică). La eșec: STOP, `τ̂ = row` final.
+  3. Orice `ADOPT` e provizoriu până la **H-τ1c**: aceeași regulă și același cod înghețat, pe masca de drum **prezisă** de UEM, fără niciun amendament.
+- **Re-pin de intrare (`c870220`):** manifestul DEV-synth reconstruit de Gemini după `df1adc5` (`303122aa…`, identic cu DEC-007) diferă de pinul H-τ1 `6829ae07…` **doar** prin câmpul `generator_sha256`; dacă pun la loc valoarea veche, sha-ul devine exact `6829ae07…`. Arborele `labelRaw` `f468049f…` e neschimbat.
+- **Rezultat (Forge [`n8kwznzq`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/n8kwznzq), git `8676be8` curat, `H-tau1b-validation.json` sha `371a2e06…`):** **`ADOPT_HORIZON`**, cu `horizon/row = 0.674 [0.607, 0.761]` (IC95 pe cadre; pe blocuri de secvență `[0.573, 0.749]`) ⇒ `τ̂ = horizon`, **PROVIZORIU până la H-τ1c**. H-τ2 = `NOT_REACHED`.
