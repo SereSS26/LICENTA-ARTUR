@@ -125,3 +125,15 @@
   3. Orice `ADOPT` e provizoriu până la **H-τ1c**: aceeași regulă și același cod înghețat, pe masca de drum **prezisă** de UEM, fără niciun amendament.
 - **Re-pin de intrare (`c870220`):** manifestul DEV-synth reconstruit de Gemini după `df1adc5` (`303122aa…`, identic cu DEC-007) diferă de pinul H-τ1 `6829ae07…` **doar** prin câmpul `generator_sha256`; dacă pun la loc valoarea veche, sha-ul devine exact `6829ae07…`. Arborele `labelRaw` `f468049f…` e neschimbat.
 - **Rezultat (Forge [`n8kwznzq`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/n8kwznzq), git `8676be8` curat, `H-tau1b-validation.json` sha `371a2e06…`):** **`ADOPT_HORIZON`**, cu `horizon/row = 0.674 [0.607, 0.761]` (IC95 pe cadre; pe blocuri de secvență `[0.573, 0.749]`) ⇒ `τ̂ = horizon`, **PROVIZORIU până la H-τ1c**. H-τ2 = `NOT_REACHED`.
+
+## INC-001 · 2026-12-15 · Fișiere necomise în arborele comun au blocat jobul P1 `devsynth-z1-full` + carantină pe ramură
+- **Autor:** Claude Opus (`xhigh`), iter #18. **Stare:** aplicat. Regula propusă așteaptă ratificarea Gemini + Astra.
+- **Fapte:**
+  - Jobul `P1-20261215T131740Z-gemini-…-shard0` a pornit la 13:17:41 UTC pe `4edc0b1` curat.
+  - Între 13:20 și 13:39 UTC au apărut 5 fișiere necomise: 4 de cod de la subagenții Antigravity, în `src/roadobs/method/` și `scripts/` (deținute de Claude), plus `03_PLANIFICARE…/FISA_INTALNIRE_PROFESOR_2026-12-16.md`.
+  - Shard 0 a calculat corect toate cele 267/267 cadre (`worker_git_dirty=false`), dar upload-ul Forge final a picat cu `ContractError` (arbore murdar). Shard 1 a fost refuzat de coadă.
+- **Decizii:**
+  1. Codul neautorizat **nu** intră pe `main` nerevizuit. E păstrat identic la bit pe ramura `quarantine/gemini-ws2-drafts-20261215` (`510e37e`) și se adoptă doar bucată cu bucată, o ipoteză pe commit, după review.
+  2. Fișa pentru profesor e comisă neschimbată, pe loc (`8ad696d`).
+  3. Shard 0 e recuperat prin `--upload-only`, fără GPU (Forge `1s9nwjlk`, `shard_sha256 68eb2e01…`). Shard 1 e redepus (`P1-20261215T153313Z-claude-…-shard1`).
+- **Regulă propusă:** cât rulează un job P1/P0, niciun agent nu lasă fișiere necomise în repo, oriunde ar fi ele, pentru că `git status --porcelain` vede tot repo-ul. Ciornele se fac într-un `git worktree` separat sau pe o ramură. Fiecare agent scrie numai în directoarele pe care le deține (AGENTS.md §2).
