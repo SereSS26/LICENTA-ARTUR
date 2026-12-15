@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""METHOD / H-tau1: does ``tau_hat`` from the hole-filled road mask predict the pixel scale of real objects?
+"""METHOD / H-tau1b (amends H-tau1): does ``tau_hat`` from the hole-filled road mask predict real objects' pixel scale?
 
 Hypothesis **H-tau1** (one hypothesis, one commit; ``src/roadobs/method/tau.py``): on a flat road the pixel height of
 an object standing at bottom row ``v_b`` is ``h_px = H_obj * (v_b - v_h) / H_cam``. If the per-frame horizon
@@ -39,9 +39,35 @@ Statistic: ``sigma_e`` = 1.4826 * weighted MAD of the residuals after subtractin
 * Frames where the fit is not ``ok`` use declared in-sample fallbacks (median ``v_h_hat`` / median slope over ok
   frames); their count is reported.
 
-Also checked (must hold exactly): hole invariance. The fit on the DEV-synth road WITH the pasted-obstacle holes
-(``labelRaw == 1``) equals the fit on road + obstacles (``labelRaw in {1, 2}``) and the fit on Cityscapes
-``labelId == 7``, on all 484 frames.
+Also checked (must hold exactly, ASSERTED since H-tau1b; NaN-aware ``RoadGeometry.same_as``): hole invariance. The fit
+on the DEV-synth road WITH the pasted-obstacle holes (``labelRaw == 1``) equals the fit on road + obstacles
+(``labelRaw in {1, 2}``) and the fit on Cityscapes ``labelId == 7``, on all 484 frames, at every margin below.
+
+H-tau1 result (git ``81ecac6``, Forge ``vrzabjii``): ``KEEP_ROW`` (decisive ratio ``width/row = 1.18 [1.12, 1.26]``),
+verdict kept as recorded. Diagnosed AFTER that run: Cityscapes GT marks columns 0-5 and W-6..W-1 ``out of roi``, so
+the margin-0 truncation test never fired and the saturated bottom rows flattened the width line.
+
+**Amendment H-tau1b (committed before this run; written after seeing the H-tau1 failure, hence a DEV iteration under
+PREREG §0, NOT a confirmation):** the only change to the estimator is ``tau.TRUNC_MARGIN_PX = 8``: a row is
+truncated when its span reaches within 8 px of a side border (8 >= the documented 5-6 px band). Same data, same
+eligibility, same statistic, same rule D-tau1a/b, same bootstrap (seed 0). Informative only, no decision: the whole
+analysis at margins 0 / 16 (margin 0 must reproduce H-tau1's sigmas bit-for-bit; it is a regression check). The
+in-sample constant horizon 380 explored after H-tau1 (sigma 0.425, computed on the target objects themselves) is NOT
+used anywhere and is not an argument for adoption.
+
+**Pre-declared chain (audit iter #16 §4; fixed now, before any H-tau1b number is seen), all on margin 8:**
+
+1. H-tau1b: rule D-tau1a/b above. ``ADOPT_<cand>`` -> step 3. ``KEEP_ROW`` -> step 2.
+2. H-tau2 ``camera_horizon`` (label-free: road masks only, no object labels): ``hpx_hat(v) = C_H (v - v_h0)`` with
+   ``v_h0`` = median of the per-frame ``v_h_hat`` over the frames whose fit is ok, pooled over one camera (the
+   DEV-synth base frames are one camera rig; deployed = running median over a drive of the same camera).
+   Rule D-tau2: ADOPT iff ``sigma_cam / sigma_row <= 0.90`` AND CI95 upper bound < 1, paired frame bootstrap
+   (2000, seed 0) in which ``v_h0`` is RE-ESTIMATED in every replicate (lower weighted median over the resampled ok
+   frames), so the CI includes the constant's own estimation error. ADOPT -> step 3. Else STOP: ``tau_hat = row``
+   is final, the road-mask estimators stay ablations, and no further tau variant is tried on these 484 frames.
+3. Any ADOPT is PROVISIONAL. It must be reconfirmed, with the frozen code and the same rule and no amendment, on the
+   segmentor-PREDICTED road mask (UEM ``argmax sem_seg == road``) of the same frames (H-tau1c, confirmatory).
+   If H-tau1c does not adopt, ``tau_hat = row``.
 
 Sub-commands: ``extract-instance-ids`` | ``self-test`` | ``run [--mode online|offline|disabled]``.
 CPU only, no model, no GPU, nothing but small JSON written (``results/method/tau/``).
@@ -72,7 +98,11 @@ sys.path.insert(0, str(WS / "src"))
 
 from roadobs.method import tau as T  # noqa: E402
 
-HYP = "H-tau1"
+HYP = "H-tau1b"
+PRIMARY_MARGIN = T.TRUNC_MARGIN_PX     # 8, decides
+SENS_MARGINS = (0, 16)                 # informative only; 0 == H-tau1
+H_TAU1_JSON = WS / "results/method/tau/H-tau1-validation.json"
+H_TAU1_JSON_SHA256 = "f5b531dc0992e5b3186423ca58a98518386a52cc4b9c0e3fd599f4be7deaedff"
 MANIFEST = WS / "results/g2/d2a/dev_synth_v1.manifest_candidate.json"
 MANIFEST_SHA256 = "6829ae07908df266d19a4f053a4ab7de5b0c8b2a71527a654d6dfe24c6bd4ab0"
 CS_ROOT = WS / "data/Cityscapes"
@@ -174,9 +204,13 @@ def process_frame(item: dict[str, Any]) -> dict[str, Any]:
     road_cs = lab == ROAD_LABEL_ID
     road_holes = raw == 1
     road_full = (raw == 1) | (raw == 2)
-    g = T.fit_road_geometry(road_cs)
-    g_holes = T.fit_road_geometry(road_holes)
-    g_full = T.fit_road_geometry(road_full)
+    geoms, hole_inv = {}, {}
+    for mg in (PRIMARY_MARGIN, *SENS_MARGINS):
+        g = T.fit_road_geometry(road_cs, trunc_margin=mg)
+        g_holes = T.fit_road_geometry(road_holes, trunc_margin=mg)
+        g_full = T.fit_road_geometry(road_full, trunc_margin=mg)
+        geoms[mg] = g.as_dict()
+        hole_inv[mg] = bool(g.same_as(g_holes) and g.same_as(g_full))
 
     from scipy import ndimage
 
@@ -195,7 +229,8 @@ def process_frame(item: dict[str, Any]) -> dict[str, Any]:
                           "h_px": int(hpx), "w_px": int(x1 - x0 + 1), "area": int(area[iid]),
                           "border": bool(border), "eligible": bool(not border and hpx >= MIN_H_PX)})
     return {"image_id": item["image_id"], "cs_id": cs_id, "seq_id": item["seq_id"], "city": city,
-            "geom": g.as_dict(), "hole_invariant": bool(g == g_holes == g_full), "inst_consistent": inst_consistent,
+            "geom": geoms[PRIMARY_MARGIN], "geom_by_margin": geoms, "hole_invariant": hole_inv[PRIMARY_MARGIN],
+            "hole_invariant_by_margin": hole_inv, "inst_consistent": inst_consistent,
             "n_road_px": int(road_cs.sum()), "instances": insts}
 
 
@@ -341,6 +376,73 @@ def analyse(frames: list[dict[str, Any]], n_boot: int = N_BOOT) -> dict[str, Any
     }
 
 
+def h_tau2(frames: list[dict[str, Any]], rows: list[dict[str, Any]], n_boot: int = N_BOOT) -> dict[str, Any]:
+    """Pre-declared H-tau2 ``camera_horizon`` (rule D-tau2, module docstring), ``v_h0`` re-estimated per replicate.
+
+    ``rows`` = ``analyse(frames)["rows"]`` (eligible instances, same order). Point ``v_h0`` = ``np.median`` of the
+    ok per-frame ``v_h_hat`` (identical to the ``fixed_horizon`` reference, checked); replicates use the lower
+    weighted median over the resampled ok frames.
+    """
+    n = len(frames)
+    ok = np.array([fr["geom"]["ok"] for fr in frames])
+    vh = np.array([fr["geom"]["v_h"] for fr in frames], dtype=np.float64)
+    fidx = np.array([r["frame"] for r in rows])
+    vb = np.array([r["v_b"] for r in rows], dtype=np.float64)
+    lh = np.log(np.array([r["h_px"] for r in rows], dtype=np.float64))
+    cls = np.array([r["cls"] for r in rows])
+
+    def res_cam(v_h0: float) -> np.ndarray:
+        return lh - np.log(np.maximum(T.C_H * (vb - v_h0), T.HPX_FLOOR))
+
+    res_row = lh - np.log(np.maximum(T.C_H * vb, T.HPX_FLOOR))
+    v_h0 = float(np.median(vh[ok]))
+    rc = res_cam(v_h0)
+    consistent = bool(np.allclose(rc, [r["res_fixed_horizon"] for r in rows], rtol=0, atol=1e-12)
+                      and np.allclose(res_row, [r["res_row"] for r in rows], rtol=0, atol=1e-12))
+    sig, _ = robust_sigma(np.stack([rc, res_row]), cls, np.ones(lh.size))
+    point = float(sig[0] / sig[1])
+    seqs = sorted({fr["seq_id"] for fr in frames})
+    sidx = {s: i for i, s in enumerate(seqs)}
+    out: dict[str, Any] = {"v_h0": v_h0, "n_frames_ok": int(ok.sum()), "sigma_camera_horizon": float(sig[0]),
+                           "sigma_row": float(sig[1]), "ratio_point": point, "consistent_with_fixed_horizon": consistent}
+    for name, frame_unit, n_units in (("frame", np.arange(n), n),
+                                      ("seq_block", np.array([sidx[fr["seq_id"]] for fr in frames]), len(seqs))):
+        rng = np.random.default_rng(SEED)
+        ratio = np.empty(n_boot)
+        v0s = np.empty(n_boot)
+        for b in range(n_boot):
+            cnt = rng.multinomial(n_units, np.full(n_units, 1.0 / n_units))
+            wf = cnt[frame_unit].astype(np.float64)
+            v0s[b] = float(wmedian(vh[ok][None, :], wf[ok])[0])
+            s, _ = robust_sigma(np.stack([res_cam(v0s[b]), res_row]), cls, wf[fidx])
+            ratio[b] = s[0] / s[1]
+        out[f"ratio_ci95_{name}_boot"] = ci95(ratio)
+        out[f"v_h0_ci95_{name}_boot"] = ci95(v0s)
+    lo, hi = out["ratio_ci95_frame_boot"]
+    adopt = point <= RATIO_MAX and hi < 1.0
+    out |= {"adopt": bool(adopt), "verdict": "ADOPT_CAMERA_HORIZON" if adopt else "KEEP_ROW",
+            "rule": f"adopt iff ratio(camera_horizon/row)<={RATIO_MAX} and CI95_hi<1 (frame bootstrap, v_h0 "
+                    "re-estimated per replicate)"}
+    return out
+
+
+def chain_verdict(dec_1b: dict[str, Any], h2: dict[str, Any]) -> dict[str, Any]:
+    """Pre-declared chain H-tau1b -> H-tau2 -> stop (module docstring). Every ADOPT is provisional (H-tau1c)."""
+    if dec_1b["adopt_road_mask_tau"]:
+        return {"H-tau1b": dec_1b["verdict"], "H-tau2": "NOT_REACHED", "tau_hat": dec_1b["tau_hat"],
+                "status": "PROVISIONAL_PENDING_H-tau1c_PREDICTED_ROAD"}
+    if h2["adopt"]:
+        return {"H-tau1b": dec_1b["verdict"], "H-tau2": h2["verdict"], "tau_hat": "camera_horizon",
+                "status": "PROVISIONAL_PENDING_H-tau1c_PREDICTED_ROAD"}
+    return {"H-tau1b": dec_1b["verdict"], "H-tau2": h2["verdict"], "tau_hat": "row",
+            "status": "FINAL_STOP_ROW (no further tau variants on the 484 DEV-synth base frames)"}
+
+
+def with_margin(frames: list[dict[str, Any]], mg: int) -> list[dict[str, Any]]:
+    return [{**fr, "geom": fr["geom_by_margin"][mg], "hole_invariant": fr["hole_invariant_by_margin"][mg]}
+            for fr in frames]
+
+
 # ------------------------------------------------------------------------------------------------ self-test
 def _synthetic_frames(rng: np.random.Generator, n: int, vh_sd: float) -> list[dict[str, Any]]:
     """Frames whose objects obey the flat-road law around a per-frame horizon; geometry from a synthetic road."""
@@ -390,8 +492,23 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
     a3 = analyse(neg, n_boot=200)
     checks["negative_control_keeps_row"] = a3["decision"]["verdict"] == "KEEP_ROW"
     # constant horizon: per-frame estimate cannot beat the constant
-    a4 = analyse(_synthetic_frames(np.random.default_rng(9), 120, vh_sd=0.0), n_boot=200)
+    fr4 = _synthetic_frames(np.random.default_rng(9), 120, vh_sd=0.0)
+    a4 = analyse(fr4, n_boot=200)
     checks["constant_horizon_not_better"] = a4["decision"]["reference_vs_constant"] != "PER_FRAME_BETTER_THAN_CONSTANT"
+    # H-tau2 / chain: a constant-horizon camera must adopt camera_horizon; the negative control must stop at row
+    h4 = h_tau2(fr4, a4["rows"], n_boot=200)
+    checks["h2_consistent_with_fixed_horizon"] = h4["consistent_with_fixed_horizon"]
+    checks["h2_constant_camera_adopts"] = h4["verdict"] == "ADOPT_CAMERA_HORIZON"
+    h3 = h_tau2(neg, a3["rows"], n_boot=200)
+    checks["h2_negative_control_keeps_row"] = h3["verdict"] == "KEEP_ROW"
+    checks["chain_stop"] = chain_verdict(a3["decision"], h3)["tau_hat"] == "row"
+    checks["chain_h1b_adopt_skips_h2"] = chain_verdict(a1["decision"], h3)["H-tau2"] == "NOT_REACHED"
+    checks["chain_h2_adopt"] = chain_verdict({"adopt_road_mask_tau": False, "verdict": "KEEP_ROW"}, h4)[
+        "tau_hat"] == "camera_horizon"
+    # margin plumbing: with_margin swaps geometry + invariance flag
+    mf = [{**f, "geom_by_margin": {0: {"x": 0}, 8: f["geom"]}, "hole_invariant_by_margin": {0: False, 8: True}}
+          for f in fr4[:2]]
+    checks["with_margin"] = with_margin(mf, 0)[0]["geom"] == {"x": 0} and with_margin(mf, 8)[1]["hole_invariant"]
     ok = all(checks.values())
     print(json.dumps({"ok": ok, "n_pass": sum(checks.values()), "n_checks": len(checks), "checks": checks,
                       "tau_module": {"n_pass": st["n_pass"], "n_checks": st["n_checks"]},
@@ -424,9 +541,37 @@ def cmd_run(args: argparse.Namespace) -> int:
     n_cons = sum(fr["inst_consistent"] for fr in frames)
     if n_cons != len(frames):
         raise SystemExit(f"instanceIds inconsistent with labelIds on {len(frames) - n_cons} frames")
+    hole_by_margin = {mg: sum(fr["hole_invariant_by_margin"][mg] for fr in frames)
+                      for mg in (PRIMARY_MARGIN, *SENS_MARGINS)}
+    if any(v != len(frames) for v in hole_by_margin.values()):   # audit iter #16 §3: asserted, NaN-aware
+        raise SystemExit(f"hole invariance violated (frames invariant per margin: {hole_by_margin})")
     res = analyse(frames)
+    h2 = h_tau2(frames, res["rows"])
+    if not h2["consistent_with_fixed_horizon"]:
+        raise SystemExit("H-tau2 vectorised residuals disagree with the fixed_horizon reference")
+    chain = chain_verdict(res["decision"], h2)
+    sens = {}
+    for mg in SENS_MARGINS:
+        a = analyse(with_margin(frames, mg))
+        sens[mg] = {k: a[k] for k in ("n_frames_geom_ok", "geom_fail_reasons", "sigma", "ratio_point",
+                                      "ratio_ci95_frame_boot", "v_h_quantiles", "implied_height_m_horizon",
+                                      "decision")}
+        sens[mg]["n_rows_truncated_quantiles"] = {
+            q: float(np.quantile([fr["geom_by_margin"][mg]["n_rows_truncated"] for fr in frames], float(q)))
+            for q in ("0.05", "0.5", "0.95")}
+    # margin 0 == H-tau1 regression (bit-for-bit on the sigmas), if the H-tau1 result is present and intact
+    regress: dict[str, Any] = {"available": H_TAU1_JSON.exists()}
+    if regress["available"]:
+        if sha256_file(H_TAU1_JSON) != H_TAU1_JSON_SHA256:
+            raise SystemExit("H-tau1 result sha256 mismatch")
+        old = json.loads(H_TAU1_JSON.read_text())
+        regress |= {"sigma_equal": old["sigma"] == sens[0]["sigma"],
+                    "verdict_equal": old["decision"]["verdict"] == sens[0]["decision"]["verdict"]}
+        if not (regress["sigma_equal"] and regress["verdict_equal"]):
+            raise SystemExit(f"margin 0 does not reproduce H-tau1: {regress}")
     st_ok = T.self_test()["ok"]
-    out = {"what": f"METHOD {HYP}: tau_hat from the hole-filled road mask vs object pixel scale (oracle GT road)",
+    out = {"what": f"METHOD {HYP}: tau_hat from the hole-filled road mask vs object pixel scale (oracle GT road), "
+                   f"truncation margin {PRIMARY_MARGIN} px + pre-declared chain H-tau1b -> H-tau2 -> stop",
            "script": "scripts/method_tau_validate.py", "script_sha256": sha256_file(Path(__file__)),
            "tau_module_sha256": sha256_file(WS / "src/roadobs/method/tau.py"), "git_sha": sha, "git_dirty": dirty,
            "env": {"python": platform.python_version(), "numpy": np.__version__,
@@ -434,19 +579,27 @@ def cmd_run(args: argparse.Namespace) -> int:
            "constants": {"C_H": T.C_H, "C_W": T.C_W, "H_REF_M": T.H_REF_M, "H_CAM_M": T.H_CAM_M,
                          "W_REF_M": T.W_REF_M, "KEEP_FRAC": T.KEEP_FRAC, "MIN_ROWS": T.MIN_ROWS,
                          "HPX_FLOOR": T.HPX_FLOOR, "MIN_H_PX": MIN_H_PX, "RATIO_MAX": RATIO_MAX,
+                         "TRUNC_MARGIN_PX": PRIMARY_MARGIN, "SENS_MARGINS": list(SENS_MARGINS),
                          "classes": CLASSES, "road_label_id": ROAD_LABEL_ID},
            "inputs": {"manifest_candidate": str(MANIFEST.relative_to(WS)), "manifest_sha256": MANIFEST_SHA256,
                       **{k: v[1] for k, v in pins.items()}},
-           "hole_invariant_frames": n_hole, "inst_consistent_frames": n_cons, "tau_self_test_ok": st_ok,
+           "hole_invariant_frames": n_hole, "hole_invariant_frames_by_margin": hole_by_margin,
+           "inst_consistent_frames": n_cons, "tau_self_test_ok": st_ok,
            **{k: v for k, v in res.items() if k != "rows"},
-           "per_frame": [{k: fr[k] for k in ("image_id", "seq_id", "geom", "hole_invariant")} for fr in frames],
+           "h_tau2": h2, "chain": chain, "sensitivity_by_margin_informative": sens, "margin0_regression_h_tau1": regress,
+           "per_frame": [{k: fr[k] for k in ("image_id", "seq_id", "geom", "hole_invariant")} |
+                         {"v_h_by_margin": {mg: g["v_h"] for mg, g in fr["geom_by_margin"].items()}}
+                         for fr in frames],
            "seconds": round(time.time() - t0, 1)}
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / f"{HYP}-validation.json"
     out_path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
-    brief = {k: out[k] for k in ("n_frames", "n_frames_geom_ok", "geom_fail_reasons", "hole_invariant_frames",
+    brief = {k: out[k] for k in ("n_frames", "n_frames_geom_ok", "geom_fail_reasons", "hole_invariant_frames_by_margin",
                                  "n_instances", "n_floored", "sigma", "ratio_point", "ratio_ci95_frame_boot",
-                                 "implied_height_m_horizon", "v_h_quantiles", "decision", "seconds")}
+                                 "implied_height_m_horizon", "v_h_quantiles", "decision", "h_tau2", "chain",
+                                 "margin0_regression_h_tau1", "seconds")}
+    brief["sensitivity_by_margin_informative"] = {mg: {k: v[k] for k in ("n_frames_geom_ok", "sigma", "ratio_point",
+                                                                         "decision")} for mg, v in sens.items()}
     brief |= {"out": str(out_path.relative_to(WS)), "sha256": sha256_file(out_path)}
     print(json.dumps(brief, indent=1), flush=True)
     if args.mode == "disabled":
@@ -466,14 +619,23 @@ def cmd_run(args: argparse.Namespace) -> int:
         metrics[f"ratio_{kk}_ci95_lo"], metrics[f"ratio_{kk}_ci95_hi"] = lo, hi
     metrics |= {f"v_h_q{q}": v for q, v in out["v_h_quantiles"].items()}
     metrics |= {f"implied_height_m_{c}": v for c, v in out["implied_height_m_horizon"].items()}
+    metrics |= {"h2_v_h0": h2["v_h0"], "h2_sigma_camera_horizon": h2["sigma_camera_horizon"],
+                "h2_ratio_camera_horizon_over_row": h2["ratio_point"],
+                "h2_ratio_ci95_lo": h2["ratio_ci95_frame_boot"][0], "h2_ratio_ci95_hi": h2["ratio_ci95_frame_boot"][1],
+                "h2_adopt": float(h2["adopt"]), "trunc_margin_px": float(PRIMARY_MARGIN)}
+    for mg, v in sens.items():
+        metrics |= {f"sens_m{mg}_sigma_{e}": x for e, x in v["sigma"].items()}
+        metrics[f"sens_m{mg}_n_frames_geom_ok"] = v["n_frames_geom_ok"]
     per_image = [{"image_id": fr["image_id"], "seq_id": fr["seq_id"], "geom_ok": fr["geom"]["ok"],
                   "reason": fr["geom"]["reason"], "v_h": fr["geom"]["v_h"], "slope": fr["geom"]["slope"],
                   "n_rows_fit": fr["geom"]["n_rows_fit"], "hole_invariant": fr["hole_invariant"],
                   "n_eligible": sum(o["eligible"] for o in fr["instances"])} for fr in frames]
     with ForgeRun(stage="debug", task_id=f"METHOD-{HYP}-validate", agent=args.agent, split="DEV-synth-v1-base",
                   prereg_id="METHOD", provenance=prov, mode=args.mode,
-                  tags=("method:tau", f"hyp:{HYP}", "road:gt-oracle", f"verdict:{out['decision']['verdict']}"),
+                  tags=("method:tau", f"hyp:{HYP}", "road:gt-oracle", f"verdict:{out['decision']['verdict']}",
+                        f"h2:{h2['verdict']}", f"tau_hat:{chain['tau_hat']}"),
                   config={"hypothesis": HYP, "kind": "estimator-validation", "script_sha256": out["script_sha256"],
+                          "trunc_margin_px": PRIMARY_MARGIN, "chain": chain,
                           "tau_module_sha256": out["tau_module_sha256"], "n_boot": N_BOOT, "bootstrap_seed": SEED,
                           "estimators": list(EST), "rule": out["decision"]["rule"],
                           "verdict": out["decision"]["verdict"]}) as run:

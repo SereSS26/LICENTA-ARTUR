@@ -30,7 +30,11 @@ Road-mask preprocessing (``fill_road_mask``), fixed constants, no morphology bey
    blobs, keeps a road split in two by an object touching the frame border).
 3. Per-row **span** ``right - left + 1`` of the kept pixels: holes that open towards the outside inside a row
    (obstacle on the road edge or touching the bottom border) do not shorten it unless they are the extreme pixel.
-4. Rows whose span touches the left or right image border are truncated by the frame and excluded from the fit.
+4. Rows whose span reaches within ``TRUNC_MARGIN_PX`` of the left or right image border are treated as truncated by
+   the observable region and excluded from the fit (amendment H-tau1b, 2026-12-15: with margin 0, as in H-tau1, a
+   label map that marks a thin border band as non-road, e.g. Cityscapes ``out of roi`` on columns 0-5 / W-6..W-1,
+   hides every truncated row, so the saturated bottom rows flatten the line. 8 px >= the documented 5-6 px band.
+   ``trunc_margin=0`` reproduces H-tau1 exactly).
 
 Fit (``fit_road_geometry``): Theil-Sen line ``width = a v + b`` over the valid rows (median of all pairwise slopes,
 intercept ``median(width - a v)``; exact, deterministic, breakdown 29%), ``v_h_hat = -b / a``. ``ok`` iff
@@ -58,6 +62,7 @@ HPX_FLOOR: Final[float] = 1.0          # predicted reference height is floored a
 
 KEEP_FRAC: Final[float] = 0.10
 MIN_ROWS: Final[int] = 20
+TRUNC_MARGIN_PX: Final[int] = 8        # H-tau1b; H-tau1 used 0 (span touching the frame border only)
 
 Estimator = Literal["horizon", "width", "row", "fixed_horizon"]
 ESTIMATORS: Final[tuple[str, ...]] = ("horizon", "width", "row", "fixed_horizon")
@@ -83,14 +88,17 @@ def fill_road_mask(road: np.ndarray, keep_frac: float = KEEP_FRAC) -> np.ndarray
     return keep[lab]
 
 
-def row_spans(mask: np.ndarray) -> dict[str, np.ndarray]:
-    """Per-row ``has`` (any pixel), ``left``, ``right``, ``width`` (= right - left + 1, 0 if empty), ``truncated``."""
+def row_spans(mask: np.ndarray, trunc_margin: int = TRUNC_MARGIN_PX) -> dict[str, np.ndarray]:
+    """Per-row ``has`` (any pixel), ``left``, ``right``, ``width`` (= right - left + 1, 0 if empty), ``truncated``
+    (span reaches column ``<= trunc_margin`` or ``>= w - 1 - trunc_margin``)."""
+    if trunc_margin < 0:
+        raise ValueError(f"trunc_margin must be >= 0, got {trunc_margin}")
     h, w = mask.shape
     has = mask.any(axis=1)
     left = np.where(has, mask.argmax(axis=1), -1)
     right = np.where(has, w - 1 - mask[:, ::-1].argmax(axis=1), -1)
     width = np.where(has, right - left + 1, 0)
-    truncated = has & ((left == 0) | (right == w - 1))
+    truncated = has & ((left <= trunc_margin) | (right >= w - 1 - trunc_margin))
     return {"has": has, "left": left, "right": right, "width": width, "truncated": truncated}
 
 
@@ -121,22 +129,37 @@ class RoadGeometry:
     h: int
     w: int
     n_rows_road: int            # rows with any kept road pixel
-    n_rows_truncated: int       # of which touch the left/right frame border
+    n_rows_truncated: int       # of which reach within trunc_margin of the left/right frame border
     n_rows_fit: int             # rows used by the fit
     v_top: int                  # topmost kept road row (-1 if empty)
+    trunc_margin: int = TRUNC_MARGIN_PX
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def same_as(self, other: "RoadGeometry") -> bool:
+        """Field-wise equality with ``nan == nan`` (dataclass ``==`` is False for any nan field, H-tau1 audit #3)."""
+        if not isinstance(other, RoadGeometry):
+            return False
+        for k, a in asdict(self).items():
+            b = getattr(other, k)
+            if isinstance(a, float) and isinstance(b, float) and np.isnan(a) and np.isnan(b):
+                continue
+            if a != b:
+                return False
+        return True
 
-def fit_road_geometry(road: np.ndarray, *, keep_frac: float = KEEP_FRAC, min_rows: int = MIN_ROWS) -> RoadGeometry:
+
+def fit_road_geometry(road: np.ndarray, *, keep_frac: float = KEEP_FRAC, min_rows: int = MIN_ROWS,
+                      trunc_margin: int = TRUNC_MARGIN_PX) -> RoadGeometry:
     """Robust horizon / width line from a (GT or predicted) boolean road mask at native resolution."""
     h, w = road.shape
     m = fill_road_mask(road, keep_frac)
-    sp = row_spans(m)
+    sp = row_spans(m, trunc_margin)
     rows = np.flatnonzero(sp["has"] & ~sp["truncated"])
     base = dict(h=h, w=w, n_rows_road=int(sp["has"].sum()), n_rows_truncated=int(sp["truncated"].sum()),
-                n_rows_fit=int(rows.size), v_top=int(np.flatnonzero(sp["has"])[0]) if sp["has"].any() else -1)
+                n_rows_fit=int(rows.size), v_top=int(np.flatnonzero(sp["has"])[0]) if sp["has"].any() else -1,
+                trunc_margin=int(trunc_margin))
     nan = float("nan")
     if not sp["has"].any():
         return RoadGeometry(ok=False, reason="empty", v_h=nan, slope=nan, intercept=nan, **base)
@@ -220,6 +243,21 @@ def self_test() -> dict[str, Any]:
     info["wide"] = g1.as_dict()
     checks["truncated_rows_excluded"] = g1.ok and g1.n_rows_truncated > 0 and abs(g1.v_h - 380.0) <= 1.0
 
+    # H-tau1 audit #2: a thin non-road band on both side borders (Cityscapes ``out of roi``: columns 0-5, W-6..W-1)
+    # hides the truncation from a margin-0 test. The declared margin must recover the horizon; margin 0 must not
+    # (this documents the H-tau1 bug and proves the check can fail).
+    band = wide.copy()
+    band[:, :6] = False
+    band[:, W - 6:] = False
+    g1b = fit_road_geometry(band)
+    g1b0 = fit_road_geometry(band, trunc_margin=0)
+    info["roi_band"] = g1b.as_dict()
+    info["roi_band_margin0"] = g1b0.as_dict()
+    checks["roi_band_truncation_detected"] = g1b.ok and g1b.n_rows_truncated > 0 and abs(g1b.v_h - 380.0) <= 1.0
+    checks["roi_band_margin0_biased"] = g1b0.n_rows_truncated == 0 and not (g1b0.ok and abs(g1b0.v_h - 380.0) <= 5.0)
+    checks["margin0_equals_border_rule"] = fit_road_geometry(wide, trunc_margin=0).n_rows_truncated == int(
+        (wide[:, 0] | wide[:, W - 1]).sum())
+
     holed = clean.copy()
     rng = np.random.default_rng(0)
     for _ in range(12):                               # enclosed obstacles
@@ -228,7 +266,7 @@ def self_test() -> dict[str, Any]:
         x = int(rng.integers(int(1100 - hw + 30), int(1100 + hw - 60)))
         holed[y:y + 20, x:x + 25] = False
     g2 = fit_road_geometry(holed)
-    checks["enclosed_holes_invariant_exact"] = g2 == g0
+    checks["enclosed_holes_invariant_exact"] = g2.same_as(g0)
 
     edge = holed.copy()
     edge[700:760, 1100 - 420:1100 - 380] = False      # obstacle on the left road edge (open hole)
@@ -241,7 +279,7 @@ def self_test() -> dict[str, Any]:
     blob = edge.copy()
     blob[100:130, 200:260] = True                     # spurious far blob, < KEEP_FRAC of the road
     g4 = fit_road_geometry(blob)
-    checks["spurious_blob_removed"] = g4 == g3
+    checks["spurious_blob_removed"] = g4.same_as(g3)
 
     checks["empty"] = fit_road_geometry(np.zeros((H, W), bool)).reason == "empty"
     strip = np.zeros((H, W), bool)
@@ -269,7 +307,10 @@ def self_test() -> dict[str, Any]:
         checks["missing_fallback_raises"] = True
     fb = hpx_at("horizon", 500.0, None, v_h_fallback=400.0)
     checks["fallback_used"] = float(fb) == C_H * 100.0
-    checks["deterministic"] = fit_road_geometry(edge) == g3
+    checks["deterministic"] = fit_road_geometry(edge).same_as(g3)
+    nan_a = fit_road_geometry(inv)
+    nan_b = fit_road_geometry(inv.copy())
+    checks["same_as_nan_aware"] = nan_a.same_as(nan_b) and not (nan_a == nan_b) and not nan_a.same_as(g0)
     ts, ti = theil_sen(np.array([0.0, 1, 2, 3, 4, 5, 6]), np.array([1.0, 3, 5, 7, 9, 11, 1000]))
     checks["theil_sen_outlier"] = ts == 2.0 and ti == 1.0
     return {"ok": all(checks.values()), "n_checks": len(checks), "n_pass": sum(checks.values()),
