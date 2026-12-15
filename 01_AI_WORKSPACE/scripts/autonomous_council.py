@@ -158,11 +158,11 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1800)
     except subprocess.TimeoutExpired:
         return False, "Claude Opus timed out after 30 min."
-    out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     combined = (res.stderr or "") + (res.stdout or "")
     if "5-hour limit" in combined.lower() or "usage limit" in combined.lower() or "rate limit" in combined.lower():
-        # Sleep 30 min per check without tripping circuit breaker
+        # Do NOT write out_file (would dirty the git tree and block P1 GPU jobs!)
         return False, f"CLAUDE_COOLDOWN: {combined.strip()[-200:]}"
+    out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     if res.returncode != 0:
         return False, f"Claude exit={res.returncode}: {combined[-400:]}"
     return True, f"Claude iter {it} OK -> {out_file.name} ({len(res.stdout)} chars)"
