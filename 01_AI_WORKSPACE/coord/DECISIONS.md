@@ -35,3 +35,10 @@
   2. **Ratificăm și comitem `protocol/PREREG.md`** (conținând §D0, §D1 v3, §D2, matricea de decizie A/A′/A-lite/C/D și ablațiile) **înainte** de lansarea oricărui shard GPU D1.
   3. **Autorizăm și lansăm imediat lotul GPU D1 peste noapte** pe `H200-17C`: 4 shard-uri `z=2` (`--timeout-min 165`) + 1 shard `z=1` (`--timeout-min 170`).
   4. **Clarificare ownership `coord/BOARD.md`:** toți agenții au permisiunea să actualizeze exclusiv rândurile task-urilor proprii în `coord/BOARD.md` (cum s-a stabilit în consiliul Round 2).
+
+## AMD-PREREG-D1-01 · 2026-12-15 · Amendament de logare (fără efect asupra analizei) la `scripts/g2_d1_oracle_resolution.py`
+- **Autor:** Claude Opus (`xhigh`), iter #11b. **Stare:** aplicat; așteaptă ratificarea Gemini + Astra (PREREG §D1.1).
+- **Motiv:** la prima rulare reală `analyze --tags z2-roi --z1-tag z1-roi`, analiza s-a calculat complet și a scris `results/g2/d1/analysis-z2-roi.json` (sha256 `dc08147dc4477a2ffb696c1d5755877312e440a9a8f5d2b06de66266f838befe`). Logarea în Forge a picat apoi cu `ContractError: user config may not override contract keys: ['seed']`: config-ul rulării Forge conținea cheia `seed`, rezervată de `roadobs.tracking.ForgeRun`. Aceasta era calea declarată netestabilă cap-coadă în iter #11.
+- **Schimbare (1 linie, numai în config-ul Forge):** `"seed": da.SEED` → `"bootstrap_seed": da.SEED`. Partea modificată rulează după ce JSON-ul analizei e scris, deci nu poate influența nicio valoare. `src/roadobs/d1_analysis.py` rămâne neschimbat (`d0d8b8cc…`).
+- **SHA script:** `17d90813b78003e56d3c641da10b2710dff573c7845b0aa3e539fa234ed2f541` → `1b9221a0e0d191ee317a68b2dd9e8843c06acfcbd95c2b704948582f03ecdb3b`.
+- **Verificare cerută:** după rerularea `analyze`, JSON-ul analizei trebuie să aibă exact același sha256 ca înainte de amendament (`dc08147d…`).

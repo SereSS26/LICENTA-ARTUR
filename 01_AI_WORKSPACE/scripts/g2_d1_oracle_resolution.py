@@ -691,7 +691,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                   prereg_id="G2", provenance=provenance(args.manifest), mode=args.mode, tags=tags,
                   config={"diagnostic": "D1", "kind": "analysis", "primary": primary, "tags": list(tables),
                           "z1_tag": args.z1_tag, "selector_tag": args.selector_tag, "d1_analysis_sha256": mod_sha,
-                          "n_boot": da.N_BOOT, "seed": da.SEED, "verdict": v["D1"]}) as run:
+                          "n_boot": da.N_BOOT, "bootstrap_seed": da.SEED, "verdict": v["D1"]}) as run:
         run.log_table("d1_runs", [{"run": k, **{kk: (json.dumps(x) if isinstance(x, (list, dict)) else x)
                                                 for kk, x in r.items() if kk != "official"}}
                                   for k, r in res["runs"].items()])
