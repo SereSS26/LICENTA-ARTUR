@@ -211,7 +211,8 @@ def _worker_env() -> None:
 
 
 def _score_frame(runner: Any, it: dict[str, Any], remap: dict[str, int], z: float, exhaustive: bool,
-                 thresholds: list[float]) -> tuple[dict[str, Any], Any, Any]:
+                 thresholds: list[float], *, save_road_mask_dir: Path | None = None
+                 ) -> tuple[dict[str, Any], Any, Any]:
     import torch
 
     from eval_uem_dd import load_label, sha256_file
@@ -226,7 +227,8 @@ def _score_frame(runner: Any, it: dict[str, Any], remap: dict[str, int], z: floa
     lbl = load_label(lp, remap)
     torch.cuda.synchronize()
     t0 = time.perf_counter()
-    zs = zoom_score(runner, img, z, roi_label=None if exhaustive else lbl)
+    zs = zoom_score(runner, img, z, roi_label=None if exhaustive else lbl,
+                    return_sem_argmax=save_road_mask_dir is not None)
     torch.cuda.synchronize()
     lat_ms = (time.perf_counter() - t0) * 1000.0
     llr = zs.llr.detach().float().cpu().numpy()
@@ -235,6 +237,18 @@ def _score_frame(runner: Any, it: dict[str, Any], remap: dict[str, int], z: floa
     rec = make_record(llr, lbl, thresholds, image_id=it["image_id"], seq_id=it["seq_id"])
     rec.update({"z": z, "hw_zoom": list(zs.hw_zoom), "n_windows": zs.n_windows, "n_windows_full": zs.n_windows_full,
                 "n_filled_native": zs.n_filled_native, "lat_ms": round(lat_ms, 2)})
+    if save_road_mask_dir is not None:
+        from PIL import Image
+
+        if zs.sem_argmax is None:
+            raise RuntimeError(f"{it['image_id']}: missing sem_argmax for road mask save")
+        road_bool = (zs.sem_argmax.detach().cpu().numpy() == 0)  # Cityscapes road trainId == 0
+        save_road_mask_dir.mkdir(parents=True, exist_ok=True)
+        mp = save_road_mask_dir / f"{it['image_id']}_road_pred.png"
+        Image.fromarray(road_bool).save(mp, format="PNG")  # 1-bit PNG (~5 KB/frame)
+        rec["pred_road_px"] = int(road_bool.sum())
+        rec["pred_road_mask"] = str(mp.relative_to(WS))
+        rec["pred_road_mask_sha256"] = sha256_file(mp)
     return rec, llr, lbl
 
 
@@ -265,8 +279,12 @@ def shard_worker(args: argparse.Namespace) -> int:
     torch.cuda.reset_peak_memory_stats()
     records = []
     t_run = time.time()
+    road_mask_dir = ws_path(args.save_road_mask_dir) if args.save_road_mask_dir is not None else None
+    if road_mask_dir is not None and not (args.exhaustive and args.z == 1.0):
+        raise ValueError("--save-road-mask-dir requires --exhaustive and --z 1.0")
     for n, iid in enumerate(ids, 1):
-        rec, _, _ = _score_frame(runner, by_id[iid], raw.get("label_remap", {}), args.z, args.exhaustive, thresholds)
+        rec, _, _ = _score_frame(runner, by_id[iid], raw.get("label_remap", {}), args.z, args.exhaustive, thresholds,
+                                 save_road_mask_dir=road_mask_dir)
         records.append(rec)
         print(f"[d1 shard {args.shard}/{args.num_shards} z={args.z:g}] {n}/{len(ids)} {iid} wins={rec['n_windows']} "
               f"lat={rec['lat_ms'] / 1000:.1f}s rec={rec['record_cpu_ms'] / 1000:.1f}s "
@@ -416,6 +434,8 @@ def _spawn_worker(args: argparse.Namespace, out_json: Path) -> int:
     if args.cmd == "shard":
         cmd += ["--z", str(args.z), "--num-shards", str(args.num_shards), "--shard", str(args.shard),
                 "--tag", args.tag, "--out-dir", str(args.out_dir)] + (["--exhaustive"] if args.exhaustive else [])
+        if args.save_road_mask_dir is not None:
+            cmd += ["--save-road-mask-dir", str(args.save_road_mask_dir)]
     else:
         cmd += ["--image-ids", *args.image_ids, "--out-dir", str(args.out_dir),
                 "--max-shard-hours", str(args.max_shard_hours)]
@@ -734,6 +754,8 @@ def main() -> int:
     p.add_argument("--num-shards", type=int, required=True)
     p.add_argument("--shard", type=int, required=True)
     p.add_argument("--exhaustive", action="store_true", help="every upstream window (default: exact ROI subset)")
+    p.add_argument("--save-road-mask-dir", type=Path, default=None,
+                   help="optional dir for 1-bit predicted road PNGs (sem_argmax == 0); requires --exhaustive --z 1.0")
     p.add_argument("--tag", default=None)
     p.add_argument("--stage", default="g2", choices=("debug", "g2"))
     p.add_argument("--worker-out", type=Path, default=None)

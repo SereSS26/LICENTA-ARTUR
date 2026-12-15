@@ -96,6 +96,7 @@ class ZoomScores:
     n_windows_full: int         # upstream window count at the zoomed size (exhaustive cost)
     n_filled_native: int        # native pixels filled with the sentinel (read-back touched non-computed pixels)
     n_filled_in_roi: int        # must be 0 whenever a ROI label is given (checked, raises otherwise)
+    sem_argmax: Any = None      # optional (H, W) uint8 predicted trainId map (only when return_sem_argmax=True)
 
 
 def rescale_image(image_rgb: np.ndarray, z: float) -> np.ndarray:
@@ -109,12 +110,9 @@ def rescale_image(image_rgb: np.ndarray, z: float) -> np.ndarray:
     return cv2.resize(image_rgb, (wz, hz), interpolation=interp)
 
 
-def windowed_llr(runner: UEMDDRunner, x: Any, hw: tuple[int, int], selected: Sequence[int]) -> tuple[Any, Any, int]:
-    """Replay of upstream ``sliding_window_inference`` restricted to ``selected`` (indices into the upstream list).
-
-    Returns ``(llr (H, W) float32 with NaN where no window was run, covered (H, W) bool, n_forward)``.
-    Accumulators span only the union bbox of the selected windows (``canvas``); per-pixel arithmetic is unchanged.
-    """
+def _windowed_forward(runner: UEMDDRunner, x: Any, hw: tuple[int, int], selected: Sequence[int],
+                      *, need_sem: bool = False) -> tuple[Any, Any, int, Any]:
+    """Replay of upstream ``sliding_window_inference`` restricted to ``selected`` (indices into the upstream list)."""
     import torch
     import torch.nn.functional as F
 
@@ -152,19 +150,36 @@ def windowed_llr(runner: UEMDDRunner, x: Any, hw: tuple[int, int], selected: Seq
         raise RuntimeError(f"{n_fwd} forward calls != {len(sel)} selected windows")
     sem /= counter.unsqueeze(1)
     ood /= counter.unsqueeze(1)
-    llr_c = ood[:, 1] - sem.max(dim=1)[0] - ood[:, 0]
-    del sem, ood
+    idd_max, argmax_c = sem.max(dim=1)
+    llr_c = ood[:, 1] - idd_max - ood[:, 0]
+    sem_argmax = None
+    if need_sem:
+        sem_argmax = torch.full((h, w), 255, device=x.device, dtype=torch.uint8)
+        sem_argmax[cy0:cy1, cx0:cx1] = argmax_c[0].to(torch.uint8)
+    del sem, ood, idd_max, argmax_c
 
     llr = torch.full((h, w), float("nan"), device=x.device, dtype=torch.float32)
     covered = torch.zeros((h, w), device=x.device, dtype=torch.bool)
     llr[cy0:cy1, cx0:cx1] = llr_c[0]
     covered[cy0:cy1, cx0:cx1] = counter[0] > 0
     llr[~covered] = float("nan")
+    if sem_argmax is not None:
+        sem_argmax[~covered] = 255
+    return llr, covered, n_fwd, sem_argmax
+
+
+def windowed_llr(runner: UEMDDRunner, x: Any, hw: tuple[int, int], selected: Sequence[int]) -> tuple[Any, Any, int]:
+    """Replay of upstream ``sliding_window_inference`` restricted to ``selected`` (indices into the upstream list).
+
+    Returns ``(llr (H, W) float32 with NaN where no window was run, covered (H, W) bool, n_forward)``.
+    Accumulators span only the union bbox of the selected windows (``canvas``); per-pixel arithmetic is unchanged.
+    """
+    llr, covered, n_fwd, _ = _windowed_forward(runner, x, hw, selected, need_sem=False)
     return llr, covered, n_fwd
 
 
-def zoom_score(runner: UEMDDRunner, image_rgb: np.ndarray, z: float, *, roi_label: np.ndarray | None = None
-               ) -> ZoomScores:
+def zoom_score(runner: UEMDDRunner, image_rgb: np.ndarray, z: float, *, roi_label: np.ndarray | None = None,
+               return_sem_argmax: bool = False) -> ZoomScores:
     """UEM D-D llr at zoom ``z``, read back at native resolution.
 
     ``roi_label=None`` runs every upstream window of the zoomed frame (exhaustive oracle). With a label, only the
@@ -180,6 +195,8 @@ def zoom_score(runner: UEMDDRunner, image_rgb: np.ndarray, z: float, *, roi_labe
     hz, wz = img_z.shape[:2]
     if (hz, wz) != zoom_hw(h, w, z):
         raise RuntimeError(f"rescaled frame {hz}x{wz} != {zoom_hw(h, w, z)}")
+    if return_sem_argmax and (roi_label is not None or (hz, wz) != (h, w)):
+        raise ValueError("return_sem_argmax requires exhaustive z == 1.0 (native resolution, full coverage)")
     n_full = check_window_geometry(hz, wz, runner.window, runner.stride)
     if roi_label is None:
         selected = list(range(n_full))
@@ -192,7 +209,8 @@ def zoom_score(runner: UEMDDRunner, image_rgb: np.ndarray, z: float, *, roi_labe
 
     with torch.inference_mode():
         x = runner.transform(image=img_z)["image"].unsqueeze(0).to(runner.device)
-        llr_z, covered_z, n_fwd = windowed_llr(runner, x, (hz, wz), selected)
+        llr_z, covered_z, n_fwd, sem_argmax = _windowed_forward(
+            runner, x, (hz, wz), selected, need_sem=return_sem_argmax)
         del x
         if (hz, wz) == (h, w):
             llr = llr_z
@@ -218,4 +236,4 @@ def zoom_score(runner: UEMDDRunner, image_rgb: np.ndarray, z: float, *, roi_labe
         if tuple(llr.shape) != (h, w) or llr.dtype != torch.float32 or not bool(torch.isfinite(llr).all()):
             raise FloatingPointError(f"llr read-back invalid: shape {tuple(llr.shape)} dtype {llr.dtype}")
     return ZoomScores(llr=llr, z=float(z), hw_zoom=(hz, wz), n_windows=n_fwd, n_windows_full=n_full,
-                      n_filled_native=n_filled, n_filled_in_roi=n_filled_roi)
+                      n_filled_native=n_filled, n_filled_in_roi=n_filled_roi, sem_argmax=sem_argmax)

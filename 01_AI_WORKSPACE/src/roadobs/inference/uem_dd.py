@@ -153,6 +153,7 @@ class UEMScores:
     idd_max_logit: Any
     idd_under_ood: Any
     n_windows: int
+    sem_argmax: Any = None
 
 
 @dataclass
@@ -307,9 +308,10 @@ class UEMDDRunner:
             n_windows = self._n_forward
             ood = out.ood_score[:, 1]
             idd_under_ood = out.ood_score[:, 0]
-            idd = out.sem_seg.max(dim=1)[0]
+            idd, sem_argmax = out.sem_seg.max(dim=1)
             llr = ood - idd - idd_under_ood
-            del out, x
+            sem_argmax_u8 = sem_argmax[0].to(torch.uint8)
+            del out, x, sem_argmax
 
         if n_windows != n_expected:
             raise RuntimeError(f"{n_windows} forward calls != {n_expected} upstream windows")
@@ -319,4 +321,6 @@ class UEMDDRunner:
                 raise RuntimeError(f"{k}: shape {tuple(v.shape)} dtype {v.dtype}, expected ({h}, {w}) float32")
             if not bool(torch.isfinite(v).all()):
                 raise FloatingPointError(f"{k}: non-finite values in the score map")
-        return UEMScores(n_windows=n_windows, **maps)
+        if tuple(sem_argmax_u8.shape) != (h, w) or sem_argmax_u8.dtype != torch.uint8:
+            raise RuntimeError(f"sem_argmax: shape {tuple(sem_argmax_u8.shape)} dtype {sem_argmax_u8.dtype}")
+        return UEMScores(n_windows=n_windows, sem_argmax=sem_argmax_u8, **maps)

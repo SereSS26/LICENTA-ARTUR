@@ -8,7 +8,7 @@
 
 ## 1. Urgente · Configurare Conturi & Acces (Zilele 1–2)
 
-- [ ] **`T-04` · Parola privată pentru criptarea `HOLDOUT` (`age`):** Când terminăm descărcarea dataset-urilor (Zilele 2–3), vei seta tu local o parolă privată pentru `LaF-NoKnown` + `FS-LaF val`, ca agenții să nu poată vedea etichetele de `HOLDOUT` înainte de evaluarea finală. *(Momentan este singura sarcină tehnică rămasă — toate celelalte evaluări și grafice merg automat pe CoreWeave Forge / Weights & Biases!)*
+> ✅ **Toate sarcinile tehnice de configurare (`T-01`..`T-05`) sunt finalizate și verificate!** Nu mai ai nicio sarcină tehnică urgentă; singurele lucruri rămase sunt documentația ta manuală de mai jos și aprobările de Gate.
 
 ---
 
