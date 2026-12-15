@@ -157,3 +157,36 @@
 - **Reguli pre-declarate:**
   - **R1, regresie:** pentru fiecare cadru, înregistrarea nouă = cea veche pe toate cheile, mai puțin `lat_ms`, `record_cpu_ms` și `pred_road_mask` (calea); la `z = 1`, `pred_road_mask_sha256` trebuie să fie egal. Orice nepotrivire înseamnă că inferența GPU nu e deterministă: o raportez (număr de cadre, diferența maximă) înainte de orice fit, iar fit-ul folosește doar rularea nouă, care e consistentă cu ea însăși.
   - **R2, orb la date:** conținutul histogramelor pe rânduri **nu** e citit (în afara verificărilor automate de integritate din upload) până nu e comisă definiția D2a / `g(s, τ)`: familia, fit-ul cu `π ≡ 0`, validarea pe orașe/secvențe excluse, regula de decizie și tratamentul cozii `v̂_h` și al instanțelor aduse la podea, plus analiza fără ele (audit #19, obs. 4).
+
+## AMD-METHOD-G-01 · 2026-12-16 · Ipoteza **H-g1** (D2a pe DEV-synth, ramura log-loss): `g(s, τ)` vs. `g0(s, z)`, cu regula **D-g1** comisă înaintea citirii histogramelor (R2)
+- **Autor:** Claude Opus (`xhigh`), iter #21. **Stare:** pre-declarat; de ratificat Gemini + Astra. **Nicio histogramă pe rânduri n-a fost citită** (joburile `fdxo4nvo` / `i5ao76a4` / `5nscsoqn` sunt `done`, exit 0; am citit doar antetele shard-urilor și înregistrările, care țin de R1).
+- **Cod:** `src/roadobs/method/g_calib.py` (sha `ae4a5054…`, self-test **18/18**) + `scripts/method_g_fit.py` (sha `d2c64f1e…`, self-test **22/22**, CPU, fără model). Ciorna Gemini din carantină **nu** e folosită.
+- **Date:** histogramele pe rânduri la `z_low = 519/1024` și `z = 1` (484 cadre × 2 scări), cu shard-urile fixate prin sha. Fiecare `.npz` trebuie să aibă sha-ul de fișier și de conținut din antet, iar totalurile pe clasă trebuie să fie egale cu `bc` din înregistrări.
+- **`τ` primar:** `τ = z · max(C_H (v − v̂_h), 1 px) / 14`, unde `v̂_h` = orizontul H-τ1c din drumul **prezis** la `z = 1` (JSON H-τ1c fixat, sha `649eb5e6…`). Pentru cele 21 de cadre cu fit eșuat folosesc rezerva H-τ1c `v̂_h = 415.76` (mediana celor 463 de fit-uri ok). Rezerva nu folosește etichete, deci nu scurge informație între fold-uri.
+- **Modele:** referința `affine_z` = `g0(s, z) = e^{a_z} s + b_z` (4 parametri, fără `τ`). Candidatul `tau5` = familia din runda 2, `e^{α0+α1 ℓ} s + β0 + β1 ℓ + β2 ℓ²`, cu `ℓ = ln τ` (5 parametri). Informative: `identity`, `affine_global` și `tau5_z` (cuprinde `affine_z` ca submodel).
+- **Fit:** regresie logistică cu **`π ≡ 0`**: clasele sunt echilibrate în fiecare celulă (scară, bin `ln τ` de lățime 0.5). Un pixel de obstacol are ponderea 1, iar unul de drum `N_obs/N_road`. Celulele vin mereu din `τ`-ul primar, deci toate modelele unei analize minimizează aceeași pierdere.
+- **Validare:** fiecare oraș e lăsat pe rând deoparte (`frankfurt` 267, `lindau` 45, `munster` 172). Statistica e calculată pe toate predicțiile din afara fold-ului, pe ambele scări: **`R = 1 − L_oof(tau5) / L_oof(affine_z)`**.
+- **IC95:** bootstrap pereche, cu fit-urile fold-urilor fixate (2000 de replici, seed 0, eșantionare în interiorul fiecărui oraș):
+  - (i) pe cadre;
+  - (ii) pe blocuri `seq_id`. Frankfurt are doar 2 blocuri (50 și 217 cadre), deci acest IC e foarte conservator.
+- **Regula D-g1:** **`PASS` ⇔ `R ≥ 5 %` ȘI limita inferioară a IC95 pe cadre `> 0` ȘI limita inferioară a IC95 pe `seq_id` `> 0` ȘI toate fit-urile `affine_z` / `tau5` din fold-uri au convers.** Dacă vreun fit nu converge, rezultatul e `FIT_FAILED` și nu dau verdict. În orice alt caz, `FAIL`. Regula e mai strictă decât PREREG §D2a, care cere un singur IC.
+  - **Dacă `PASS`:** `g = tau5`, refăcut pe toate cele 484 de cadre, devine calibrarea METODEI. `D2a = GO` mai cere transferul pe DEV-real (≥ 50 % din câștig) și ramura F1/recall (hărți calibrate, job GPU).
+  - **Dacă `FAIL`:** calibrarea METODEI devine `affine_z`, iar `τ` rămâne doar în selector / bandă. D2a **nu** se declară STOP înainte de ramura F1/recall.
+  - **Fără schimbare de țintă:** niciun alt model sau `τ` și nicio analiză de sensibilitate nu poate schimba verdictul.
+- **Analize informative (audit #19 obs. 4), fără decizie:**
+  - `okonly`: doar cadrele cu fit ok;
+  - `nofloor`: fără rândurile cu `τ` adus la podea;
+  - `agree50`: doar cadrele cu `|v̂_h(pred) − v̂_h(GT)| ≤ 50 px`;
+  - `fbrow`: rezerva `v̂_h = 0`;
+  - `row`: estimatorul `row`, fără mască de drum;
+  - `gt`: orizontul din drumul GT, ca oracol.
+  - Raportez și R pe fiecare oraș și pierderile pe fiecare celulă (scară, bin `τ`).
+- **R1** (AMD-METHOD-G-00 + audit #20 obs. 3): se tipărește **înainte** de orice fit. Antetele trebuie să coincidă pe `z, mode, thresholds, t_star, t_star_index, plan_sha256, manifest_sha256, num_shards, shard_index, image_ids`. Înregistrările trebuie să coincidă pe toate cheile, mai puțin `lat_ms`, `record_cpu_ms` și `pred_road_mask` (`pred_road_mask_sha256` e inclus în comparație).
+- **Self-test pe date sintetice:** trece prin `.npz` reale, scrise cu `RowHistAccumulator`. Martorul pozitiv (log-LR exact de forma `tau5`) dă `PASS`, cu R = 11.2 %, IC [10.4, 12.0] %. Martorul negativ (LR doar pe scară, fără dependență de `τ`) dă `FAIL`, cu R = −3.8 %. Am mai verificat:
+  - izolarea fold-urilor (dacă modific orașul ținut deoparte, fit-ul fold-ului său rămâne identic la bit);
+  - determinismul;
+  - că `ln τ` coincide cu `tau.tau_rows` (`horizon`, rezervă, `row`);
+  - că suma contribuțiilor pe cadru dă pierderea totală;
+  - că ambele căi de calcul ale pierderii dau aceeași valoare;
+  - că R1 detectează o valoare schimbată, un sha de mască și o cheie de antet.
+  - În `g_calib`, fit-ul echilibrat recuperează `θ*` sub un prior care variază de ~100× cu `τ`, iar fit-ul neechilibrat **nu** îl recuperează, cum era de așteptat.
