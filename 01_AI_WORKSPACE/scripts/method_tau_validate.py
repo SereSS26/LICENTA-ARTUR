@@ -104,7 +104,10 @@ SENS_MARGINS = (0, 16)                 # informative only; 0 == H-tau1
 H_TAU1_JSON = WS / "results/method/tau/H-tau1-validation.json"
 H_TAU1_JSON_SHA256 = "f5b531dc0992e5b3186423ca58a98518386a52cc4b9c0e3fd599f4be7deaedff"
 MANIFEST = WS / "results/g2/d2a/dev_synth_v1.manifest_candidate.json"
-MANIFEST_SHA256 = "6829ae07908df266d19a4f053a4ab7de5b0c8b2a71527a654d6dfe24c6bd4ab0"
+# Re-pinned after Gemini's rebuild (verifier fix df1adc5): the file differs from the H-tau1 pin 6829ae07... ONLY in
+# its single ``generator_sha256`` field (319a049a... vs 10ecfe27...); substituting the old value back gives 6829ae07...
+# exactly, and the labelRaw tree (f468049f...) is unchanged.
+MANIFEST_SHA256 = "303122aa2b560448020a0c6acf555b24912ca65d77f8b663146765ea6d77ccba"
 CS_ROOT = WS / "data/Cityscapes"
 CS_GT_LABELIDS_TREE_SHA256 = "1b5901f2960ac4c2803a578452fc0213b8ad27ec45f488202b0e8004a95dd67b"
 DS_ROOT = WS / "data/DEV_synth/v1"
