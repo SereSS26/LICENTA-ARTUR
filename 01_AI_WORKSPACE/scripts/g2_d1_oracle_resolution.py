@@ -282,9 +282,17 @@ def shard_worker(args: argparse.Namespace) -> int:
     road_mask_dir = ws_path(args.save_road_mask_dir) if args.save_road_mask_dir is not None else None
     if road_mask_dir is not None and not (args.exhaustive and args.z == 1.0):
         raise ValueError("--save-road-mask-dir requires --exhaustive and --z 1.0")
+    row_hist = None
+    if args.save_row_hist:
+        from roadobs.method.row_hist import RowHistAccumulator
+
+        row_hist = RowHistAccumulator()
     for n, iid in enumerate(ids, 1):
-        rec, _, _ = _score_frame(runner, by_id[iid], raw.get("label_remap", {}), args.z, args.exhaustive, thresholds,
-                                 save_road_mask_dir=road_mask_dir)
+        rec, llr, lbl = _score_frame(runner, by_id[iid], raw.get("label_remap", {}), args.z, args.exhaustive,
+                                     thresholds, save_road_mask_dir=road_mask_dir)
+        if row_hist is not None:   # same llr / label arrays make_record consumed; totals asserted == bc
+            row_hist.add(rec["image_id"], rec["seq_id"], llr, lbl, n_neg=rec["bc"]["num_neg"],
+                         n_pos=rec["bc"]["num_pos"])
         records.append(rec)
         print(f"[d1 shard {args.shard}/{args.num_shards} z={args.z:g}] {n}/{len(ids)} {iid} wins={rec['n_windows']} "
               f"lat={rec['lat_ms'] / 1000:.1f}s rec={rec['record_cpu_ms'] / 1000:.1f}s "
@@ -301,6 +309,15 @@ def shard_worker(args: argparse.Namespace) -> int:
               "vram_peak_reserved_gib": torch.cuda.max_memory_reserved() / 2 ** 30,
               "wall_s": round(time.time() - t_run, 1), "provenance_runner": runner.provenance}
     shard_path = ws_path(args.out_dir) / args.tag / f"shard-{args.shard:02d}of{args.num_shards:02d}.json.gz"
+    if row_hist is not None:
+        rh_path = shard_path.with_name(f"row-hist-{args.shard:02d}of{args.num_shards:02d}.npz")
+        rh = row_hist.save(rh_path, {"tag": args.tag, "z": args.z, "mode": plan["mode"],
+                                     "plan_sha256": plan["plan_sha256"], "manifest_sha256": header["manifest_sha256"],
+                                     "shard_index": args.shard, "num_shards": args.num_shards,
+                                     "worker_git_sha": git_sha, "worker_git_dirty": git_dirty})
+        if rh["n_frames"] != len(records):
+            raise AssertionError(f"row-hist frames {rh['n_frames']} != records {len(records)}")
+        header["row_hist"] = {**rh, "path": str(rh_path.relative_to(WS))}
     sha = write_shard(shard_path, header, records)
     out = {"kind": "shard", "shard_path": str(shard_path.relative_to(WS)), "shard_sha256": sha,
            **{k: v for k, v in header.items() if k not in ("thresholds", "image_ids", "provenance_runner")},
@@ -436,6 +453,8 @@ def _spawn_worker(args: argparse.Namespace, out_json: Path) -> int:
                 "--tag", args.tag, "--out-dir", str(args.out_dir)] + (["--exhaustive"] if args.exhaustive else [])
         if args.save_road_mask_dir is not None:
             cmd += ["--save-road-mask-dir", str(args.save_road_mask_dir)]
+        if args.save_row_hist:
+            cmd += ["--save-row-hist"]
     else:
         cmd += ["--image-ids", *args.image_ids, "--out-dir", str(args.out_dir),
                 "--max-shard-hours", str(args.max_shard_hours)]
@@ -486,11 +505,26 @@ def drive(args: argparse.Namespace) -> int:
                "n_thresholds": len(shard["thresholds"]), "thresholds_lo_hi_step": [-12.0, 4.0, 0.25],
                "operating_point": "t* (D0 best pixel-F1); FP-matched t_eq per PREREG at merge/analysis",
                "window": list(WINDOW), "stride": list(STRIDE), **upload_cfg}
+        rh = shard.get("row_hist")
+        if rh is not None:
+            from roadobs.method.row_hist import load as load_row_hist
+
+            if sha256_file(WS / rh["path"]) != rh["file_sha256"]:
+                raise RuntimeError("row-hist file changed since the worker wrote it")
+            rh_data = load_row_hist(WS / rh["path"], expect_content_sha256=rh["content_sha256"])
+            if rh_data.image_ids != [r["image_id"] for r in recs]:
+                raise AssertionError("row-hist frames != shard records (order or coverage)")
+            cfg.update({"row_hist_path": rh["path"], "row_hist_file_sha256": rh["file_sha256"],
+                        "row_hist_content_sha256": rh["content_sha256"], "row_hist_format": rh["format"]})
+            metrics["row_hist_n_cells"] = float(rh["n_cells"])
+            tags = (*tags, "capture:row-hist")
         with ForgeRun(stage=args.stage, task_id=task, agent=args.agent, split=json.loads(
                 ws_path(args.manifest).read_text(encoding="utf-8"))["split"], prereg_id="G2", provenance=prov,
                 config=cfg, mode=args.mode, tags=tags) as run:
             run.log_table("d1_curve", curve_rows(recs, shard["thresholds"]))
             run.log_artifact_file(WS / data["shard_path"], name=f"{task}-records", artifact_type="d1-shard")
+            if rh is not None:
+                run.log_artifact_file(WS / rh["path"], name=f"{task}-row-hist", artifact_type="row-hist")
             run.finalize(n_evaluated=len(recs), n_manifest=len(shard["image_ids"]), metrics=metrics,
                          per_image=per_image_rows(recs), allow_nan_keys=nan_keys)
             print(f"[d1] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
@@ -756,6 +790,9 @@ def main() -> int:
     p.add_argument("--exhaustive", action="store_true", help="every upstream window (default: exact ROI subset)")
     p.add_argument("--save-road-mask-dir", type=Path, default=None,
                    help="optional dir for 1-bit predicted road PNGs (sem_argmax == 0); requires --exhaustive --z 1.0")
+    p.add_argument("--save-row-hist", action="store_true",
+                   help="also write per-row class-conditional llr histograms (roadobs.method.row_hist) next to the "
+                        "shard; records are unchanged")
     p.add_argument("--tag", default=None)
     p.add_argument("--stage", default="g2", choices=("debug", "g2"))
     p.add_argument("--worker-out", type=Path, default=None)
