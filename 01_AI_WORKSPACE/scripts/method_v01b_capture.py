@@ -322,9 +322,14 @@ def worker(args: argparse.Namespace) -> int:
 FORGE_CFG_KEYS: Final[tuple[str, ...]] = ("step", "tag", "plan_sha256", "manifest_sha256", "shard_index", "num_shards",
                                           "z_low", "z_fine", "worker_git_sha", "worker_git_dirty", "v_h_fallback",
                                           "code_sha256", "worker_queue_job")
-# AMD-METHOD-V-01b-01: ``manifest_sha256`` is a ForgeRun contract key (filled from the provenance), so the worker's
-# value is logged under a non-reserved name; ``shard`` asserts the two are equal before the run is opened.
+# AMD-METHOD-V-01b-01 (iter #29): two logging-only fixes, found after both shards had finished 121/121 frames.
+#  (a) ``manifest_sha256`` is a ForgeRun contract key (filled from the provenance): the worker's value is logged as
+#      ``worker_manifest_sha256`` and asserted equal to the provenance before the run is opened.
+#  (b) ``exp`` is an eval stage (summary must carry AP / FPR95 / ...), but the capture is blind by design (R3): it logs
+#      as ``debug`` like every other METHOD fit / diagnostic run, and the clean-tree property ``exp`` gave is kept by
+#      an explicit guard (upload tree and worker tree must both be clean).
 FORGE_CFG_RENAME: Final[dict[str, str]] = {"manifest_sha256": "worker_manifest_sha256"}
+FORGE_STAGE: Final[str] = "debug"
 
 
 def forge_config(d: dict[str, Any]) -> dict[str, Any]:
@@ -334,9 +339,46 @@ def forge_config(d: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
+def shard_metrics(d: dict[str, Any]) -> dict[str, float]:
+    fr = d["frames"]
+    diffs = np.array([f["v_h_absdiff"] for f in fr], float)
+    obst = sum(f["n_obst_px"] for f in fr)
+    return {"n_evaluated": len(fr), "n_expected": len(d["image_ids"]), "all_ok": float(d["all_ok"]),
+            "R1_ok": float(all(x["equal"] for x in d["R1"])), "wall_s": d["wall_s"],
+            "vram_peak_alloc_gib": d["vram_peak_alloc_gib"], "vram_peak_reserved_gib": d["vram_peak_reserved_gib"],
+            "n_coarse_fit_fail": float(sum(not f["v_h_coarse_ok"] for f in fr)),
+            "n_roi_fallback": float(sum(f["roi_src"] == "fallback" for f in fr)),
+            "v_h_absdiff_p50": float(np.median(diffs)), "v_h_absdiff_p95": float(np.percentile(diffs, 95)),
+            "v_h_absdiff_max": float(diffs.max()),
+            "obst_px_in_roi_frac": float(sum(f["n_obst_in_roi"] for f in fr) / obst) if obst else float("nan"),
+            "lat_z2_p50_s": float(np.median([f["lat_z2_ms"] for f in fr]) / 1e3),
+            "lat_coarse_p50_s": float(np.median([f["lat_coarse_ms"] for f in fr]) / 1e3),
+            "win_z2_mean": float(np.mean([f["n_win_z2"] for f in fr]))}
+
+
+def forge_upload(d: dict[str, Any], prov: Any, *, task: str, agent: str, mode: str,
+                 run_dir: Path | None = None) -> tuple[str | None, str | None]:
+    from roadobs.tracking import ForgeRun
+
+    if prov.git_dirty or d["worker_git_dirty"] is not False:
+        raise RuntimeError(f"refusing upload: tree dirty (upload {prov.git_dirty}, worker {d['worker_git_dirty']})")
+    if not (prov.manifest_sha256 == d["manifest_sha256"] == MANIFEST_SHA256):
+        raise RuntimeError(f"manifest sha mismatch: provenance {prov.manifest_sha256} worker {d['manifest_sha256']}")
+    metrics = shard_metrics(d)
+    with ForgeRun(stage=FORGE_STAGE, task_id=task, agent=agent, split="DEV-synth-v1", prereg_id="METHOD",
+                  provenance=prov, config=forge_config(d), mode=mode, run_dir=run_dir,  # type: ignore[arg-type]
+                  tags=("method:voi", f"step:{STEP}", "capture")) as run:
+        run.log_artifact_file(WS / d["pairs"]["path"], name=f"{task}-pairs", artifact_type="v01b-pairs")
+        run.log_artifact_file(WS / d["row_hist_z2"]["path"], name=f"{task}-rowhist-z2", artifact_type="row-hist")
+        run.finalize(n_evaluated=len(d["frames"]), n_manifest=len(d["image_ids"]),
+                     metrics={k: v for k, v in metrics.items() if k not in ("n_evaluated", "n_expected")},
+                     per_image=d["frames"], allow_nan_keys=("obst_px_in_roi_frac",))
+        ids = (run.run_id, run.url)
+    return ids
+
+
 def shard(args: argparse.Namespace) -> int:
     import g2_d1_oracle_resolution as D1
-    from roadobs.tracking import ForgeRun
 
     wj = ws_path(OUT_DIR) / TAG / f"worker-{args.shard:02d}of{NUM_SHARDS:02d}.json"
     if not args.upload_only:
@@ -352,37 +394,14 @@ def shard(args: argparse.Namespace) -> int:
     for key in ("pairs", "row_hist_z2"):
         if sha256_file(WS / d[key]["path"]) != d[key]["file_sha256"]:
             raise RuntimeError(f"{key} file changed since the worker wrote it")
-    fr = d["frames"]
-    diffs = np.array([f["v_h_absdiff"] for f in fr], float)
-    obst = sum(f["n_obst_px"] for f in fr)
-    metrics = {"n_evaluated": len(fr), "n_expected": len(d["image_ids"]), "all_ok": float(d["all_ok"]),
-               "R1_ok": float(all(x["equal"] for x in d["R1"])), "wall_s": d["wall_s"],
-               "vram_peak_alloc_gib": d["vram_peak_alloc_gib"], "vram_peak_reserved_gib": d["vram_peak_reserved_gib"],
-               "n_coarse_fit_fail": float(sum(not f["v_h_coarse_ok"] for f in fr)),
-               "n_roi_fallback": float(sum(f["roi_src"] == "fallback" for f in fr)),
-               "v_h_absdiff_p50": float(np.median(diffs)), "v_h_absdiff_p95": float(np.percentile(diffs, 95)),
-               "v_h_absdiff_max": float(diffs.max()),
-               "obst_px_in_roi_frac": float(sum(f["n_obst_in_roi"] for f in fr) / obst) if obst else float("nan"),
-               "lat_z2_p50_s": float(np.median([f["lat_z2_ms"] for f in fr]) / 1e3),
-               "lat_coarse_p50_s": float(np.median([f["lat_coarse_ms"] for f in fr]) / 1e3),
-               "win_z2_mean": float(np.mean([f["n_win_z2"] for f in fr]))}
+    metrics = shard_metrics(d)
     print(json.dumps(metrics), flush=True)
     rc = rc or (0 if d["all_ok"] and metrics["n_evaluated"] == metrics["n_expected"] else 1)
     if args.mode == "disabled":
         return rc
     task = f"METHOD-{STEP}-capture-{TAG}-shard{args.shard:02d}of{NUM_SHARDS:02d}"
-    prov = D1.provenance(MANIFEST)
-    if not (prov.manifest_sha256 == d["manifest_sha256"] == MANIFEST_SHA256):
-        raise RuntimeError(f"manifest sha mismatch: provenance {prov.manifest_sha256} worker {d['manifest_sha256']}")
-    with ForgeRun(stage="exp", task_id=task, agent=args.agent, split="DEV-synth-v1", prereg_id="METHOD",
-                  provenance=prov, config=forge_config(d), mode=args.mode,
-                  tags=("method:voi", f"step:{STEP}", "capture")) as run:
-        run.log_artifact_file(WS / d["pairs"]["path"], name=f"{task}-pairs", artifact_type="v01b-pairs")
-        run.log_artifact_file(WS / d["row_hist_z2"]["path"], name=f"{task}-rowhist-z2", artifact_type="row-hist")
-        run.finalize(n_evaluated=len(fr), n_manifest=len(d["image_ids"]),
-                     metrics={k: v for k, v in metrics.items() if k not in ("n_evaluated", "n_expected")},
-                     per_image=fr, allow_nan_keys=("obst_px_in_roi_frac",))
-        print(f"[{STEP}] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+    run_id, url = forge_upload(d, D1.provenance(MANIFEST), task=task, agent=args.agent, mode=args.mode)
+    print(f"[{STEP}] Logged to Forge: run_id={run_id} url={url}", flush=True)
     return rc
 
 
@@ -485,33 +504,54 @@ def self_test() -> dict[str, Any]:
     flat = p1["shards"][0] + p1["shards"][1]
     checks["plan"] = (p1["plan_sha256"] == p2["plan_sha256"] and p1["n_frames"] == 242 and len(set(flat)) == 242
                       and flat == [f"x{i:03d}" for i in range(0, 484, 2)] and len(p1["shards"][0]) == 121)
-    # AMD-METHOD-V-01b-01: the Forge config must open a real ForgeRun (wandb disabled, no network); the pre-amendment
-    # config (worker manifest sha under the contract key) must still be refused -> the iter #28 failure is reproduced.
+    # AMD-METHOD-V-01b-01: the full upload path (config -> ForgeRun -> artifacts -> finalize) runs end to end on a
+    # real ForgeRun (wandb disabled, no network); both iter #28/#29 refusals are reproduced on the old settings.
     from roadobs.tracking import ContractError, ForgeRun, Provenance
 
-    class _Probe(Exception):
-        pass
-
-    fake = {k: f"v_{k}" for k in FORGE_CFG_KEYS} | {"pairs": {}, "row_hist_z2": {}, "R1": []}
     prov = Provenance(git_sha="0" * 40, git_dirty=False, ckpt_sha256="c" * 64, manifest_sha256=MANIFEST_SHA256,
                       eval_sha="e" * 64, hashes_verified=True)
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        (tdp / "p.npz").write_bytes(b"pairs")
+        (tdp / "r.npz").write_bytes(b"rows")
+        fr = [{"image_id": f"f{i}", "v_h_absdiff": float(i), "n_obst_px": 10, "n_obst_in_roi": 9 + i,
+               "v_h_coarse_ok": bool(i), "roi_src": "road", "lat_z2_ms": 1.0, "lat_coarse_ms": 0.5, "n_win_z2": 7}
+              for i in range(2)]
+        fake = {k: f"v_{k}" for k in FORGE_CFG_KEYS} | {
+            "manifest_sha256": MANIFEST_SHA256, "worker_git_dirty": False, "frames": fr, "image_ids": ["f0", "f1"],
+            "all_ok": True, "R1": [{"image_id": "f0", "equal": True, "max_abs": 0.0}], "wall_s": 1.0,
+            "vram_peak_alloc_gib": 1.0, "vram_peak_reserved_gib": 2.0,
+            "pairs": {"path": str(tdp / "p.npz")}, "row_hist_z2": {"path": str(tdp / "r.npz")}}
 
-    def _opens(cfg: dict[str, Any]) -> bool | None:
-        with tempfile.TemporaryDirectory() as td:
+        def _upload(dd: dict[str, Any], pv: Any) -> str:
             try:
-                with ForgeRun(stage="exp", task_id="selftest", agent="claude", split="DEV-synth-v1",
-                              prereg_id="METHOD", provenance=prov, config=cfg, mode="disabled", run_dir=td):
-                    raise _Probe
-            except _Probe:
-                return True
+                forge_upload(dd, pv, task="selftest", agent="claude", mode="disabled", run_dir=tdp / "wb")
+                return "ok"
             except ContractError:
-                return False
-        return None
+                return "contract"
+            except RuntimeError:
+                return "guard"
 
-    old_cfg = {k: fake[k] for k in FORGE_CFG_KEYS}
-    checks["forge_cfg_opens"] = (_opens(forge_config(fake)) is True and "manifest_sha256" not in forge_config(fake)
-                                 and forge_config(fake)["worker_manifest_sha256"] == fake["manifest_sha256"])
-    checks["forge_cfg_old_refused"] = _opens(old_cfg) is False
+        def _old(cfg: dict[str, Any], stage: str) -> str:
+            try:
+                with ForgeRun(stage=stage, task_id="selftest", agent="claude", split="DEV-synth-v1",  # type: ignore[arg-type]
+                              prereg_id="METHOD", provenance=prov, config=cfg, mode="disabled", run_dir=tdp / "wb") as r:
+                    m = shard_metrics(fake)
+                    r.finalize(n_evaluated=2, n_manifest=2, per_image=fr,
+                               metrics={k: v for k, v in m.items() if k not in ("n_evaluated", "n_expected")})
+                return "ok"
+            except ContractError:
+                return "contract"
+
+        cfg = forge_config(fake)
+        checks["forge_upload_end_to_end"] = (_upload(fake, prov) == "ok" and "manifest_sha256" not in cfg
+                                             and cfg["worker_manifest_sha256"] == MANIFEST_SHA256)
+        checks["forge_old_cfg_refused"] = _old({k: fake[k] for k in FORGE_CFG_KEYS}, "debug") == "contract"
+        checks["forge_old_stage_refused"] = (_old(cfg, "exp") == "contract" and _old(cfg, FORGE_STAGE) == "ok")
+        checks["forge_guards"] = (_upload(fake | {"worker_git_dirty": True}, prov) == "guard"
+                                  and _upload(fake | {"manifest_sha256": "x" * 64}, prov) == "guard"
+                                  and _upload(fake, Provenance(**{**prov.as_config(), "git_dirty": True,
+                                                                  "hash_problems": ()})) == "guard")
     return {"ok": all(checks.values()), "n_pass": sum(checks.values()), "n_checks": len(checks), "checks": checks,
             "info": info}
 
