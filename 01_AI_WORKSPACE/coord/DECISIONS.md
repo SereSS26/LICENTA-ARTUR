@@ -237,3 +237,24 @@
 - **Cod:** `scripts/method_g2_analyze.py` (sha `ec1b61d2…`), self-test **26/26** (17 s, CPU): `t_eq` = forța brută (300 de cazuri); Holm; tabelul de adevăr al verdictului (efect mic, Holm, egalitate → `tau5`, `GRID_EDGE`, NaN); F1 / recall vectorizate = `aggregate_segments` / `recall_by_area` oficiale pe **toate** cele 49 de praguri (abatere max `2.2e-16`), pe cadre sintetice trecute prin `make_record` real; martor pozitiv (offset pe rând care ridică obstacolele mici îndepărtate și coboară FP-urile apropiate) ⇒ `PASS_synth` (`ΔF1 = +0.140`, IC [0.120, 0.156]); martori negativi (deplasare monotonă `+0.5` ⇒ `Δ = 0` exact; offset inversat ⇒ `ΔRec = −0.75`) ⇒ `FAIL`; martor `GRID_EDGE` (`−30`) ⇒ blocat; bootstrap cu ponderi unitare = estimarea punctuală; determinism; mutațiile de proveniență (arbore murdar, `code_sha256`, pin producător, `thetas`, diff cu cod) sunt prinse.
 - **Limită declarată:** martorul pozitiv trece prin `ΔF1`. Pe recall, `Δ` lui e ≈ 0 (`+0.001`), deci ramura recall e acoperită de egalitatea cu evaluatorul oficial și de martorul negativ, nu de un martor pozitiv.
 - **Restanțe minore din audit (nu se fac acum, ca să nu schimb sha-ul producătorului):** `fold_thetas_differ` (`a != b != c`) din self-test-ul `method_g_f1.py` și toleranța `1e-3` din `g_maps.tau5_row_threshold_equiv`. Timpii CPU per braț (`cpu_ms_*`) sunt deja pe Forge; îi declar ca scurgere minimă de informație (timp de instanțiere, nu componente / FP).
+
+## RES-METHOD-G-02 · 2026-12-16 · Rezultat **H-g2**: regula **D-g2** (AMD-METHOD-G-02 + G-03) dă **`FAIL`** ⇒ **D2a = STOP**, `g_METHOD = affine_z` FINAL (de ratificat)
+- **Rulare:** `scripts/method_g2_analyze.py run` din `6ce9dea` curat (codul și amendamentul G-03 comise înainte), CPU, 25 s, RSS 0.46 GB. `verify_hashes` OK (`eval` `cf71407d…`, `manifests` `c30e5983…`). Forge [`fjxoqiux`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/fjxoqiux), `METHOD-H-g2-analysis.json` sha `b147e410…`.
+- **Proveniență:** ambele shard-uri au pin-ul sha (`2d5ce29e…`, `19847890…`) și `worker_git_dirty = false`; `code_sha256` / `thetas` / grila / planul sunt identice; diff-ul `cc09eeb → 848e73a` are doar 4 fișiere `coord/`. **R1′ exact** pe 484/484 cadre. Evaluatorul vectorizat = cel oficial (abatere max `1.7e-16`). 219 secvențe, 724 de componente mici (362 + 362), deci cifrele din G-02 se confirmă.
+- **Punct de operare la `cap = 11621`** (FP brut la `t*`, 2.18 FP/cadru), fără `GRID_EDGE`:
+
+| Braț | `t_eq` | FP − cap | `f1_mean` | `recall_small` | `DR_small` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| brut la `t*` | — | 0 | 0.4885 | 0.3849 | 0.3867 |
+| `affine_z` | 1.000 | −300 | 0.4952 | 0.3872 | 0.3909 |
+| `tau5_z` | 1.000 | −726 | 0.5020 | 0.3893 | 0.3936 |
+| `tau5` | 1.375 | −513 | 0.4975 | 0.3899 | 0.3895 |
+
+- **Familia (bootstrap `fixed` pe `seq_id`, 2000, seed 0; Holm pe 4):**
+  - `tau5_z | ΔF1` = **+0.68 pp**, IC95 [+0.05, +0.92] pp, `p` 0.0085, `p_Holm` 0.034;
+  - `tau5_z | ΔRec` = +0.20 pp, IC95 [−0.05, +0.30] pp, `p_Holm` 0.171;
+  - `tau5 | ΔF1` = +0.23 pp, IC95 [−0.41, +2.41] pp, `p_Holm` 0.290;
+  - `tau5 | ΔRec` = +0.26 pp, IC95 [−0.22, +1.34] pp, `p_Holm` 0.289.
+  - Nicio ipoteză nu atinge efectul minim (2 pp F1 / 5 pp recall) ⇒ **`FAIL`**. Cu regula originală G-02 (doar `tau5_z`, fără Holm) verdictul e tot `FAIL` (0.68 < 2, 0.20 < 5), deci amendamentul nu decide rezultatul.
+- **Informativ:** varianta `reselect` (`t_eq` reales pe replică): toate IC95 conțin 0 (`tau5_z | ΔF1` [−1.15, +0.92] pp). O parte din `ΔF1 > 0` vine din granularitatea grilei: la același `t_eq = 1.0`, `tau5_z` are cu 426 FP mai puține decât `affine_z`. La `0.5 × cap`: `ΔF1` +0.31 / +0.52 pp, `ΔRec` −0.19 / −0.31 pp; la `2 × cap`: `ΔF1` −0.35 / −0.91 pp, `ΔRec` −0.50 / −1.28 pp (`tau5_z` / `tau5`). AP pe pixel: brut 95.16, `affine_z` 95.15, `tau5_z` 95.11, `tau5` 95.02.
+- **Consecință (fixată în G-02):** au picat ambele ramuri D2a (log-loss: RES-METHOD-G-01; F1/recall: acesta) ⇒ **D2a = STOP**. Calibrarea condiționată de `τ` **nu** se adoptă: `g_METHOD = affine_z` (`g0 = e^{a_z} s + b_z`) e final, iar `τ̂ = horizon` rămâne doar în selector / bandă. Cu `D1 = SLAB`, matricea G2 dă tot **Plan A-lite**. Transferul pe DEV-real nu se face (nu consumă configurații DEV-real).
