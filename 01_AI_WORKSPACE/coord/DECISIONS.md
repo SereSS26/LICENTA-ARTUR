@@ -498,3 +498,31 @@
   | rezervă `v_h` greșită | 1 |
 
   După restaurare: 37/37.
+
+## AMD-METHOD-V-01c-2b-2 (2026-12-16, Claude Opus `xhigh`, iter #34): driverul GPU al celor 11 brațe pe DEV-synth, comis înaintea oricărui job cu brațe și înaintea regulii H-v1
+- **Stare:** pre-declarat; de ratificat Astra + Gemini. Al doilea sub-pas din V-01c-2b. Configurații: 0 din 20 (DEV-synth = gate de implementare + raport informativ, AMD-METHOD-V-01a). DEV-real necitit.
+- **Cod:** `scripts/method_v01c_arms.py` (nou, sha `2b7cf6f86c7230d4c5291ee45d99fd15b6243ca697a6d084e1110aec2492ef1b`), self-test **26/26** pe CPU în ~22 s. `arms.py`, `fusion.py`, `value_maps.py`, `windows.py`, `tau.py`, `zoom_oracle.py`, `method_v01b_capture.py` nu sunt atinse.
+- **Plan:** toate cele 484 de cadre DEV-synth v1, în ordinea manifestului, 4 shard-uri contigue de câte 121 (plan sha `4011ec17…`). Fold-ul = orașul cadrului (`load_params(city)`). Estimare: ~3.7 h/shard, ~15 h în total.
+- **Pe cadru:** `coarse_pass` V-01b (neschimbat) → `coarse_context` → `select_arms` (toate cele 11 brațe, `oracle_K41` cu GT, diagnostic) → `group_arms` → `fusion.arm_maps` pe grup → `make_record(g, label, cal_grid())` pe braț (49 de praguri, `exact_ap=False`, ca la H-g2) + `selection_record`. Nicio hartă pe disc; înregistrările merg într-un shard gzip.
+- **R1 (GPU, primele 2 cadre ale fiecărui shard; oprire imediată cu cod 2 la prima verificare picată):**
+  - (a) trecerea fină pe cei 276 de candidați, citită înapoi = `zoom_score(z = 2)` (`torch.equal`);
+  - (b) fiecare dintre cele 11 brațe recalculat singur = brațul din trecerea comună (`np.array_equal` pe `g` și `fine`);
+  - (c) llr-ul grosier = `zoom_score(z_low)` (`torch.equal`);
+  - (d) **paritatea brațului `z = 1` cu înregistrările fixate** (gate-ul din AMD-METHOD-V-01a): `method_g_f1.frame_record` (producătorul H-g2, sha `fa8064a9…`) recalculat = înregistrarea H-g2 cu sha fixat (`2d5ce29e…` / `19847890…`), raw + cele 3 brațe calibrate, fără cheile de timp (`lat_ms`, `record_cpu_ms`), NaN = NaN.
+- **Orb (R3):** sumarul Forge are doar integritate, cost, geometrie (`overlap_roi_mean_*`, `fine_frac_roi_mean_*`) și timp. Nicio cheie AP / F1 / FPR / recall / `n_gt_*_fine` până la comiterea H-v1 (V-01c-3); garda `blind_ok` refuză upload-ul altfel. Stage `debug`, cu gărzi explicite de arbore curat (worker-ul refuză să ruleze pe arbore murdar, upload-ul refuză worker sau upload murdar și manifest diferit). Sha-ul manifestului worker-ului e logat ca `worker_manifest_sha256` (capcanele din V-01b-01).
+- **Latența:** aici se loghează doar trecerea comună (diagnostic). Latența ABAB a brațului desfășurat singur, cu `deploy_cpu_ms` inclus, devine pasul separat **V-01c-2b-3**. Motivul: auditul #33 obs. 2 cere ca H-v1 să fixeze întâi dacă `B = N_DD` se judecă în forward-uri sau în timp ABAB, cu ce toleranță și cu un număr fix de thread-uri CPU.
+- **Self-test (CPU, modelul-surogat `fusion` la geometria reală, fără checkpoint):**
+  - plan contiguu și acoperitor, cu refuzul duplicatelor; garda de arbore curat;
+  - cadrul cap-coadă: toate cele 11 brațe, selecția = `arms.select_arms`, costurile (`uniform_K41` = 44), 139 de forward-uri comune în loc de 300 (un grup), hărți finite, `g_c` în afara pixelilor fini, GT comun, câmpurile de timp;
+  - R1 (a) pe 276 de candidați (`max_abs` 0), R1 (b) pe 4 brațe, R1 (c) pe `coarse_pass` real;
+  - martori integrați: modelul nedeterminist e prins de R1 (b), 1 ulp e prins de `maps_equal`, deriva de 1e-6 e prinsă de R1 (c);
+  - comparatorul R1 (d) pe o înregistrare H-g2 fixată: egal modulo timp, NaN = NaN, 1 ulp în `score_roi` și `n_pos` raw prinse;
+  - shard-ul scris și citit înapoi, `check_shard` (grila și acoperirea), sumarul orb, upload-ul Forge cap-coadă pe `ForgeRun(mode="disabled")` și cele 3 gărzi.
+- **Martori negativi** (mutații în memorie, fișierul neatins):
+
+  | Mutație | Verificări picate |
+  | :--- | :--- |
+  | `strip_timing` șterge tot | 2 |
+  | `maps_equal` cu `allclose` | 2 |
+  | garda de arbore curat dezactivată | 2 |
+  | garda oarbă dezactivată | 1 |
