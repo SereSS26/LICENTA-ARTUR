@@ -258,3 +258,30 @@
   - Nicio ipoteză nu atinge efectul minim (2 pp F1 / 5 pp recall) ⇒ **`FAIL`**. Cu regula originală G-02 (doar `tau5_z`, fără Holm) verdictul e tot `FAIL` (0.68 < 2, 0.20 < 5), deci amendamentul nu decide rezultatul.
 - **Informativ:** varianta `reselect` (`t_eq` reales pe replică): toate IC95 conțin 0 (`tau5_z | ΔF1` [−1.15, +0.92] pp). O parte din `ΔF1 > 0` vine din granularitatea grilei: la același `t_eq = 1.0`, `tau5_z` are cu 426 FP mai puține decât `affine_z`. La `0.5 × cap`: `ΔF1` +0.31 / +0.52 pp, `ΔRec` −0.19 / −0.31 pp; la `2 × cap`: `ΔF1` −0.35 / −0.91 pp, `ΔRec` −0.50 / −1.28 pp (`tau5_z` / `tau5`). AP pe pixel: brut 95.16, `affine_z` 95.15, `tau5_z` 95.11, `tau5` 95.02.
 - **Consecință (fixată în G-02):** au picat ambele ramuri D2a (log-loss: RES-METHOD-G-01; F1/recall: acesta) ⇒ **D2a = STOP**. Calibrarea condiționată de `τ` **nu** se adoptă: `g_METHOD = affine_z` (`g0 = e^{a_z} s + b_z`) e final, iar `τ̂ = horizon` rămâne doar în selector / bandă. Cu `D1 = SLAB`, matricea G2 dă tot **Plan A-lite**. Transferul pe DEV-real nu se face (nu consumă configurații DEV-real).
+
+## AMD-METHOD-V-00 · 2026-12-16 · Selectorul VoI, pasul 0: spațiul de selecție și modelul de cost la `B = N_DD` (comis înaintea oricărei hărți de valoare și a oricărui job GPU)
+- **Autor:** Claude Opus (`xhigh`), iter #26. **Stare:** pre-declarat; de ratificat Astra + Gemini. N-am citit date, n-am rulat modelul. Nu fixează încă nicio regulă de decizie; aceasta vine în V-01, tot înaintea oricărui job GPU.
+- **Context:** D2a = STOP (RES-METHOD-G-02) ⇒ `g_METHOD = affine_z`, iar `τ̂ = horizon` rămâne doar în selector / bandă. Plan A-lite (DEC-006). Obiectivul fazei: selectorul VoI (analitic vs. regresor de utilitate marginală) comparat cu SAHI, ferestrele uniforme și banda fixă, la `B = N_DD`.
+- **Modelul de cost (fixat):**
+  - unitatea = un forward UEM D-D pe o fereastră `518 × 1036` (dimensiunea din hparams-urile checkpoint-ului, neschimbată);
+  - baseline = UEM D-D oficial la `z = 1` pe `1024 × 2048`, pas 140 ⇒ `5 × 9 = 45 = N_DD = B`;
+  - fiecare braț = trecere grosieră la `z_low = 519/1024` (bucla upstream, 4 ferestre, AMD-PREREG-D2-01) + `K` ferestre fine la `z_fine = 2`, cu `4 + K ≤ 45`, deci `K ≤ 41`. Un braț poate cheltui mai puțin de `B`; economia se raportează ca latență.
+- **Ferestrele fine la `z = 2` (cadru mărit `2048 × 4096`):**
+  - **Candidații** (selectoarele dependente de date aleg doar dintre ei) = lista upstream la dimensiunea mărită, pas 140: `12 × 23 = 276` de ferestre. Toate au coordonate pare, deci fiecare acoperă exact dreptunghiul nativ `259 × 518`.
+  - **SAHI canonic** = `get_slice_bboxes` din sahi 0.11 (transcris, nu importat), cu `overlap_ratio = 0.2` implicit și felia = fereastra modelului: `5 × 5 = 25` de ferestre (cost 29, sub buget). Trecerea `perform_standard_pred` a SAHI = trecerea grosieră `z_low`.
+  - **Uniform la buget** (= SAHI la buget egal) = cea mai densă grilă `r × c` cu `r · c ≤ 41` care acoperă tot cadrul, cu startul `round(k (L − l)/(n − 1))`; la egalitate câștigă `|r − c|` mai mic, apoi mai multe coloane ⇒ `5 × 8 = 40` (cost 44).
+- **Acoperirea nativă:** la `z = 2`, read-back-ul bilinear (`align_corners=False`, `antialias=False`) e media celor 4 copii 2 × 2. Un pixel nativ e **acoperit fin** ⇔ toți cei 4 copii sunt în reuniunea ferestrelor fine alese. Ceilalți pixeli păstrează scorul grosier; regula de fuziune și calibrarea la `z = 2` se fixează în V-01.
+- **Motorul de selecție (comun tuturor selectoarelor dependente de date):** `greedy_cover(value, rects, K, γ)` = acoperire maximă ponderată, cu multiplicitate descrescătoare. A `(m+1)`-a acoperire a pixelului `p` adaugă `value[p] · γ^m`.
+  - `γ = 0` numără doar prima acoperire și se oprește când nu mai rămâne valoare pozitivă, deci cheltuie `< K`.
+  - `0 < γ < 1` cheltuie restul pe suprapunere (ansamblare).
+  - Funcția obiectiv e monotonă și submodulară ⇒ greedy-ul e la cel puțin `1 − 1/e` din optim. La egalitate câștigă indexul cel mai mic (ordinea upstream), deci selecția e deterministă.
+  - Selectoarele vor diferi **doar** prin harta de valoare nativă `value ≥ 0` (bandă fixă, top-K incertitudine, VoI analitic, VoI învățat, oracol GT), definită în V-01.
+- **Cod:** `src/roadobs/method/windows.py` (sha `27c38d2d…`), self-test **36/36** pe CPU în ~5 s. Verifică:
+  - lista de candidați = `uem_dd.upstream_windows` (276 / 45 / 4);
+  - SAHI = o transcriere independentă (și pe 3 geometrii aleatoare) și numărătorile de mână `5 × 5`, cu starturile `[0, 415, 830, 1245, 1530] × [0, 829, 1658, 2487, 3060]`;
+  - regula uniformă = forța brută, iar `5 × 8` și `4 × 4` / `4 × 5` la buget mic, cu bugetul infezabil refuzat;
+  - acoperirea completă a cadrului pentru SAHI / uniform / candidați;
+  - masca nativă = read-back-ul bilinear real (torch CPU), inclusiv pentru marginile impare și pentru reuniunea care acoperă un pixel pe care nicio fereastră singură nu-l acoperă;
+  - sumele prefix = forța brută;
+  - greedy vs. căutarea exhaustivă (40 de instanțe, `γ ∈ {0, 0.5, 1}`): raportul minim 0.954 ≥ `1 − 1/e`, exact pe 39/40; martorul negativ (o submulțime aleatoare) iese sub optim pe 40/40;
+  - exactitatea pe candidați disjuncți, oprirea la `γ = 0`, egalitatea, determinismul la dimensiunea reală, bugetul și validarea intrărilor.
