@@ -319,6 +319,21 @@ def worker(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+FORGE_CFG_KEYS: Final[tuple[str, ...]] = ("step", "tag", "plan_sha256", "manifest_sha256", "shard_index", "num_shards",
+                                          "z_low", "z_fine", "worker_git_sha", "worker_git_dirty", "v_h_fallback",
+                                          "code_sha256", "worker_queue_job")
+# AMD-METHOD-V-01b-01: ``manifest_sha256`` is a ForgeRun contract key (filled from the provenance), so the worker's
+# value is logged under a non-reserved name; ``shard`` asserts the two are equal before the run is opened.
+FORGE_CFG_RENAME: Final[dict[str, str]] = {"manifest_sha256": "worker_manifest_sha256"}
+
+
+def forge_config(d: dict[str, Any]) -> dict[str, Any]:
+    cfg = {FORGE_CFG_RENAME.get(k, k): d[k] for k in FORGE_CFG_KEYS}
+    cfg.update({"pairs": d["pairs"], "row_hist_z2": d["row_hist_z2"], "R1": d["R1"],
+                "logged": "integrity + geometry diagnostics only; no statistic of g_2 - g_c before V-01b-fit"})
+    return cfg
+
+
 def shard(args: argparse.Namespace) -> int:
     import g2_d1_oracle_resolution as D1
     from roadobs.tracking import ForgeRun
@@ -356,13 +371,11 @@ def shard(args: argparse.Namespace) -> int:
     if args.mode == "disabled":
         return rc
     task = f"METHOD-{STEP}-capture-{TAG}-shard{args.shard:02d}of{NUM_SHARDS:02d}"
-    cfg = {k: d[k] for k in ("step", "tag", "plan_sha256", "manifest_sha256", "shard_index", "num_shards", "z_low",
-                             "z_fine", "worker_git_sha", "worker_git_dirty", "v_h_fallback", "code_sha256",
-                             "worker_queue_job")}
-    cfg.update({"pairs": d["pairs"], "row_hist_z2": d["row_hist_z2"], "R1": d["R1"],
-                "logged": "integrity + geometry diagnostics only; no statistic of g_2 - g_c before V-01b-fit"})
+    prov = D1.provenance(MANIFEST)
+    if not (prov.manifest_sha256 == d["manifest_sha256"] == MANIFEST_SHA256):
+        raise RuntimeError(f"manifest sha mismatch: provenance {prov.manifest_sha256} worker {d['manifest_sha256']}")
     with ForgeRun(stage="exp", task_id=task, agent=args.agent, split="DEV-synth-v1", prereg_id="METHOD",
-                  provenance=D1.provenance(MANIFEST), config=cfg, mode=args.mode,
+                  provenance=prov, config=forge_config(d), mode=args.mode,
                   tags=("method:voi", f"step:{STEP}", "capture")) as run:
         run.log_artifact_file(WS / d["pairs"]["path"], name=f"{task}-pairs", artifact_type="v01b-pairs")
         run.log_artifact_file(WS / d["row_hist_z2"]["path"], name=f"{task}-rowhist-z2", artifact_type="row-hist")
@@ -472,6 +485,33 @@ def self_test() -> dict[str, Any]:
     flat = p1["shards"][0] + p1["shards"][1]
     checks["plan"] = (p1["plan_sha256"] == p2["plan_sha256"] and p1["n_frames"] == 242 and len(set(flat)) == 242
                       and flat == [f"x{i:03d}" for i in range(0, 484, 2)] and len(p1["shards"][0]) == 121)
+    # AMD-METHOD-V-01b-01: the Forge config must open a real ForgeRun (wandb disabled, no network); the pre-amendment
+    # config (worker manifest sha under the contract key) must still be refused -> the iter #28 failure is reproduced.
+    from roadobs.tracking import ContractError, ForgeRun, Provenance
+
+    class _Probe(Exception):
+        pass
+
+    fake = {k: f"v_{k}" for k in FORGE_CFG_KEYS} | {"pairs": {}, "row_hist_z2": {}, "R1": []}
+    prov = Provenance(git_sha="0" * 40, git_dirty=False, ckpt_sha256="c" * 64, manifest_sha256=MANIFEST_SHA256,
+                      eval_sha="e" * 64, hashes_verified=True)
+
+    def _opens(cfg: dict[str, Any]) -> bool | None:
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                with ForgeRun(stage="exp", task_id="selftest", agent="claude", split="DEV-synth-v1",
+                              prereg_id="METHOD", provenance=prov, config=cfg, mode="disabled", run_dir=td):
+                    raise _Probe
+            except _Probe:
+                return True
+            except ContractError:
+                return False
+        return None
+
+    old_cfg = {k: fake[k] for k in FORGE_CFG_KEYS}
+    checks["forge_cfg_opens"] = (_opens(forge_config(fake)) is True and "manifest_sha256" not in forge_config(fake)
+                                 and forge_config(fake)["worker_manifest_sha256"] == fake["manifest_sha256"])
+    checks["forge_cfg_old_refused"] = _opens(old_cfg) is False
     return {"ok": all(checks.values()), "n_pass": sum(checks.values()), "n_checks": len(checks), "checks": checks,
             "info": info}
 
