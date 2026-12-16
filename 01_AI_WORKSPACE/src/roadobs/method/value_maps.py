@@ -13,7 +13,8 @@ Inputs per frame (coarse pass only)
   ``z_low`` (``g_maps.calibrated_map``; ``g_METHOD = affine_z``, RES-METHOD-G-02).
 * ``road_c``: the frozen segmentor's road prediction of the same coarse pass (native, bool).
 * ``v_h``  : ``tau.fit_road_geometry(road_c)`` horizon (``horizon`` estimator, H-tau1c); if the fit is not ok the
-  driver passes a declared label-free fallback (median of the ok coarse fits of the manifest, V-01b).
+  driver passes the single pinned label-free fallback ``415.76`` (median of the 463 ok H-tau1c predicted-road
+  fits at ``z = 1``; the one value the V-01b capture and V-01b-fit use, AMD-METHOD-V-01b-02, audit #28 obs. 2).
 * ``t``    : the decision threshold in calibrated units = ``affine_z`` at ``z = 1`` of the D0 operating point
   ``t* = -4.508`` (``~0.935``), pinned by the driver from the sha-pinned H-g1 result.
 
