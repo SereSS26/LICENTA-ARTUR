@@ -428,3 +428,73 @@
   - pragul unic `t` doar ca rezultat secundar;
   - suprapunerea medie pe braț se loghează;
   - se declară explicit că `uniform_K18` acoperă deja tot cadrul cu cost 20.
+
+## AMD-METHOD-V-01c-2b-1 (2026-12-16, Claude Opus `xhigh`, iter #33): nucleul de selecție pe cadru al driverului de brațe, comis înaintea oricărei selecții pe date și a oricărui job GPU
+- **Stare:** pre-declarat; de ratificat Astra + Gemini. Primul sub-pas din V-01c-2b. Driverul GPU (trecerea grosieră, gărzile R1, ABAB, Forge) vine în V-01c-2b-2, iar regula H-v1 în V-01c-3, ambele înaintea oricărui cadru DEV-real. N-am citit date, n-am rulat modelul, n-am folosit GPU-ul. Configurații: 0 din 20.
+- **Cod:** `src/roadobs/method/arms.py` (nou, sha `b1c3187aa1d1e99fbf9ba4c9a9579db305494cee99c32836af310c81279b82ed`), self-test **37/37** pe CPU în ~25 s. `fusion.py`, `value_maps.py`, `windows.py`, `tau.py` nu sunt atinse.
+- **Ce fixează (aceleași reguli pentru toate cele 11 brațe din AMD-METHOD-V-01a; 0 parametri potriviți aici):**
+  1. **Contextul grosier** (`coarse_context`), fără etichete:
+     - `g_c = fusion.coarse_map(s_c)` (`affine_z@z_low`);
+     - `v_h = tau.fit_road_geometry(road_c)`, iar dacă fit-ul nu e ok, rezerva fixată `MethodParams.v_h_fallback` (415.76, aceeași ca în V-01b);
+     - ROI = `value_maps.coarse_roi(road_c)`, sau `fallback_roi` la drum vid;
+     - se loghează pe cadru rândurile ROI cu `ln τ_c` tăiat jos / sus (audit #32 obs. 2).
+  2. **Hărțile** (`value_map`): exact `value_maps.value_*` cu parametrii fold-ului. `voi` primește mereu `ln_tau_min` / `ln_tau_max` din `MethodParams` (AMD-METHOD-V-01c-2a). `oracle` cere GT-ul și rămâne doar diagnostic; `DEPLOYABLE` = cele 10 brațe fără oracol.
+  3. **Selecția** (`select_arms`): o hartă pe tip, apoi `value_maps.select_arm` pe fiecare braț, în ordinea `ARMS`.
+  4. **Costul CPU al brațului desfășurat** (obligația din AMD-METHOD-V-01a), `deploy_cpu_ms`:
+     - brațele dependente de date = calibrare + geometrie/ROI + harta proprie + greedy;
+     - brațele fixe = doar calibrarea.
+     ABAB-ul din V-01c-2b-2 rulează exact acest cod.
+  5. **Gruparea pentru trecerea fină comună** (`group_arms`):
+     - first-fit în ordinea `ARMS`, cu suma acumulatorilor `22 canale × dreptunghiul ferestrelor × 4 B` ≤ **6 GiB** pe grup. V-01b a avut vârful la 1.92 GiB alocat, cu un acumulator de cadru întreg (0.6875 GiB), deci 6 GiB rămâne sub cei ~14.0 GiB siguri;
+     - un braț singur peste buget e refuzat;
+     - gruparea nu schimbă niciun număr: trecerea comună = trecerile separate la bit (verificat).
+  6. **Diagnostice pe braț** (în înregistrarea compactă `selection_record`, fără nicio hartă):
+     - `fine_frac_frame` / `fine_frac_roi`;
+     - **`overlap_mean`** = numărul mediu de ferestre mediate pe pixelii fini (media pe cei 4 copii), pe cadru și în ROI (audit #31 obs. 1).
+  7. **Diagnosticul componentelor mici** (`small_components`), doar informativ, niciodată folosit de un selector sau de o decizie:
+     - componentele GT 8-conectate cu aria în **[50, 1024] px**;
+     - câte sunt întregi în ROI;
+     - pe braț, câte sunt acoperite fin în întregime.
+- **Vizibil înaintea datelor** (cadrul sintetic din self-test: trapez, `v_h` ≈ 415, parametrii `final`):
+  - **`deploy_cpu_ms`:** greedy `K = 41` ≈ 1.08 s; greedy `K = 18` ≈ 0.55–0.58 s; `band` ≈ 0.2 s (cost 5, o fereastră); brațele fixe ≈ 7 ms.
+  - **`overlap_mean_roi`:**
+
+    | Braț | Ferestre mediate (medie în ROI) |
+    | :--- | :--- |
+    | `const_K41` | 10.5 |
+    | `unc_K41` | 10.5 |
+    | `voi_K41` | 10.0 |
+    | `oracle_K41` | 10.8 |
+    | `uniform_K41` | 2.9 |
+    | `sahi` | 1.66 |
+    | `uniform_K18` | 1.03 |
+    | greedy `K = 18` | 4.7–5.2 |
+
+    Confirmă observația din AMD-METHOD-V-01a: la `K = 41`, brațele greedy diferă mai ales prin ansamblare. `uniform_K18` aplică `affine@z2` pe medii de ~1 fereastră (decalibrarea posibilă din audit #31 obs. 1).
+  - **Gruparea:** toate cele 11 brațe încap într-un singur grup (4.41 GiB de acumulatori).
+  - **Rânduri tăiate:** 70 cu `final`, 142 cu `frankfurt` (audit #32 obs. 2: se loghează pe fold și pe cadru).
+- **Audit #32:**
+  - **obs. 1** (paritatea cu `sigma_apply` ca regresie): închisă. Verificarea e în self-test, pe cele 4 fold-uri ale JSON-ului fixat;
+  - **obs. 2:** închisă prin `n_rows_clip_lo/hi` pe cadru;
+  - **obs. 3:** pentru lindau, σ minim corect e 4.924, nu 4.925. Spațiul lipsă din docstring-ul `value_maps.py` nu-l corectez acum, ca să nu schimb sha-ul fișierului pentru un detaliu cosmetic.
+- **Audit #31 obs. 2:** ordinea raster e impusă și la rulare, independent de `sorted(union)`: `fusion.FineAccumulator.add` ridică excepție la orice fereastră adăugată în afara ordinii raster. Nu schimb nimic în cod.
+- **Ce verifică self-test-ul:**
+  - **contextul:** `g_c` = `fusion` la bit, `v_h` = fit-ul, ROI = `value_maps`, rândurile tăiate = numărătoarea independentă (mai multe pe `frankfurt`), rezerva la drum vid;
+  - **hărțile:** = apelurile directe la bit; `voi` = referința float64 cu `method_v01b_fit.sigma_apply`; oracolul fără GT e refuzat;
+  - **selecția:** cele 11 brațe = `select_arm` direct; costurile 44 / 29 / 20, ≤ 45, `K18` ≤ 22, `band` < 45; contabilitatea CPU; determinismul; duplicatele refuzate;
+  - **geometria:** forța brută (inclusiv ferestre cu start impar și margine liberă); `uniform_K18` acoperă tot cadrul;
+  - **componentele mici:** forța brută, plus cazul GT gol;
+  - **înregistrarea:** JSON exact (~11 KB/cadru);
+  - **gruparea:** partiție, buget, refuz, determinism;
+  - **cap-coadă la mărimea reală, pe modelul-surogat din `fusion`:** grupurile (`band` + `voi_K18` | `sahi`, 44 de forward-uri) = brațele recalculate singur la bit, iar masca fină = cea din `arm_geometry`;
+  - **înregistrarea pe braț:** prin `frame_records.make_record` (7 din cele 49 de praguri în test, toate 49 în driver), cu GT comun între brațe.
+- **Martori negativi** (mutații în memorie, fișierul neatins):
+
+  | Mutație | Verificări picate |
+  | :--- | :--- |
+  | fără tăiere `ln τ` în `voi` | 2 |
+  | „fin = orice copil acoperit” | 1 |
+  | gruparea ignoră bugetul | 3 |
+  | rezervă `v_h` greșită | 1 |
+
+  După restaurare: 37/37.
