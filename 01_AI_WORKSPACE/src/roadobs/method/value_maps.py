@@ -37,7 +37,8 @@ Value maps (zero outside the ROI, finite, >= 0)
 * ``unc``    : ``Phi(-|g_c - t| / sigma_bar)``: probability that the fine pass flips the coarse decision under a
   Gaussian change of the calibrated score with one pooled ``sigma_bar`` (top-K uncertainty, no ``tau``).
 * ``voi``    : ``w(v) * Phi(-|g_c - t| / sigma(tau_c(v)))`` (council round 2, §VoI), ``sigma(tau) = exp(g0 + g1 ln
-  tau)`` = spread of ``g_fine - g_coarse`` per ``tau`` bin, ``w(v) = (HPX_EVAL_MIN / max(hpx(v), HPX_EVAL_MIN))^2``
+  tau)`` = spread of ``g_fine - g_coarse`` per ``tau`` bin, with ``ln tau`` clipped to the ``[ln_tau_min,
+  ln_tau_max]`` of the fit (AMD-METHOD-V-01b; required arguments since AMD-METHOD-V-01c-2a), ``w(v) =(HPX_EVAL_MIN / max(hpx(v), HPX_EVAL_MIN))^2``
   with ``hpx(v) = C_H (v - v_h)``: an object's area grows as ``hpx^2``, so ``w`` gives every reference object the
   same total mass. Floor ``HPX_EVAL_MIN = sqrt(50)`` px: the SMIYC evaluator drops components below 50 px, so a
   smaller object cannot count and the weight stops growing there (without it ``w`` diverges at the horizon).
@@ -142,6 +143,22 @@ def sigma_tau(tau: np.ndarray, gamma0: float, gamma1: float) -> np.ndarray:
     return np.exp(gamma0 + gamma1 * np.log(t))
 
 
+def sigma_tau_clipped(tau: np.ndarray, gamma0: float, gamma1: float, ln_tau_min: float,
+                      ln_tau_max: float) -> np.ndarray:
+    """``sigma(tau)`` with ``ln tau`` clipped to the fit's ``[ln_tau_min, ln_tau_max]`` (AMD-METHOD-V-01b, at application).
+
+    Same arithmetic as ``scripts/method_v01b_fit.sigma_apply`` (``exp`` of the clipped ``ln tau`` fed to
+    ``sigma_tau``), so the sigma applied to a frame is the one the fit's held-out NLL used, bit for bit
+    (AMD-METHOD-V-01c-2a). The range must be finite: there is no way to switch the clip off.
+    """
+    if not (math.isfinite(ln_tau_min) and math.isfinite(ln_tau_max) and ln_tau_min <= ln_tau_max):
+        raise ValueError(f"ln tau clip range must be finite with min <= max, got [{ln_tau_min}, {ln_tau_max}]")
+    t = np.asarray(tau, dtype=np.float64)
+    if not (np.isfinite(t).all() and (t > 0).all()):
+        raise ValueError("tau must be finite and positive")
+    return sigma_tau(np.exp(np.clip(np.log(t), ln_tau_min, ln_tau_max)), gamma0, gamma1)
+
+
 def flip_prob(g_c: np.ndarray, t: float, sigma: np.ndarray | float) -> np.ndarray:
     """``Phi(-|g_c - t| / sigma)``: probability that a Gaussian change of the calibrated score crosses ``t``."""
     s = np.asarray(sigma, dtype=np.float64)
@@ -183,10 +200,12 @@ def value_unc(g_c: np.ndarray, roi: np.ndarray, t: float, sigma_bar: float) -> n
     return np.where(roi, flip_prob(g_c, t, sigma_bar), 0.0)
 
 
-def value_voi(g_c: np.ndarray, roi: np.ndarray, t: float, v_h: float, gamma0: float, gamma1: float) -> np.ndarray:
+def value_voi(g_c: np.ndarray, roi: np.ndarray, t: float, v_h: float, gamma0: float, gamma1: float, *,
+              ln_tau_min: float, ln_tau_max: float) -> np.ndarray:
+    """``w(v) * Phi(-|g_c - t| / sigma(tau_c(v)))`` in the ROI; ``ln tau_c`` clipped to the fit range (required)."""
     _check(g_c, roi, t)
     h = roi.shape[0]
-    sig = sigma_tau(tau_coarse(v_h, h), gamma0, gamma1)[:, None]
+    sig = sigma_tau_clipped(tau_coarse(v_h, h), gamma0, gamma1, ln_tau_min, ln_tau_max)[:, None]
     w = mass_weight(v_h, h)[:, None]
     return np.where(roi, w * flip_prob(g_c, t, sig), 0.0)
 
@@ -325,12 +344,53 @@ def self_test() -> dict[str, Any]:
                            and abs(float(fp[0]) - 0.5 * math.erfc(6 / 1.5 / math.sqrt(2))) < 1e-15)
     rng = np.random.default_rng(0)
     g_c = t + rng.normal(0, 3, size=(H, Wd))
+    # V-01b-fit ``final`` values rounded (AMD-METHOD-V-01c-1); the driver passes ``fusion.load_params`` ones
+    G0F, G1F, LOF, HIF = 1.57518, 0.02372, -0.453, 2.492
+    clip = {"ln_tau_min": LOF, "ln_tau_max": HIF}
     maps = {"const": value_const(roi), "band": vb, "unc": value_unc(g_c, roi, t, 1.2),
-            "voi": value_voi(g_c, roi, t, v_h, 0.1, -0.3)}
+            "voi": value_voi(g_c, roi, t, v_h, 0.1, -0.3, **clip)}
     checks["maps_valid"] = all(np.isfinite(m).all() and (m >= 0).all() and not m[~roi].any()
                                and m.shape == (H, Wd) for m in maps.values())
-    voi0 = value_voi(g_c, roi, t, v_h, math.log(1.2), 0.0)
+    voi0 = value_voi(g_c, roi, t, v_h, math.log(1.2), 0.0, **clip)
     checks["voi_g1_zero_is_w_times_unc"] = bool(np.allclose(voi0, wv[:, None] * maps["unc"], rtol=1e-15, atol=0))
+
+    # --- sigma(tau) clip at application (AMD-METHOD-V-01b, repaired in AMD-METHOD-V-01c-2a) ---
+    lo_t, hi_t = math.exp(LOF), math.exp(HIF)
+    grid = np.exp(np.linspace(-4.0, 4.0, 801))
+    s_cl = sigma_tau_clipped(grid, G0F, G1F, LOF, HIF)
+    s_raw = sigma_tau(grid, G0F, G1F)
+    inside = (grid > lo_t * (1 + 1e-12)) & (grid < hi_t * (1 - 1e-12))
+    below, above = grid < lo_t * (1 - 1e-12), grid > hi_t * (1 + 1e-12)
+    checks["sigma_clip_inside_is_unclipped"] = bool(inside.sum() >= 250
+                                                    and np.allclose(s_cl[inside], s_raw[inside], rtol=1e-14, atol=0))
+    checks["sigma_clip_flat_outside"] = bool(
+        below.sum() > 100 and above.sum() > 100
+        and np.ptp(s_cl[below]) == 0 and np.ptp(s_cl[above]) == 0
+        and abs(s_cl[below][0] / math.exp(G0F + G1F * LOF) - 1) < 1e-14
+        and abs(s_cl[above][0] / math.exp(G0F + G1F * HIF) - 1) < 1e-14
+        and not np.allclose(s_cl[below], s_raw[below], rtol=1e-3) and not np.allclose(s_cl[above], s_raw[above], rtol=1e-3))
+    checks["sigma_clip_degenerate_range"] = bool(np.ptp(sigma_tau_clipped(grid, G0F, G1F, 0.5, 0.5)) == 0)
+    # value_voi uses the clipped sigma, per row: independent float64 reference on the synthetic frame
+    lt_rows = np.log(tc)
+    sig_ref = np.exp(G0F + G1F * np.minimum(np.maximum(lt_rows, LOF), HIF))
+    ref_voi = np.where(roi, wv[:, None] * ndtr(-np.abs(g_c - t) / sig_ref[:, None]), 0.0)
+    vf = value_voi(g_c, roi, t, v_h, G0F, G1F, **clip)
+    checks["voi_rows_clipped_reference"] = bool(np.allclose(vf, ref_voi, rtol=1e-12, atol=0))
+    # discrimination at the real geometry: ROI rows just below the horizon have ln tau_c < LOF
+    near = roi.any(axis=1) & (lt_rows < LOF)
+    far_ok = roi.any(axis=1) & (lt_rows >= LOF) & (lt_rows <= HIF)
+    v_raw = np.where(roi, wv[:, None] * flip_prob(g_c, t, sigma_tau(tc, G0F, G1F)[:, None]), 0.0)
+    info["clip_rows_affected_in_roi"] = int(near.sum())
+    info["sigma_near_horizon_raw_vs_clipped"] = [float(sigma_tau(tc, G0F, G1F)[near].min()),
+                                                 float(sigma_tau_clipped(tc, G0F, G1F, LOF, HIF)[near].min())]
+    checks["voi_clip_matters_near_horizon"] = bool(
+        near.sum() >= 20 and not np.array_equal(vf[near], v_raw[near])
+        and np.allclose(vf[far_ok], v_raw[far_ok], rtol=1e-14, atol=0))
+    try:
+        value_voi(g_c, roi, t, v_h, G0F, G1F)  # type: ignore[call-arg]
+        checks["voi_requires_clip_range"] = False
+    except TypeError:
+        checks["voi_requires_clip_range"] = True
     gt = _box(H, Wd, 430, 440, 1000, 1012) | _box(H, Wd, 880, 950, 900, 1000)
     vo = value_oracle(gt)
     lab, n = ndimage.label(gt, structure=np.ones((3, 3), dtype=bool))
@@ -342,7 +402,7 @@ def self_test() -> dict[str, Any]:
     g_s = np.full((H, Wd), t - 6.0)
     g_s[small[0]:small[1], small[2]:small[3]] = t
     g_s[big[0]:big[1], big[2]:big[3]] = t
-    m_voi = value_voi(g_s, roi, t, v_h, 0.0, 0.0)
+    m_voi = value_voi(g_s, roi, t, v_h, 0.0, 0.0, **clip)
     m_unc = value_unc(g_s, roi, t, 1.0)
     r_voi = select_arm("voi_K41", m_voi)
     r_unc = select_arm("unc_K41", m_unc)
@@ -375,7 +435,10 @@ def self_test() -> dict[str, Any]:
     for fn in (lambda: value_unc(np.full((H, Wd), np.nan), roi, t, 1.0),
                lambda: value_unc(g_c[:10], roi, t, 1.0),
                lambda: value_unc(g_c, roi, t, 0.0),
-               lambda: value_voi(g_c, roi, t, v_h, float("inf"), 0.0),
+               lambda: value_voi(g_c, roi, t, v_h, float("inf"), 0.0, **clip),
+               lambda: value_voi(g_c, roi, t, v_h, G0F, G1F, ln_tau_min=1.0, ln_tau_max=0.0),
+               lambda: value_voi(g_c, roi, t, v_h, G0F, G1F, ln_tau_min=float("-inf"), ln_tau_max=HIF),
+               lambda: sigma_tau_clipped(grid, G0F, G1F, LOF, float("nan")),
                lambda: value_band(roi, v_h, 0.0),
                lambda: value_const(roi.astype(np.uint8)),
                lambda: select_arm("nope"),
@@ -387,7 +450,7 @@ def self_test() -> dict[str, Any]:
             fn()
         except ValueError:
             bad += 1
-    checks["validation"] = bad == 11
+    checks["validation"] = bad == 14
 
     checks = {k: bool(v) for k, v in checks.items()}
     return {"ok": all(checks.values()), "n_checks": len(checks), "n_pass": int(sum(checks.values())),

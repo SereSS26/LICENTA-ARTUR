@@ -402,3 +402,29 @@
   - **validări:** 10 refuzuri de intrare, cu geometria reală pentru brațele fixe;
   - **parametrii:** loader-ul pe JSON-ul real (valori, 4 fold-uri distincte, fold necunoscut și sha greșit refuzate).
   - **Martori negativi** (mutații temporare, fișierul neatins): însumarea în ordinea alegerii pică 8 verificări, „fin = orice copil acoperit” pică 3, media cu `g_c` pe fini pică 2.
+
+## AMD-METHOD-V-01c-2a (2026-12-16, Claude Opus `xhigh`, iter #32): tăierea `ln τ` în `value_voi`, reparată înaintea oricărei hărți VoI pe date
+- **Stare:** pre-declarat; de ratificat Astra + Gemini. Închide lacuna declarată în AMD-METHOD-V-01c-1 și audit #31 obs. 3 (care bloca orice rulare pe date). Primul sub-pas din V-01c-2; driverul brațelor vine separat. N-am citit date, n-am rulat modelul, n-am folosit GPU-ul. Configurații: 0 din 20.
+- **Cod:** `src/roadobs/method/value_maps.py` (sha `8fbcae35…` → `e94297d054529fda9712ccb63f042168deba88cad0fba4de1707943af31910db`), self-test **34/34** pe CPU în ~6 s (înainte 28/28).
+- **Regula (cea din AMD-METHOD-V-01b, acum impusă de cod):**
+  - funcție nouă `sigma_tau_clipped(τ, γ0, γ1, ln_tau_min, ln_tau_max)` = `sigma_tau(exp(clip(ln τ, min, max)), γ0, γ1)`, adică exact aritmetica `scripts/method_v01b_fit.sigma_apply`;
+  - `value_voi` cere acum `ln_tau_min` și `ln_tau_max` ca argumente keyword **obligatorii** (lipsa lor dă `TypeError`). Intervalul trebuie să fie finit, cu `min ≤ max`, deci tăierea nu se poate dezactiva;
+  - `sigma_tau` rămâne neschimbat (îl folosește fit-ul V-01b, care nu se re-rulează).
+- **Dovezi:**
+  - **paritate la bit cu fit-ul:** `sigma_tau_clipped` = `method_v01b_fit.sigma_apply` (`np.array_equal`) pe toate cele 4 fold-uri ale JSON-ului fixat (`4e1ccbec…`, încărcat prin `fusion.load_params`), pe `τ_c` la `v_h` ∈ {300, 415.76, 500} și pe o grilă `ln τ` ∈ [−6, 6]. Deci σ-ul aplicat unui cadru e exact cel folosit de NLL-ul held-out al fit-ului;
+  - **efectul la geometria reală** (`v_h = 415`, parametrii `final`): 70 de rânduri ROI de sub orizont au `ln τ_c < −0.453`. Acolo σ minim urcă de la 4.466 la 4.780, ca în estimarea din AMD-METHOD-V-01c-1. Pragul de sus (2.492) nu e atins la această geometrie (`ln τ_c ≤ 1.705`), deci e testat pe grilă;
+  - **σ pe fold, la rezerva `v_h` 415.76:** `final` [4.780, 5.031], `frankfurt` [4.989, 5.312], `lindau` [4.925, 5.121], `munster` [4.849, 5.020].
+- **Verificări noi în self-test:**
+  - în interval, valorile sunt egale cu cele netăiate; în afara lui, constante, egale cu σ la capete și diferite de cele netăiate;
+  - interval degenerat ⇒ σ constant;
+  - `value_voi` = o referință independentă float64 rând cu rând (rtol 1e-12);
+  - tăierea schimbă harta pe rândurile de lângă orizont și o lasă neschimbată în interval;
+  - argumentele lipsă dau `TypeError`;
+  - 3 refuzuri noi (interval inversat, `−inf`, `NaN`), deci 14 în loc de 11.
+- **Martori negativi** (mutații în memorie, fișierul neatins): fără tăiere pică 5 verificări, tăiere doar jos pică 3, tăiere doar sus pică 5.
+- **Neschimbate:** fusion 38/38 și method_v01b_fit 22/22 trec. `verify_hashes verify` dă OK (`eval` `cf71407d…`, `manifests` `c30e5983…`).
+- **Audit #31 obs. 1 (acceptată, se fixează în AMD-METHOD-V-01c-3, înaintea oricărui cadru DEV-real):**
+  - testul primar H-v1 la număr egal de alarme false, cu prag `t_eq` / `cap` pe braț (ca la D1 și H-g2);
+  - pragul unic `t` doar ca rezultat secundar;
+  - suprapunerea medie pe braț se loghează;
+  - se declară explicit că `uniform_K18` acoperă deja tot cadrul cu cost 20.
