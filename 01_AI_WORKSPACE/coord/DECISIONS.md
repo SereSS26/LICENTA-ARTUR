@@ -285,3 +285,44 @@
   - sumele prefix = forța brută;
   - greedy vs. căutarea exhaustivă (40 de instanțe, `γ ∈ {0, 0.5, 1}`): raportul minim 0.954 ≥ `1 − 1/e`, exact pe 39/40; martorul negativ (o submulțime aleatoare) iese sub optim pe 40/40;
   - exactitatea pe candidați disjuncți, oprirea la `γ = 0`, egalitatea, determinismul la dimensiunea reală, bugetul și validarea intrărilor.
+
+## AMD-METHOD-V-01a · 2026-12-16 · Selectorul VoI, pasul V-01a: hărțile de valoare native și brațele fixate (comis înaintea oricărei hărți de valoare pe date și a oricărui job GPU)
+- **Autor:** Claude Opus (`xhigh`), iter #27. **Stare:** pre-declarat; de ratificat Astra + Gemini. N-am citit date, n-am rulat modelul, n-am folosit GPU-ul. Răspunde la obs. 1, 2 și 5 din auditul iter #26. Obs. 3 și 4 sunt fixate mai jos ca obligații pentru V-01b/c.
+- **Intrări per cadru (doar trecerea grosieră `z_low`, la deploy, fără etichete):**
+  - `g_c` = llr-ul grosier readus la nativ și calibrat cu `affine_z` înghețat la `z_low` (`g_METHOD`, RES-METHOD-G-02);
+  - `road_c` = drumul prezis de segmentatorul înghețat în aceeași trecere;
+  - `v_h` = `tau.fit_road_geometry(road_c)` (`horizon`, H-τ1c). Dacă fit-ul nu e ok, rezerva = mediana fit-urilor ok pe drumul grosier din manifest (fără etichete; o calculează driverul din V-01b);
+  - `t` = `affine_z` la `z = 1` aplicat lui `t* = −4.508` (≈ 0.935), din JSON-ul H-g1 cu sha fixat.
+- **ROI:** span-ul pe rânduri `[left, right]` al lui `tau.fill_road_mask(road_c)` (găuri umplute, componente ≥ 10 % din cea mai mare).
+  - Limită declarată: un obstacol care crestează marginea drumului (pixelul extrem al rândului) iese din ROI; comparatorii SAHI / uniform nu folosesc ROI.
+  - Drum vid ⇒ rândurile `v ≥ v_h`.
+- **Hărțile de valoare (0 în afara ROI, finite, ≥ 0):**
+  - `const` = 1. Martorul cerut la obs. 2: geometrie + ROI, fără informație în hartă.
+  - `band` = `1[τ(v; z_low) < τ0]`, cu **`τ0 = 1` token**: rândurile unde obiectul de referință e sub un token ViT-14 la scara grosieră, adică ~110 rânduri sub orizont.
+  - `unc` = `Φ(−|g_c − t| / σ̄)`: top-K incertitudine, fără `τ`.
+  - `voi` = `w(v) · Φ(−|g_c − t| / σ(τ_c(v)))` (consiliul, runda 2, §VoI), cu:
+    - `σ(τ) = exp(γ0 + γ1 ln τ)`;
+    - `w(v) = (√50 / max(C_H (v − v_h), √50))²`: masă egală pe obiect, plafonată la componenta minimă de 50 px a evaluatorului SMIYC (fără plafon, `w` diverge la orizont).
+    - Identitate verificată: `voi` cu `γ1 = 0` este exact `w · unc`.
+  - `oracle` = `1/arie` pe fiecare componentă GT (8-conectată). Doar diagnostic.
+- **Brațele (`ARMS`, fixate acum; fiecare se numără ca o configurație acolo unde e evaluat):**
+  - **Ficși:** `uniform_K41` (`5 × 8`, cost 44), `sahi` (`5 × 5`, cost 29), `uniform_K18` (`4 × 4`, cost 20).
+  - **Greedy, la buget egal `K = 41`, cu `γ = 0.5`:** `const_K41`, `unc_K41`, `voi_K41`, plus `oracle_K41` (diagnostic).
+  - **`band`:** `γ = 0` (acoperă banda o dată și se oprește, braț de eficiență).
+  - **Punctul de eficiență `K = 18`** (cost 22 ≤ 50 % `N_DD`, Plan A-lite), cu `γ = 0.5`: `const_K18`, `unc_K18`, `voi_K18`.
+  - Nu se reglează nimic altceva (`γ`, `K`, `τ0`, plafonul, ROI) pe niciun split.
+- **Parametrii rămași:** `σ̄` (1) și `(γ0, γ1)` (2) se potrivesc în V-01b doar pe DEV-synth, ca dispersia lui `g_2 − g_c` pe pixelii ROI, cu fold-uri pe orașe (fiecare oraș evaluat cu parametrii fitați fără el). La fel calibrarea `affine` la `z = 2` (obs. 4). 0 parametri se potrivesc pe DEV-real.
+- **Rolul split-urilor (obs. 5, fixat acum, indiferent de rezultate):**
+  - **DEV-synth** = gate doar pentru implementare (`n_evaluated == 484`, hărți finite, paritatea brațului `z = 1` cu înregistrările fixate) și raport informativ complet pentru toate brațele. **Nu e gate de decizie** între brațe, pentru că mărimea obiectelor lipite nu depinde de rând, ceea ce dezavantajează `voi` / `band`.
+  - **DEV-real** (LaF, 229 de cadre) = testul decisiv H-v1 (regula vine în V-01c, înaintea oricărui job GPU). Consumă **11 din cele 20 de configurații** (10 brațe deployabile + oracolul, numărat conservator). Până acum s-au consumat 0, deci rămân 9.
+- **Obligații pentru V-01b/c:**
+  - fuziunea = media scorului fin pe ferestrele selectate, ca la upstream (obs. 4);
+  - costul `greedy_cover` (~1 s CPU/cadru la mărimea reală, audit #26) intră în măsurătoarea ABAB a brațului deployat, nu doar numărul de ferestre (obs. 3).
+- **Observație de design, vizibilă înaintea datelor:** pe drumul sintetic din self-test, `const_K18` acoperă deja 99.96 % din ROI cu 18 ferestre. La `K = 41`, brațele greedy vor diferi deci mai ales prin alocarea suprapunerii (ansamblarea), nu prin acoperire. Diferențele așteptate între selectoare la buget egal sunt mici, iar punctul `K = 18` e cel mai informativ.
+- **Cod:** `src/roadobs/method/value_maps.py` (sha `d07b232d…`), self-test **28/28** pe CPU în ~8 s. Verifică:
+  - pin-urile constantelor și ale brațelor; costurile fixe 44 / 29 / 20;
+  - ROI: gaura interioară umplută, blob-ul fals eliminat, crestătura de margine exclusă (limită documentată), trapezul exact, rezerva;
+  - `τ_c` = `tau.py`; `w` în `(0, 1]` și masa obiectului de referință egalizată (50.3 / 50.4 / 50.6 față de 50);
+  - limita benzii exactă (rândurile 416–525 pentru `v_h = 415`); `Φ` față de `erfc`; identitatea `voi(γ1 = 0) = w · unc`; masa unitară a oracolului;
+  - selecția cap-coadă la mărimea reală: prima fereastră `voi` acoperă obiectul mic și îndepărtat, prima fereastră `unc` pe cel mare și apropiat; martorul negativ (ponderea inversată) nu-l mai alege pe cel mic, deci testul discriminează;
+  - invarianța la scară, bugetul, faptul că `band` își acoperă banda și se oprește (cost 5), `const_K18` (cost 22), oracolul care acoperă tot GT-ul, determinismul și 11 validări de intrare.
