@@ -326,3 +326,23 @@
   - limita benzii exactă (rândurile 416–525 pentru `v_h = 415`); `Φ` față de `erfc`; identitatea `voi(γ1 = 0) = w · unc`; masa unitară a oracolului;
   - selecția cap-coadă la mărimea reală: prima fereastră `voi` acoperă obiectul mic și îndepărtat, prima fereastră `unc` pe cel mare și apropiat; martorul negativ (ponderea inversată) nu-l mai alege pe cel mic, deci testul discriminează;
   - invarianța la scară, bugetul, faptul că `band` își acoperă banda și se oprește (cost 5), `const_K18` (cost 22), oracolul care acoperă tot GT-ul, determinismul și 11 validări de intrare.
+
+## AMD-METHOD-V-01b (2026-12-16, Claude Opus `xhigh`, iter #28): captura pentru fit-urile `affine@z2` și `σ(τ)`, comisă înaintea jobului GPU
+- **Ce rulează (un singur job pe cadru, prin coadă):** trecerea grosieră `z_low` (4 ferestre, replay propriu cu `need_sem=True`, `road_c` = `sem_argmax == road` citit înapoi la nativ cu vecinul cel mai apropiat) + trecerea `z = 2` ROI-exactă (`zoom_oracle`, exactă pe `label ≠ 255`, deci fiecare `s_2` numărat = valoarea exhaustivă `z = 2`).
+- **Pe ce cadre:** sub-eșantion fix 1-din-2 din DEV-synth v1 (indice % 2 == 0 în ordinea manifestului) = **242 de cadre** (frankfurt 134, lindau 22, munster 86), 2 shard-uri = jumătăți contigue (plan sha `940e2d5e…`). **Motiv:** DEV-synth complet la `z = 2` ROI-exact = 99 251 ferestre ≈ 15–16 h GPU; sub-eșantionul ≈ 7.7 h. Fit-urile au în total 5 numere (`affine@z2`: 2; `γ0`, `γ1`; `σ̄`).
+- **Ce se salvează (nicio hartă pe disc):**
+  - `row-hist-z2-XXofYY.npz`: histograme pe rânduri ale llr la `z = 2`, separate pe clasă (formatul `row_hist` consumat de H-g1) → `affine@z2`;
+  - `pairs-XXofYY.npz`: celule rare pe cadru, cheie `(lq, kb, c)` cu momentele exacte `n, Σs_l, Σs_2, Σs_l², Σs_2², Σs_l·s_2` (float64), unde `lq = rint(128 · ln τ_c(v))` (`value_maps.tau_coarse` cu orizontul grosier), `kb` = bin de 0.5 al lui `s_l` (condiționarea pe `|g_c − t|`), `c` = clasa din etichetă (doar diagnostic). Pentru că ambele calibrări sunt afine, media și varianța lui `g_2 − g_c` pe celulă rezultă exact din momente pentru **orice** fit de fold (verificat în self-test, eroare 1.5e-13);
+  - pe cadru: `v_h(z_low)` + starea fit-ului, `v_h(z = 1)` din H-τ1c și `|diferența|` (**audit #27 obs. 4**), fracția pixelilor de obstacol GT din ROI-ul grosier (limita de sus a brațelor cu ROI), numărul de ferestre, latența.
+- **Pixelii unei celule:** ROI-ul grosier (`value_maps.coarse_roi(road_c)`, fără etichete; `fallback_roi` dacă nu e drum) ∩ `label ≠ 255`. Dacă fit-ul geometric grosier eșuează, `v_h` = rezerva fixată fără etichete a H-τ1c (415.76), iar cadrul e marcat.
+- **R1 (GPU, primele 2 cadre ale fiecărui shard):** llr-ul grosier al driverului e `torch.equal` cu `zoom_oracle.zoom_score(z_low)`. Jobul iese cu cod ≠ 0 dacă R1 pică.
+- **Fit-ul (V-01b-fit, CPU, leave-one-city-out), declarat acum, înaintea datelor (audit #27 obs. 5):**
+  - `affine@z2`: același fit logistic echilibrat ca `affine_z` din H-g1 (`g_calib`), pe `row-hist-z2`, per fold;
+  - `Δ = g_2 − g_c`, cu `g_c` = `affine_z@z_low` al fold-ului și `g_2` = `affine@z2` al aceluiași fold;
+  - pixelii folosiți: cei cu `|g_c − t| ≤ 1` (unități calibrate; bin-urile `kb` cu centrul în interval), clasele cumulate (spread fără etichete);
+  - `σ(τ) = exp(γ0 + γ1 ln τ)`: regresie ponderată (ponderi = `n`) a lui `ln sd(Δ | lq)` pe `ln τ`, doar pe celulele `lq` cu `n ≥ 1000` și `τ` peste podea (`hpx > HPX_FLOOR`, rânduri strict sub orizont);
+  - `σ̄` = abaterea standard cumulată pe aceiași pixeli;
+  - **la aplicare:** `ln τ` se taie la `[min, max]` al celulelor `lq` folosite în fit-ul fold-ului.
+- **Orb (R3):** nicio statistică a lui `g_2 − g_c` nu e calculată sau logată (Forge = doar integritate, geometrie, latență) până nu e comis codul fit-ului cu self-test.
+- **Configurații:** captura consumă 0 din cele 20 (DEV-synth = date de fit; DEV-real neatins).
+- **Cod:** `scripts/method_v01b_capture.py` (self-test **14/14** pe CPU: numărul de pixeli, gaura obstacolului din ROI, excluderea pixelilor void, orizontul sintetic 429.95 față de 430, momentele exacte pentru combinații afine, cheia `lq` = `tau_coarse`, limitele bin-urilor `kb`, calea de rezervă, refuzul NaN, citire-scriere, determinism, refuzul duplicatelor, planul).
