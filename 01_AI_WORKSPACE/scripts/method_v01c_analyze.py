@@ -10,8 +10,8 @@ Subcommands
 -----------
 ``run --split dev-synth``  informative: the 4 sha-pinned DEV-synth arm shards + the sha-pinned H-g2 ``raw`` records
                            at ``t*`` as the baseline (``cap`` 11621).
-``run --split dev-real``   decisive: refuses until the DEV-real arm shards AND the DEV-real driver sha are pinned
-                           (pin-only commit after the run); baseline = the sha-pinned D1 ``z1-roi`` records at ``t*``
+``run --split dev-real``   decisive: refuses until the DEV-real arm shards are pinned (pin-only commit after the
+                           run; the DEV-real driver sha is pinned before the GPU job, audit #38 obs. 1); baseline = the sha-pinned D1 ``z1-roi`` records at ``t*``
                            (index 65, D0 parity 229/229, ``cap`` 1496). ``--latency`` = the sha-pinned ABAB JSON of
                            V-01c-2b-3, format-validated (else ``PENDING_LATENCY``). Refuses ``--mode`` other than
                            ``online`` and a dirty / unknown git tree (audit #35 obs. 1), before any input is read.
@@ -121,7 +121,8 @@ SPLITS: Final[dict[str, dict[str, Any]]] = {
         "arms_shards": None,                    # pinned by a pin-only commit after the DEV-real run (AMD-METHOD-V-01c-3)
         "grid": "arm_grid",                     # AMD-METHOD-V-01c-3a
         "producer_sha256": {**CORE_SHA256, "src/roadobs/method/grid_v01c.py": GRID_V01C_SHA256,
-                            DRIVER: None},      # DEV-real driver (R1 e): pinned with the shards
+                            DRIVER: "e71d17c489d8c1149bfbb36a3c0c9d8e6558e0d2ee53df96f3b1843e2ad653e7"},
+        # ^ DEV-real driver (R1 e) = d51bfd9:scripts/method_v01c_arms.py, pinned BEFORE the GPU job (audit #38 obs. 1)
         "r1_keys": ("a", "b", "c", "d", "e"),
         "latency_sha256": None,                 # ABAB JSON of V-01c-2b-3: pinned by a pin-only commit after the job
         "base": "d1-z1-roi", "base_path": "results/g2/d1/z1-roi/shard-00of01.json.gz",
@@ -841,8 +842,15 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
         checks["devreal_unpinned_refused"] = False
     except SystemExit:
         checks["devreal_unpinned_refused"] = True
+    # DEV-real driver pinned BEFORE the GPU job (audit #38 obs. 1): the pin = the driver file in this tree (which the
+    # workers hash into their headers); refusal of an unpinned driver checked on an explicit config
     try:
-        producer_pins(real)
+        checks["devreal_driver_pin_eq_file"] = (producer_pins(real)[DRIVER] == sha256_file(WS / DRIVER)
+                                                == real["producer_sha256"][DRIVER])
+    except SystemExit:
+        checks["devreal_driver_pin_eq_file"] = False
+    try:
+        producer_pins({**real, "producer_sha256": {**real["producer_sha256"], DRIVER: None}})
         checks["devreal_driver_unpinned_refused"] = False
     except SystemExit:
         checks["devreal_driver_unpinned_refused"] = True
@@ -1076,7 +1084,10 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
         hx = {"manifest_sha256": real["manifest_sha256"], "cal_thresholds": gx,
               "code_sha256": dict(real_p["producer_sha256"]), "R1_ok": {k: True for k in "abcde"}}
         rx0, rx1 = {**sh0, **hx}, {**sh1, **hx}
-        mx = {"driver_unpinned": lambda: check_arm_shards([rx0, rx1], real, ids, check_git=False),
+        mx = {"driver_unpinned": lambda: check_arm_shards(
+                  [rx0, rx1], {**real, "producer_sha256": {**real["producer_sha256"], DRIVER: None}}, ids,
+                  check_git=False),
+              "driver_header_ne_pin": lambda: check_arm_shards([rx0, rx1], real, ids, check_git=False),
               "r1_e_missing": lambda: check_arm_shards([{**rx0, "R1_ok": {k: True for k in "abcd"}},
                                                         {**rx1, "R1_ok": {k: True for k in "abcd"}}], real_p, ids,
                                                        check_git=False),
