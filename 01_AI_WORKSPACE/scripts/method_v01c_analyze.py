@@ -10,10 +10,17 @@ Subcommands
 -----------
 ``run --split dev-synth``  informative: the 4 sha-pinned DEV-synth arm shards + the sha-pinned H-g2 ``raw`` records
                            at ``t*`` as the baseline (``cap`` 11621).
-``run --split dev-real``   decisive: refuses until the DEV-real arm shards are pinned (pin-only commit after the run);
-                           baseline = the sha-pinned D1 ``z1-roi`` records at ``t*`` (index 65, D0 parity 229/229,
-                           ``cap`` 1496). ``--latency`` = the ABAB JSON of V-01c-2b-3 (else ``PENDING_LATENCY``).
+``run --split dev-real``   decisive: refuses until the DEV-real arm shards AND the DEV-real driver sha are pinned
+                           (pin-only commit after the run); baseline = the sha-pinned D1 ``z1-roi`` records at ``t*``
+                           (index 65, D0 parity 229/229, ``cap`` 1496). ``--latency`` = the sha-pinned ABAB JSON of
+                           V-01c-2b-3, format-validated (else ``PENDING_LATENCY``). Refuses ``--mode`` other than
+                           ``online`` and a dirty / unknown git tree (audit #35 obs. 1), before any input is read.
 ``self-test``              synthetic frames through the real ``make_record``; reads no arm record.
+
+Grid per split (AMD-METHOD-V-01c-3a / -3b): ``dev-synth`` = ``g_maps.cal_grid()`` (49, the pinned shards);
+``dev-real`` = ``grid_v01c.arm_grid()`` (101, prefix = ``cal_grid()``). On a longer grid every arm also reports the
+``t_eq`` it would have on the 49-point prefix, ``fp_sum_minus_cap``, the FP excess one grid point below ``t_eq`` and the
+grid step there (audit #37 obs. 2; informative, the verdict uses the split grid).
 
 Rule (AMD-METHOD-V-01c-3)
 -------------------------
@@ -35,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import math
 import subprocess
@@ -84,11 +92,16 @@ CLAIMS: Final[dict[str, dict[str, Any]]] = {
                       "stats": STATS, "latency": None},
 }
 ELIGIBLE_COST_CLAIMS: Final[tuple[str, ...]] = ("C2_efficiency",)
-PRODUCER_SHA256: Final[dict[str, str]] = {
-    "scripts/method_v01c_arms.py": "2b7cf6f86c7230d4c5291ee45d99fd15b6243ca697a6d084e1110aec2492ef1b",
+DRIVER: Final[str] = "scripts/method_v01c_arms.py"
+CORE_SHA256: Final[dict[str, str]] = {           # the arms themselves: identical on both splits
     "src/roadobs/method/arms.py": "b1c3187aa1d1e99fbf9ba4c9a9579db305494cee99c32836af310c81279b82ed",
     "src/roadobs/method/fusion.py": "0ea1874c89651e2121af1fdc1c04cd9bc8ca6f540e849033b58a6af610b597e1",
     "src/roadobs/method/value_maps.py": "e94297d054529fda9712ccb63f042168deba88cad0fba4de1707943af31910db"}
+GRID_V01C_SHA256: Final[str] = "9f85a5246c294e80ed11217304a83b935392251349987608f9ade11b0fc8c153"
+PRODUCER_SHA256: Final[dict[str, str]] = {DRIVER: "2b7cf6f86c7230d4c5291ee45d99fd15b6243ca697a6d084e1110aec2492ef1b",
+                                          **CORE_SHA256}                                    # DEV-synth shards
+DEVSYNTH_DRIVER_COMMIT: Final[str] = "913b176"   # worker commit of shard 0 (the driver file is the same on eacddfc)
+N_PREFIX: Final[int] = 49                        # len(g_maps.cal_grid()) = prefix of grid_v01c.arm_grid()
 SPLITS: Final[dict[str, dict[str, Any]]] = {
     "dev-synth": {
         "role": "informative", "manifest": "manifests/dev_synth_v1.json",
@@ -98,16 +111,32 @@ SPLITS: Final[dict[str, dict[str, Any]]] = {
                         1: "150dd0fd98a92eb59d7afa96054959da1be3d9b2998f2cac6d2cb97b5fbe813f",
                         2: "fe9ad722e505cda00553b07925288734e8cba05833d43032726e80773e847148",
                         3: "6d17fa0b820aa70052b4ea4d7eb10783a73e26a43074c336789d4ca367137d6f"},
+        "grid": "cal_grid", "producer_sha256": PRODUCER_SHA256, "r1_keys": ("a", "b", "c", "d"),
+        "latency_sha256": None,                 # ABAB runs on DEV-real frames only
         "base": "hg2-raw", "n_frames": 484, "n_seq": 219, "n_small": 724, "cap": 11621},
     "dev-real": {
         "role": "decisive", "manifest": "manifests/laf_train_g2_stride5_229.json",
         "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
         "arms_dir": "results/method/v01c/devreal-arms",
         "arms_shards": None,                    # pinned by a pin-only commit after the DEV-real run (AMD-METHOD-V-01c-3)
+        "grid": "arm_grid",                     # AMD-METHOD-V-01c-3a
+        "producer_sha256": {**CORE_SHA256, "src/roadobs/method/grid_v01c.py": GRID_V01C_SHA256,
+                            DRIVER: None},      # DEV-real driver (R1 e): pinned with the shards
+        "r1_keys": ("a", "b", "c", "d", "e"),
+        "latency_sha256": None,                 # ABAB JSON of V-01c-2b-3: pinned by a pin-only commit after the job
         "base": "d1-z1-roi", "base_path": "results/g2/d1/z1-roi/shard-00of01.json.gz",
         "base_sha256": "206b13348aa68c989d63f51eb1bae94612bf81142bbfab69b65d9aaf32e02122", "base_t_index": 65,
         "n_frames": 229, "n_seq": 51, "n_small": 196, "cap": 1496},
 }
+# ABAB latency JSON of V-01c-2b-3 (AMD-METHOD-V-01c-3 §Latency; format fixed by AMD-METHOD-V-01c-3b, audit #35 obs. 2)
+LAT_STEP: Final[str] = "V-01c-2b-3"
+LAT_ARMS_REQUIRED: Final[tuple[str, ...]] = ("voi_K41", "voi_K18", "band")
+LAT_ARMS_ALLOWED: Final[tuple[str, ...]] = (*LAT_ARMS_REQUIRED, "uniform_K41")
+LAT_PROTOCOL: Final[dict[str, Any]] = {
+    "order": "ABAB", "n_warmup": 30, "n_frames": 200, "n_repeats": 1, "cuda_synchronize": True,
+    "torch_num_threads": 8, "env_threads": {"OMP_NUM_THREADS": "8", "MKL_NUM_THREADS": "8", "OPENBLAS_NUM_THREADS": "8"},
+    "baseline": "uem_dd_official_z1", "candidate": "arm_deployed_alone", "deploy_cpu_included": True}
+LAT_REL_TOL: Final[float] = 1e-9
 SHARD_SAME_KEYS: Final[tuple[str, ...]] = ("step", "tag", "plan_sha256", "manifest_sha256", "num_shards", "arms",
                                            "deployable", "cal_thresholds", "acc_budget_bytes", "params",
                                            "fit_json_sha256", "code_sha256", "t_star")
@@ -122,6 +151,32 @@ def sha256_file(p: Path) -> str:
     from roadobs.frame_records import sha256_file as s
 
     return s(p)
+
+
+def split_grid(cfg: Mapping[str, Any]) -> list[float]:
+    from roadobs.method import g_maps as GM
+    from roadobs.method import grid_v01c as GV
+
+    if cfg["grid"] == "cal_grid":
+        return list(GM.cal_grid())
+    if cfg["grid"] == "arm_grid":
+        return GV.arm_grid()
+    raise ValueError(cfg["grid"])
+
+
+def teq_diag(fp_tot: np.ndarray, cap: int, grid: Sequence[float], i: int | None, n_prefix: int | None
+             ) -> dict[str, Any]:
+    """Informative (audit #37 obs. 2): ``t_eq`` on the 49-point prefix vs the full grid, the FP excess one grid point
+    below ``t_eq`` and the grid step there (a coarse step can leave an arm far under ``cap``: conservative)."""
+    out: dict[str, Any] = {}
+    if i is not None and i > 0:
+        out["fp_prev_minus_cap"] = int(fp_tot[i - 1]) - int(cap)
+        out["grid_step_at_t_eq"] = float(grid[i]) - float(grid[i - 1])
+    if n_prefix is not None and len(grid) > n_prefix:
+        ip, sp = G2A.operating_point(fp_tot[:n_prefix], cap)
+        out |= {"t_index_prefix49": ip, "status_prefix49": sp, "t_eq_prefix49": None if ip is None else grid[ip],
+                "t_eq_moved_by_extension": ip != i}
+    return out
 
 
 # --------------------------------------------------------------------------------------------------- statistics
@@ -245,12 +300,19 @@ def selection_summary(frames: Sequence[Mapping[str, Any]], arms: Sequence[str]) 
 def analyze_core(base_recs: Sequence[Mapping[str, Any]], base_t: int, arm_recs: Mapping[str, Sequence[Mapping[str, Any]]],
                  grid: Sequence[float], seq_ids: Sequence[str], sel: Mapping[str, Mapping[str, Any]], *,
                  lat: Mapping[str, Any] | None = None, n_boot: int = DA.N_BOOT, seed: int = DA.SEED,
-                 check_official: bool = True, claims: Mapping[str, Mapping[str, Any]] = CLAIMS) -> dict[str, Any]:
+                 check_official: bool = True, claims: Mapping[str, Mapping[str, Any]] = CLAIMS,
+                 n_prefix: int | None = None) -> dict[str, Any]:
     from roadobs.frame_records import pixel_metrics
+    from roadobs.method import g_maps as GM
 
     grid = [float(g) for g in grid]
     if any(b <= a for a, b in zip(grid, grid[1:])):
         raise ValueError("grid must be strictly increasing")
+    if n_prefix is not None and grid[:n_prefix] != list(GM.cal_grid()):
+        raise ValueError("the t_eq prefix diagnostic needs a grid whose prefix is cal_grid()")
+    for a, recs in arm_recs.items():
+        if any(len(r["seg"]) != len(grid) for r in recs):
+            raise AssertionError(f"arm {a}: records are not on the analysis grid ({len(grid)} thresholds)")
     n_f, n_thr = len(base_recs), len(grid)
     ids = [r["image_id"] for r in base_recs]
     if [r["seq_id"] for r in base_recs] != list(seq_ids):
@@ -271,9 +333,10 @@ def analyze_core(base_recs: Sequence[Mapping[str, Any]], base_t: int, arm_recs: 
     common: dict[str, dict[str, Any]] = {}
     max_dev = official_check_ext(base_recs, base_t, pts[BASE]) if check_official else 0.0
     for a, recs in arm_recs.items():
-        i, st = G2A.operating_point(tabs[a]["fp_frame"].sum(axis=0), cap)
+        fp_tot = tabs[a]["fp_frame"].sum(axis=0)
+        i, st = G2A.operating_point(fp_tot, cap)
         e: dict[str, Any] = {"status": st, "t_index": i, "t_eq": None if i is None else grid[i],
-                             "AP": pixel_metrics(recs)["AP"]}
+                             "AP": pixel_metrics(recs)["AP"], **teq_diag(fp_tot, cap, grid, i, n_prefix)}
         if i is not None:
             e |= stats_at(tabs[a], i, comps, n_f)
             e["fp_sum_minus_cap"] = e["fp_sum"] - cap
@@ -320,7 +383,7 @@ def analyze_core(base_recs: Sequence[Mapping[str, Any]], base_t: int, arm_recs: 
     return {"n_frames": n_f, "n_components": int(len(comps["sizes"])), "n_small": int(comps["small"].sum()),
             "n_large": int(comps["large"].sum()), "n_sequences": len(dict.fromkeys(seq_ids)),
             "n_per_bin": {b: int((comps["bins"] == b).sum()) for b in comps["bin_names"]},
-            "grid": [grid[0], grid[-1], len(grid)], "cap": cap, "cap_fp_per_frame": cap / 11 / n_f,
+            "grid": [grid[0], grid[-1], len(grid)], "n_prefix": n_prefix, "cap": cap, "cap_fp_per_frame": cap / 11 / n_f,
             "operating_points": pts, "common_threshold": {"t": T_COMMON, "arms": common},
             "selection": dict(sel), "official_max_abs_dev": max_dev, "claims": out_claims,
             "bootstrap": {"n_boot": n_boot, "seed": seed, "mode": "fixed"},
@@ -331,6 +394,27 @@ def analyze_core(base_recs: Sequence[Mapping[str, Any]], base_t: int, arm_recs: 
 def require_clean(dirty: Any, where: str) -> None:
     if dirty is not False:
         raise SystemExit(f"refusing: {where} git tree dirty or unknown ({dirty!r})")
+
+
+def gate_run(cfg: Mapping[str, Any], mode: str, dirty: Any) -> None:
+    """Called before any input is read. Decisive split: online Forge + clean tree only (audit #35 obs. 1), so its
+    verdict cannot be computed from local-only pins or without a Forge record."""
+    if cfg["role"] == "decisive":
+        if mode != "online":
+            raise SystemExit(f"refusing: the decisive split needs --mode online (got {mode!r}; audit #35 obs. 1)")
+        require_clean(dirty, "decisive analysis")
+    elif mode != "disabled":
+        require_clean(dirty, "analysis (the analysis code must be committed first: R3)")
+
+
+def producer_pins(cfg: Mapping[str, Any]) -> dict[str, str]:
+    pins = dict(cfg["producer_sha256"])
+    missing = [p for p, s in pins.items() if not s]
+    if missing:
+        raise SystemExit(f"producer sha not pinned yet for this split: {missing} (pin-only commit after the run)")
+    if any(pins.get(p) != s for p, s in CORE_SHA256.items()):
+        raise SystemExit("producer pins: the arm modules must be the AMD-METHOD-V-01c-3 ones on every split")
+    return pins
 
 
 def code_free_diff(shas: Sequence[str]) -> list[str]:
@@ -360,8 +444,7 @@ def manifest_items(cfg: Mapping[str, Any], root: Path = WS) -> list[dict[str, An
 
 def check_arm_shards(shards: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any], ids: Sequence[str],
                      *, check_git: bool = True) -> dict[str, Any]:
-    from roadobs.method import g_maps as GM
-
+    pins = producer_pins(cfg)
     dirty = [s.get("shard_index") for s in shards if s.get("worker_git_dirty") is not False]
     if dirty:
         raise SystemExit(f"arm shards {dirty}: worker_git_dirty is not False")
@@ -371,14 +454,16 @@ def check_arm_shards(shards: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any]
     h = shards[0]
     if h["manifest_sha256"] != cfg["manifest_sha256"]:
         raise SystemExit("arm shards: manifest differs from the split pin")
-    if list(h["arms"]) != list(ARMS) or h["cal_thresholds"] != GM.cal_grid():
-        raise SystemExit("arm shards: arms / grid differ from AMD-METHOD-V-01a / V-01c-2b-2")
-    for p, sha in PRODUCER_SHA256.items():
+    if list(h["arms"]) != list(ARMS) or [float(t) for t in h["cal_thresholds"]] != split_grid(cfg):
+        raise SystemExit(f"arm shards: arms / grid differ from AMD-METHOD-V-01a / the split grid {cfg['grid']!r}")
+    for p, sha in pins.items():
         if h["code_sha256"].get(p) != sha:
             raise SystemExit(f"producer {p}: header sha != pin")
     if [int(s["shard_index"]) for s in shards] != list(range(int(h["num_shards"]))):
         raise SystemExit("arm shards: indices")
+    need = set(cfg["r1_keys"])
     bad_r1 = [s["shard_index"] for s in shards if not (s.get("all_ok") is True and s.get("R1_ok") and
+                                                       need <= set(s["R1_ok"]) and
                                                        all(v is True for v in s["R1_ok"].values()))]
     if bad_r1:
         raise SystemExit(f"arm shards {bad_r1}: R1 / all_ok not passed")
@@ -441,12 +526,73 @@ def load_base(cfg: Mapping[str, Any], items: Sequence[Mapping[str, Any]]) -> tup
     raise ValueError(cfg["base"])
 
 
-def load_latency(path: str | None) -> tuple[dict[str, Any] | None, str | None]:
+def _pct(x: Sequence[float]) -> tuple[float, float]:
+    """p50 / p95 exactly as ``roadobs.profiling.LatencyStats.from_samples``."""
+    a = np.asarray(x, dtype=np.float64)
+    return float(np.percentile(a, 50)), float(np.percentile(a, 95))
+
+
+def _close(a: Any, b: float) -> bool:
+    return isinstance(a, (int, float)) and math.isfinite(float(a)) and abs(float(a) - b) <= LAT_REL_TOL * max(1.0, abs(b))
+
+
+def validate_latency(doc: Mapping[str, Any], cfg: Mapping[str, Any], manifest_ids: Sequence[str]
+                     ) -> dict[str, dict[str, float]]:
+    """Format of the V-01c-2b-3 ABAB JSON (audit #35 obs. 2). Every ratio is recomputed from the raw per-frame samples;
+    a stated statistic that disagrees with its samples is refused. Returns ``{arm: {ratio_p50, ratio_p95}}``."""
+    def bad(msg: str) -> SystemExit:
+        return SystemExit(f"ABAB JSON refused: {msg}")
+
+    if doc.get("step") != LAT_STEP:
+        raise bad(f"step {doc.get('step')!r} != {LAT_STEP!r}")
+    proto = doc.get("protocol")
+    if not isinstance(proto, Mapping) or dict(proto) != LAT_PROTOCOL:
+        raise bad(f"protocol != {LAT_PROTOCOL} (got {proto!r})")
+    if doc.get("manifest_sha256") != cfg["manifest_sha256"]:
+        raise bad("manifest differs from the split pin")
+    n = int(LAT_PROTOCOL["n_frames"])
+    if list(doc.get("frame_ids", [])) != list(manifest_ids[:n]):
+        raise bad(f"frame_ids != the first {n} manifest frames in order")
+    if doc.get("worker_git_dirty") is not False or not doc.get("worker_git_sha"):
+        raise bad("worker git tree dirty / unknown")
+    code = doc.get("code_sha256") or {}
+    if any(code.get(p) != s for p, s in CORE_SHA256.items()):
+        raise bad("arm modules (code_sha256) differ from the pinned producer: B is not the analysed arm")
+    if "cuda" not in str(doc.get("device", "")):
+        raise bad(f"device {doc.get('device')!r} is not CUDA")
+    arms = doc.get("arms")
+    if not isinstance(arms, Mapping) or not set(LAT_ARMS_REQUIRED) <= set(arms) or not set(arms) <= set(LAT_ARMS_ALLOWED):
+        raise bad(f"arms must cover {LAT_ARMS_REQUIRED} within {LAT_ARMS_ALLOWED} (got {sorted(arms or {})})")
+    out: dict[str, dict[str, float]] = {}
+    for a, r in arms.items():
+        sa, sb = r.get("samples_a_ms"), r.get("samples_b_ms")
+        if not (isinstance(sa, list) and isinstance(sb, list) and len(sa) == len(sb) == n):
+            raise bad(f"{a}: need {n} timed samples for A and for B")
+        if not (np.isfinite(np.asarray(sa, dtype=np.float64)).all() and np.isfinite(np.asarray(sb, dtype=np.float64)).all()
+                and min(sa) > 0 and min(sb) > 0):
+            raise bad(f"{a}: non-finite / non-positive sample")
+        (a50, a95), (b50, b95) = _pct(sa), _pct(sb)
+        want = {"p50_a_ms": a50, "p95_a_ms": a95, "p50_b_ms": b50, "p95_b_ms": b95,
+                "ratio_p50": b50 / a50, "ratio_p95": b95 / a95}
+        wrong = [k for k, v in want.items() if not _close(r.get(k), v)]
+        if wrong:
+            raise bad(f"{a}: stated {wrong} disagree with the samples")
+        out[a] = {"ratio_p50": want["ratio_p50"], "ratio_p95": want["ratio_p95"]}
+    return out
+
+
+def load_latency(path: str | None, cfg: Mapping[str, Any], manifest_ids: Sequence[str]
+                 ) -> tuple[dict[str, Any] | None, str | None]:
+    """Sha-pinned (``cfg['latency_sha256']``, pin-only commit after the ABAB job) + format-validated."""
     if not path:
         return None, None
     p = Path(path) if Path(path).is_absolute() else WS / path
-    d = json.loads(p.read_text(encoding="utf-8"))
-    return {a: {k: float(v) for k, v in r.items() if k.startswith("ratio_")} for a, r in d["arms"].items()}, sha256_file(p)
+    if not cfg.get("latency_sha256"):
+        raise SystemExit("refusing --latency: the ABAB JSON of this split is not pinned (pin-only commit first)")
+    sha = sha256_file(p)
+    if sha != cfg["latency_sha256"]:
+        raise SystemExit(f"{p}: sha256 != the ABAB pin")
+    return validate_latency(json.loads(p.read_text(encoding="utf-8")), cfg, manifest_ids), sha
 
 
 # --------------------------------------------------------------------------------------------------- run
@@ -461,7 +607,10 @@ def forge_metrics(res: Mapping[str, Any]) -> dict[str, float]:
             m |= {f"{c}__{kk}__d": float(t["delta"]), f"{c}__{kk}__lo": float(t["ci95_lo"]),
                   f"{c}__{kk}__p_holm": float(t["p_holm"])}
     for a, e in res["operating_points"].items():
-        for k in ("t_eq", "f1_mean", "recall_small", "recall_large", "fp_per_frame", "AP"):
+        keys = ("t_eq", "f1_mean", "recall_small", "recall_large", "fp_per_frame", "AP")
+        if a != BASE:
+            keys += ("fp_sum_minus_cap",) + (("t_eq_prefix49",) if res.get("n_prefix") else ())
+        for k in keys:
             v = e.get(k)
             m[f"{a}_{k}"] = math.nan if v is None else float(v)
     return m
@@ -505,25 +654,24 @@ def cmd_run(args: argparse.Namespace) -> int:
     t0 = time.time()
     cfg = SPLITS[args.split]
     git_sha, dirty = git_state(WS)
-    if args.mode != "disabled":
-        require_clean(dirty, "analysis (the analysis code must be committed first: R3)")
+    gate_run(cfg, args.mode, dirty)                     # before any input is read (audit #35 obs. 1)
     items = manifest_items(cfg)
     ids = [it["image_id"] for it in items]
+    lat, lat_sha = load_latency(args.latency, cfg, ids)
     frames, prov_arms = load_arms(cfg, ids)
     base, base_t, prov_base = load_base(cfg, items)
-    lat, lat_sha = load_latency(args.latency)
     arm_recs = {a: [f["arms"][a] for f in frames] for a in ARMS}
     sel = selection_summary(frames, ARMS)
-    from roadobs.method import g_maps as GM
-
-    res = analyze_core(base, base_t, arm_recs, GM.cal_grid(), [it["seq_id"] for it in items], sel, lat=lat)
+    grid = split_grid(cfg)
+    res = analyze_core(base, base_t, arm_recs, grid, [it["seq_id"] for it in items], sel, lat=lat,
+                       n_prefix=N_PREFIX if len(grid) > N_PREFIX else None)
     sanity = {k: res[k if k != "n_seq" else "n_sequences"] == cfg[k] for k in ("n_frames", "n_seq", "n_small", "cap")}
     if not all(sanity.values()):
         raise SystemExit(f"sanity against the rule failed: {sanity}")
     out = {"hypothesis": HYP, "step": STEP, "rule_commit": RULE_COMMIT, "split": args.split, "role": cfg["role"],
            "git_sha": git_sha, "git_dirty": dirty, "script_sha256": sha256_file(Path(__file__).resolve()),
            "g2_analyze_sha256": sha256_file(WS / "scripts/method_g2_analyze.py"),
-           "d1_analysis_sha256": sha256_file(WS / "src/roadobs/d1_analysis.py"),
+           "d1_analysis_sha256": sha256_file(WS / "src/roadobs/d1_analysis.py"), "grid_name": cfg["grid"],
            "inputs": {"arms": prov_arms, "base": prov_base, "latency_sha256": lat_sha}, "n_manifest": len(ids),
            "sanity": sanity, **res, "seconds": round(time.time() - t0, 1)}
     p = WS / OUT_DIR / f"METHOD-{HYP}-{args.split}.json"
@@ -579,20 +727,27 @@ def _synth_frame(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.n
     return lbl, s.astype(np.float32), near
 
 
-def _synth(n_seq: int, per_seq: int, seed: int, t_star: float = T_STAR_SYNTH
-           ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], list[float]]:
-    """Baseline raw records at ``t*`` + calibrated-scale arm records on the 49-threshold grid."""
+HI_SHIFT: Final[float] = 7.0        # "hi" map = ref + 7: FP far above cap at t = 4, t_eq = 9.0 on arm_grid()
+
+
+def _synth(n_seq: int, per_seq: int, seed: int, t_star: float = T_STAR_SYNTH, ext: bool = False
+           ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], list[float], dict[str, list[dict[str, Any]]]]:
+    """Baseline raw records at ``t*`` + calibrated-scale arm records on the 49-threshold grid; with ``ext`` also the
+    same maps (+ ``hi``) on the 101-threshold ``arm_grid()``, each through its own ``make_record`` call."""
     from scipy import ndimage
 
     from roadobs.frame_records import make_record
     from roadobs.method import g_maps as GM
+    from roadobs.method import grid_v01c as GV
 
     grid = GM.cal_grid()
+    grid_x = GV.arm_grid()
     rng = np.random.default_rng(seed)
     rows = np.arange(G2A.H, dtype=np.float64)[:, None]
     bump = np.clip((40.0 - rows) / 28.0, -1.0, 1.0)            # +1 far rows .. -1 near rows
     base: list[dict[str, Any]] = []
     maps: dict[str, list[dict[str, Any]]] = {k: [] for k in ("ref", "pos", "zero", "rev", "bad", "lo", "kill_large")}
+    maps_x: dict[str, list[dict[str, Any]]] = {k: [] for k in (*maps, "hi")} if ext else {}
     for q in range(n_seq):
         for j in range(per_seq):
             lbl, s, near = _synth_frame(rng)
@@ -604,8 +759,40 @@ def _synth(n_seq: int, per_seq: int, seed: int, t_star: float = T_STAR_SYNTH
                     "bad": ref - 12.0 * near, "lo": ref - 30.0, "kill_large": ref + 1.6 * bump - 12.0 * big}
             for k, c in cand.items():
                 maps[k].append(make_record(c, lbl, grid, image_id=iid, seq_id=sid, exact_ap=False))
+            if ext:
+                for k, c in (cand | {"hi": ref + HI_SHIFT}).items():
+                    maps_x[k].append(make_record(c, lbl, grid_x, image_id=iid, seq_id=sid, exact_ap=False))
             base.append(make_record(s, lbl, [t_star], image_id=iid, seq_id=sid, exact_ap=False))
-    return base, maps, grid
+    return base, maps, grid, maps_x
+
+
+def _strip(rec: Mapping[str, Any], n_thr: int | None = None) -> str:
+    """Record without its wall-clock field (and cut to the first ``n_thr`` thresholds), for exact comparison."""
+    r = {k: v for k, v in rec.items() if k != "record_cpu_ms"}
+    if n_thr is not None:
+        r["seg"] = r["seg"][:n_thr]
+    return json.dumps(r, sort_keys=True, allow_nan=True)
+
+
+def _cut(recs: Sequence[Mapping[str, Any]], n_thr: int) -> list[dict[str, Any]]:
+    return [{**r, "seg": r["seg"][:n_thr]} for r in recs]
+
+
+def _lat_doc(ids: Sequence[str], seed: int = 3) -> dict[str, Any]:
+    """A valid V-01c-2b-3 ABAB JSON on synthetic samples (format test only)."""
+    rng = np.random.default_rng(seed)
+    n = int(LAT_PROTOCOL["n_frames"])
+    arms: dict[str, Any] = {}
+    for k, a in enumerate(LAT_ARMS_ALLOWED):
+        sa = [float(v) for v in 7300.0 + rng.normal(0, 40, n)]
+        sb = [float(v) for v in (7300.0 * (1.1 - 0.2 * k)) + rng.normal(0, 40, n)]
+        (a50, a95), (b50, b95) = _pct(sa), _pct(sb)
+        arms[a] = {"samples_a_ms": sa, "samples_b_ms": sb, "p50_a_ms": a50, "p95_a_ms": a95, "p50_b_ms": b50,
+                   "p95_b_ms": b95, "ratio_p50": b50 / a50, "ratio_p95": b95 / a95}
+    return {"step": LAT_STEP, "protocol": json.loads(json.dumps(LAT_PROTOCOL)),
+            "manifest_sha256": SPLITS["dev-real"]["manifest_sha256"], "frame_ids": list(ids[:n]),
+            "worker_git_sha": "0" * 40, "worker_git_dirty": False, "device": "cuda:0 NVIDIA H200-17C",
+            "code_sha256": {**CORE_SHA256, DRIVER: "d" * 64}, "arms": arms}
 
 
 def _assign(maps: Mapping[str, list[dict[str, Any]]], **over: str) -> dict[str, list[dict[str, Any]]]:
@@ -642,12 +829,53 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
     checks["devreal_base_and_manifest_pins"] = (sha256_file(WS / real["base_path"]) == real["base_sha256"] and
                                                 sha256_file(WS / real["manifest"]) == real["manifest_sha256"] and
                                                 sha256_file(WS / syn["manifest"]) == syn["manifest_sha256"])
-    checks["producer_pins_eq_files"] = all(sha256_file(WS / p) == s for p, s in PRODUCER_SHA256.items())
+    # arm modules + grid pinned against the working tree; the DEV-synth driver against its worker commit (the DEV-real
+    # driver of V-01c-2b-2' replaces the file, AMD-METHOD-V-01c-3b)
+    drv = subprocess.run(["git", "show", f"{DEVSYNTH_DRIVER_COMMIT}:./{DRIVER}"], cwd=WS, capture_output=True,
+                         check=True).stdout
+    checks["producer_pins_eq_files"] = (all(sha256_file(WS / p) == s for p, s in CORE_SHA256.items()) and
+                                        sha256_file(WS / "src/roadobs/method/grid_v01c.py") == GRID_V01C_SHA256 and
+                                        hashlib.sha256(drv).hexdigest() == PRODUCER_SHA256[DRIVER])
     try:
         load_arms(real, [])
         checks["devreal_unpinned_refused"] = False
     except SystemExit:
         checks["devreal_unpinned_refused"] = True
+    try:
+        producer_pins(real)
+        checks["devreal_driver_unpinned_refused"] = False
+    except SystemExit:
+        checks["devreal_driver_unpinned_refused"] = True
+    checks["split_grids"] = (split_grid(syn) == list(grid) and len(split_grid(real)) == 101 and
+                             split_grid(real)[:N_PREFIX] == list(grid) and len(grid) == N_PREFIX)
+    # gate_run truth table (audit #35 obs. 1): decisive = online + clean only; informative disabled may be dirty
+    gates = {}
+    for role_cfg, mode, dirty in ((real, "online", False), (real, "disabled", False), (real, "offline", False),
+                                  (real, "online", True), (real, "online", None), (syn, "disabled", True),
+                                  (syn, "online", True), (syn, "online", False)):
+        try:
+            gate_run(role_cfg, mode, dirty)
+            gates[f"{role_cfg['role']}|{mode}|{dirty}"] = "ok"
+        except SystemExit:
+            gates[f"{role_cfg['role']}|{mode}|{dirty}"] = "refused"
+    info["gate_run"] = gates
+    checks["gate_run_truth_table"] = list(gates.values()) == ["ok", "refused", "refused", "refused", "refused", "ok",
+                                                              "refused", "ok"]
+    # operating point on the 101-point grid through the analyzer's own functions (audit #37 obs. 3)
+    gx = split_grid(real)
+    fp_mono = np.asarray([max(0.0, 30.0 - 2.0 * x) for x in gx])
+    fp_rise = np.asarray([v if not 6.0 <= x <= 7.0 else 27.0 for x, v in zip(gx, fp_mono)])
+    op = G2A.operating_point
+    dr = teq_diag(fp_rise, 26, gx, op(fp_rise, 26)[0], N_PREFIX)
+    checks["op101_real_functions"] = (
+        op(fp_mono[:N_PREFIX], 26)[0] == op(fp_mono, 26)[0] == gx.index(2.0) and
+        op(fp_mono[:N_PREFIX], 10) == (None, "INFEASIBLE") and gx[op(fp_mono, 10)[0]] == 10.0 and
+        op(fp_mono, 10)[1] == "OK" and gx[op(fp_rise, 26)[0]] == 7.5 and
+        dr["t_eq_prefix49"] == 2.0 and dr["t_eq_moved_by_extension"] and dr["grid_step_at_t_eq"] == 0.5 and
+        dr["fp_prev_minus_cap"] == 1 and
+        not teq_diag(fp_mono, 26, gx, op(fp_mono, 26)[0], N_PREFIX)["t_eq_moved_by_extension"] and
+        "t_eq_prefix49" not in teq_diag(fp_mono[:N_PREFIX], 26, grid, op(fp_mono[:N_PREFIX], 26)[0], N_PREFIX))
+    info["op101_rise"] = dr
     info["worker_diff"] = code_free_diff(sorted({w["worker_git_sha"] for w in wj}))
     checks["real_worker_diff_code_free"] = len(info["worker_diff"]) == 3 and all("/coord/" in f or f.startswith("coord/")
                                                                                 for f in info["worker_diff"])
@@ -700,7 +928,7 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
     checks["claim_family_sizes"] = [len(v["pairs"]) * len(v["stats"]) for v in CLAIMS.values()] == [2, 2, 8, 4]
     # ---- synthetic records through the official instancer / segment metrics
     t_star = T_STAR_SYNTH
-    base, maps, grid = _synth(24, 2, seed=7, t_star=t_star)
+    base, maps, grid, maps_x = _synth(24, 2, seed=7, t_star=t_star, ext=True)
     seq = [r["seq_id"] for r in base]
     n_f = len(base)
     comps = build_comps(base)
@@ -749,6 +977,47 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
                              rD["summary"]["C4_vs_uniform"] == "GRID_EDGE" and rD["summary"]["C2_efficiency"] != "GRID_EDGE")
     rE = analyze_core(base, 0, _assign(maps), grid, seq, _sel(voi_K18=30.0), n_boot=200, check_official=False)
     checks["E_cost_ineligible_fails"] = rE["summary"]["C2_efficiency"] == "FAIL"
+    # scenario F: the same maps on the 101-point arm_grid() (AMD-METHOD-V-01c-3a): prefix bit-identical, same verdicts
+    gx = split_grid(real)
+    checks["F_prefix_records_bit_identical"] = all(
+        _strip(rx, N_PREFIX) == _strip(r) for k in maps for r, rx in zip(maps[k], maps_x[k]))
+    rF = analyze_core(base, 0, _assign(maps_x), gx, seq, _sel(), n_boot=400, n_prefix=N_PREFIX)
+    opA, opF = rA["operating_points"], rF["operating_points"]
+    checks["F_same_t_eq_and_tests_as_49"] = (
+        rF["summary"] == rA["summary"] and rF["grid"] == [-2.0, 48.0, 101] and
+        all(opF[a]["t_eq"] == opA[a]["t_eq"] and opF[a]["t_eq_prefix49"] == opA[a]["t_eq"] and
+            opF[a]["status_prefix49"] == opA[a]["status"] and opF[a]["t_eq_moved_by_extension"] is False for a in ARMS) and
+        json.dumps(rF["claims"], sort_keys=True) == json.dumps(rA["claims"], sort_keys=True))
+    # scenario G: an arm infeasible at t = 4 (uniform_K18 = ref + 7) is GRID_EDGE on 49 and gets t_eq = 9.0 on 101
+    rG49 = analyze_core(base, 0, {**_assign(maps), "uniform_K18": _cut(maps_x["hi"], N_PREFIX)}, grid, seq, _sel(),
+                        n_boot=200, check_official=False)
+    rG = analyze_core(base, 0, _assign(maps_x, uniform_K18="hi"), gx, seq, _sel(), n_boot=200, n_prefix=N_PREFIX)
+    uG = rG["operating_points"]["uniform_K18"]
+    info["G"] = {"uniform_K18": {k: uG.get(k) for k in ("status", "t_eq", "status_prefix49", "t_eq_prefix49",
+                                                        "fp_sum_minus_cap", "fp_prev_minus_cap", "grid_step_at_t_eq")},
+                 "C4_49": rG49["summary"]["C4_vs_uniform"], "C4_101": rG["summary"]["C4_vs_uniform"]}
+    checks["G_infeasible_49_feasible_101"] = (
+        rG49["operating_points"]["uniform_K18"]["status"] == "INFEASIBLE" and
+        rG49["summary"]["C4_vs_uniform"] == "GRID_EDGE" and uG["status"] == "OK" and uG["t_eq"] == 9.0 and
+        uG["status_prefix49"] == "INFEASIBLE" and uG["t_eq_moved_by_extension"] is True and
+        uG["fp_sum_minus_cap"] <= 0 < uG["fp_prev_minus_cap"] and uG["grid_step_at_t_eq"] == 0.5 and
+        rG["summary"]["C4_vs_uniform"] != "GRID_EDGE")
+    try:
+        analyze_core(base, 0, _assign(maps_x), grid, seq, _sel(), n_boot=50, check_official=False)
+        wrong_grid = False
+    except AssertionError:
+        wrong_grid = True
+    try:
+        analyze_core(base, 0, _assign(maps_x), [g + 0.01 for g in gx], seq, _sel(), n_boot=50, check_official=False,
+                     n_prefix=N_PREFIX)
+        wrong_prefix = False
+    except ValueError:
+        wrong_prefix = True
+    checks["F_grid_mismatch_refused"] = wrong_grid and wrong_prefix
+    fm = forge_metrics(rG)
+    checks["F_forge_metrics_prefix_keys"] = (fm["uniform_K18_t_eq_prefix49"] != fm["uniform_K18_t_eq_prefix49"] and
+                                             fm["uniform_K18_t_eq"] == 9.0 and "base_t_eq_prefix49" not in fm and
+                                             "voi_K41_t_eq_prefix49" not in forge_metrics(rA))
     # ---- shard loader on synthetic shards (tempdir) + mutations
     from roadobs.frame_records import write_shard
     from roadobs.tracking import ContractError, Provenance
@@ -802,6 +1071,79 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
         checks["loader_mutations_caught"] = all(res_m.values())
         info["loader_mutations"] = res_m
         checks["loader_clean_passes"] = not caught(lambda: check_arm_shards([sh0, sh1], syn, ids, check_git=False))
+        # ---- DEV-real shard headers: arm_grid, R1 a-e, producer incl. grid_v01c + the (future) DEV-real driver pin
+        real_p = {**real, "producer_sha256": {**real["producer_sha256"], DRIVER: "d" * 64}}
+        hx = {"manifest_sha256": real["manifest_sha256"], "cal_thresholds": gx,
+              "code_sha256": dict(real_p["producer_sha256"]), "R1_ok": {k: True for k in "abcde"}}
+        rx0, rx1 = {**sh0, **hx}, {**sh1, **hx}
+        mx = {"driver_unpinned": lambda: check_arm_shards([rx0, rx1], real, ids, check_git=False),
+              "r1_e_missing": lambda: check_arm_shards([{**rx0, "R1_ok": {k: True for k in "abcd"}},
+                                                        {**rx1, "R1_ok": {k: True for k in "abcd"}}], real_p, ids,
+                                                       check_git=False),
+              "grid_49_on_real": lambda: check_arm_shards([{**rx0, "cal_thresholds": grid}, {**rx1, "cal_thresholds": grid}],
+                                                          real_p, ids, check_git=False),
+              "grid_v01c_sha": lambda: check_arm_shards(
+                  [{**r, "code_sha256": {**hx["code_sha256"], "src/roadobs/method/grid_v01c.py": "0" * 64}} for r in (rx0, rx1)],
+                  real_p, ids, check_git=False),
+              "core_pin_swapped": lambda: check_arm_shards(
+                  [rx0, rx1], {**real_p, "producer_sha256": {**real_p["producer_sha256"],
+                                                             "src/roadobs/method/fusion.py": "0" * 64}}, ids, check_git=False),
+              "arm_grid_on_synth": lambda: check_arm_shards([{**sh0, "cal_thresholds": gx}, {**sh1, "cal_thresholds": gx}],
+                                                            syn, ids, check_git=False)}
+        res_x = {k: caught(f) for k, f in mx.items()}
+        info["devreal_loader_mutations"] = res_x
+        checks["devreal_loader_mutations_caught"] = all(res_x.values())
+        checks["devreal_loader_clean_passes"] = not caught(lambda: check_arm_shards([rx0, rx1], real_p, ids, check_git=False))
+        # ---- ABAB latency JSON: format + recomputation from samples + sha pin (audit #35 obs. 2)
+        real_ids = [it["image_id"] for it in manifest_items(real)]
+        ld = _lat_doc(real_ids)
+        got_lat = validate_latency(ld, real, real_ids)
+        checks["latency_valid_recomputed"] = (set(got_lat) == set(LAT_ARMS_ALLOWED) and all(
+            got_lat[a]["ratio_p50"] == ld["arms"][a]["ratio_p50"] for a in got_lat) and
+            got_lat["voi_K41"]["ratio_p50"] > 1.0 > got_lat["voi_K18"]["ratio_p95"])
+
+        def lmut(f: Any) -> dict[str, Any]:
+            d = json.loads(json.dumps(ld))
+            f(d)
+            return d
+
+        def _set(path: tuple[str, ...], v: Any) -> Any:
+            def f(d: dict[str, Any]) -> None:
+                for k in path[:-1]:
+                    d = d[k]
+                d[path[-1]] = v
+            return f
+
+        a0 = ld["arms"]["voi_K41"]
+        lm = {"step": _set(("step",), "V-01c-2b-2"), "frames_199": _set(("protocol", "n_frames"), 199),
+              "warmup_29": _set(("protocol", "n_warmup"), 29), "repeats_5": _set(("protocol", "n_repeats"), 5),
+              "order_abba": _set(("protocol", "order"), "ABBA"), "no_sync": _set(("protocol", "cuda_synchronize"), False),
+              "threads_4": _set(("protocol", "torch_num_threads"), 4),
+              "omp_16": _set(("protocol", "env_threads", "OMP_NUM_THREADS"), "16"),
+              "baseline_other": _set(("protocol", "baseline"), "uem_dd_z1_fp16"),
+              "no_deploy_cpu": _set(("protocol", "deploy_cpu_included"), False),
+              "manifest": _set(("manifest_sha256",), "0" * 64),
+              "frames_order": _set(("frame_ids",), real_ids[1:201]),
+              "dirty": _set(("worker_git_dirty",), True), "cpu_device": _set(("device",), "cpu"),
+              "core_sha": _set(("code_sha256", "src/roadobs/method/arms.py"), "0" * 64),
+              "band_missing": lambda d: d["arms"].pop("band"),
+              "unknown_arm": _set(("arms", "sahi"), a0),
+              "ratio_edited": _set(("arms", "voi_K41", "ratio_p50"), a0["ratio_p50"] * 0.9),
+              "p95_edited": _set(("arms", "voi_K18", "p95_b_ms"), ld["arms"]["voi_K18"]["p95_b_ms"] - 1.0),
+              "samples_199": _set(("arms", "voi_K41", "samples_b_ms"), a0["samples_b_ms"][:199]),
+              "sample_nan": _set(("arms", "band", "samples_a_ms"), [math.nan] + ld["arms"]["band"]["samples_a_ms"][1:]),
+              "sample_neg": _set(("arms", "band", "samples_b_ms"), [-1.0] + ld["arms"]["band"]["samples_b_ms"][1:])}
+        res_l = {k: caught(lambda f=f: validate_latency(lmut(f), real, real_ids)) for k, f in lm.items()}
+        info["latency_mutations"] = res_l
+        checks["latency_mutations_caught"] = all(res_l.values())
+        lp = tdp / "abab.json"
+        lp.write_text(json.dumps(ld), encoding="utf-8")
+        lsha = sha256_file(lp)
+        lat_ok, lat_sha = load_latency(str(lp), {**real, "latency_sha256": lsha}, real_ids)
+        checks["latency_pin"] = (caught(lambda: load_latency(str(lp), real, real_ids)) and
+                                 caught(lambda: load_latency(str(lp), {**real, "latency_sha256": "0" * 64}, real_ids)) and
+                                 caught(lambda: load_latency(str(lp), syn, real_ids)) and lat_sha == lsha and
+                                 lat_ok == got_lat and load_latency(None, real, real_ids) == (None, None))
         # ---- Forge upload end to end (ForgeRun disabled, no network) + guards
         out = {"role": "informative", "script_sha256": "s" * 64, "inputs": {"x": 1}, "n_manifest": n_f, **rA}
         op = tdp / "out.json"
@@ -837,8 +1179,9 @@ def main() -> int:
     sub.add_parser("self-test").set_defaults(fn=cmd_self_test)
     r = sub.add_parser("run")
     r.add_argument("--split", required=True, choices=tuple(SPLITS))
-    r.add_argument("--latency", default=None, help="ABAB JSON of V-01c-2b-3 (arms -> ratio_p50 / ratio_p95)")
-    r.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
+    r.add_argument("--latency", default=None, help="sha-pinned ABAB JSON of V-01c-2b-3 (format: validate_latency)")
+    r.add_argument("--mode", default="online", choices=("online", "offline", "disabled"),
+                   help="the decisive split (dev-real) accepts only 'online'")
     r.add_argument("--agent", default="claude")
     r.set_defaults(fn=cmd_run)
     args = ap.parse_args()
