@@ -687,3 +687,35 @@
 - **Driverul:** self-test **40/40** (~39 s) fără nicio modificare (`analyzer_driver_pin_none_or_self` trece pe starea fixată).
 - **Integritate:** 0 cadre DEV-real, 0/20 configurații. `verify_hashes` OK (`cf71407d…` / `c30e5983…`). Joburile DEV-real pornesc de pe acest commit, pe arbore curat.
 - **Constrângere pe durata rulării (`code_free_diff`):** între commit-urile worker-ilor celor 4 shard-uri nu are voie să apară nicio modificare de cod (`scripts/`, `src/`, …). Deci codul ABAB (V-01c-2b-3) **nu se comite** cât timp un shard DEV-real e `pending` / `running`; doar `coord/`.
+
+## AMD-METHOD-V-01c-2b-3 (2026-12-17, Claude Opus `xhigh`, iter #41): driverul ABAB al brațelor desfășurate singure pe DEV-real, comis înaintea jobului de latență
+- **Stare:** pre-declarat; de ratificat Gemini + Astra. Aplică §Latență din AMD-METHOD-V-01c-3, în formatul fixat de AMD-METHOD-V-01c-3b. Regula H-v1, analizorul, driverul brațelor și modulele brațelor **nu se schimbă**.
+- **Shard-urile DEV-real sunt gata** (citit doar integritatea): 4/4 joburi `done`, exit 0, `all_ok`, R1 a–e `True`, `worker_git_dirty = false`. Commit-urile worker-ilor sunt `f229bb3` (shard 0) și `5b1140a` (1–3), cu diff doar în `coord/`. Forge: `j9jfflq1`, `0siv977i`, `x8nrhi7g`, `uhbpz33y`. Commit-ul de cod de aici vine după shard-ul 3, deci `code_free_diff` dintre worker-i nu e atins.
+- **Cod:**
+  - `scripts/method_v01c_abab.py` (nou, sha `ed98e318…`, self-test **25/25**, ~50 s pe CPU), mutații de cod **6/6** prinse;
+  - `src/roadobs/profiling.py` `96603eb0…`: `ABABResult` expune `samples_a_ms` / `samples_b_ms` pe repetare. Adăugare compatibilă, cu câmpuri cu valoare implicită; `selftest`-ul modulului verifică faptul că eșantioanele reproduc statisticile. Fișierul nu e fixat nicăieri.
+- **Protocolul** = `method_v01c_analyze.LAT_PROTOCOL`, verificat egal în self-test. Un singur job, câte un `abab_compare` pe braț, cu A recronometrat lângă fiecare braț. Ordinea: `voi_K41`, `voi_K18`, `band` (C1 / C2), apoi `uniform_K41` (informativ). 30 de cadre de warm-up, apoi primele 200 de cadre ale manifestului, în ordine, citite fără etichete.
+  - **A** = `UEMDDRunner.score` (`test_step` upstream, `z = 1`, 45 de ferestre, verificat la fiecare apel) + harta llr adusă în memoria host-ului.
+  - **B** = brațul singur, fără etichetă: `coarse_pass`, `zoomed_input`, `coarse_context`, `select_arms((braț,))`, `arm_maps`. Sunt funcțiile din `process_frame`, în aceeași ordine, cu harta fuzionată pe host. `deploy_cpu_ms` intră în timp. Pe fiecare apel se verifică `4 + K ≤ 45` și costul (lista de costuri pe cadru intră în JSON).
+  - **Thread-uri:** `job` pornește worker-ul cu `OMP / MKL / OPENBLAS_NUM_THREADS = 8` în mediu (înaintea încărcării numpy / torch), iar worker-ul apelează `torch.set_num_threads(8)`. Ambele se verifică, altfel refuz. `cv2.getNumThreads()` doar se înregistrează: nu face parte din protocol.
+  - **Precizare:** în A, aducerea hărții pe host (~ms la 7–22 s pe cadru) e adăugată pentru simetrie: A și B se termină amândouă cu harta nativă în host, adică intrarea evaluatorului.
+- **Paritate înaintea oricărei cronometrări** (tot-sau-nimic): pe primele 2 cadre ale manifestului, B pentru fiecare braț măsurat trebuie să fie identic la bit cu același braț din `process_frame`: harta fuzionată, masca fină, costul și ferestrele. A trebuie să aibă exact 45 de ferestre. `process_frame` cere eticheta (brațul oracol + înregistrările), deci aceste 2 cadre se citesc cu etichetă, iar înregistrările se aruncă fără să fie citite. Un eșec ⇒ exit 2 și încercare `negative`.
+- **Acceptare:** `job` acceptă JSON-ul doar dacă `method_v01c_analyze.validate_latency` îl acceptă (percentilele și raporturile recalculate din eșantioane) și dacă trec verificările de aici: brațele = lista măsurată, paritatea, thread-urile, costurile ≤ 45 și pin-urile producătorului DEV-real = fișierele. Orice încercare fără un JSON validat se loghează pe Forge `negative` (`attempt-failed`). Așa nu se poate alege o măsurare favorabilă dintre mai multe încercări. `job` acceptă doar `--mode online` / `offline`.
+- **Forge:** stage `debug`. Se loghează doar timp, VRAM, cost și paritate (`blind_ok`), plus JSON-ul ca artefact și tabelul pe cadru (200 de rânduri). Numărătoarea 200/200 = cadrele protocolului.
+- **Cost estimat:** ~4 h dacă A ≈ 10 s pe cadru, ~7.5 h dacă A ≈ 22 s (cum a ieșit `lat_ms` pe D1 `z1-roi`). Jobul primește `--timeout-min 720`.
+- **Self-test, ce verifică:**
+  - pin-urile: protocolul / pasul / brațele = analizorul, `N_DD` = bugetul ferestrelor, manifestul, pin-urile producătorului = fișierele, iar o modificare e prinsă;
+  - tabelul de adevăr al thread-urilor; cadrele cronometrate = primele 200;
+  - eșantioanele brute din `abab_compare`;
+  - paritatea pe modelul-substitut la geometria reală, pe cele 4 brațe (costuri 45 / 22 / 5 / 44), cu 3 martori negativi prinși: alt fold doar în B, forward nedeterminist, hartă la 1 ulp cu aceleași ferestre;
+  - `measure_arm` cap-coadă pe substitut;
+  - JSON-ul acceptat de analizor, cu 12 mutații refuzate;
+  - upload-ul Forge și upload-ul `negative` cap-coadă pe `ForgeRun(mode="disabled")`, cu gărzile lor.
+- **Mutații de cod (6/6 prinse):** statisticile lui B luate din A, poarta de paritate scoasă, costuri neînregistrate, paritate doar pe cost, cadre decalate cu 1, thread-urile torch ignorate.
+- **Regresie:** analizorul **53/53**, driverul brațelor **40/40**, `profiling selftest` OK, `verify_hashes` OK (`cf71407d…` / `c30e5983…`).
+- **Integritate:** 0 statistici de rezultat citite, 0/20 configurații. Am citit doar `result.json`-urile cozii, `worker-*.json`, liniile R1 / progres / `Logged to Forge` din loguri, sumarul Forge orb al shard-ului 0 (timp / cost) și `lat_ms` (cheie de timp) din baseline-ul `z1-roi`.
+- **Pașii următori:**
+  1. jobul ABAB (P1, prin coadă);
+  2. commit-ul de pin al shard-urilor DEV-real (audit #39 obs. 1–2), care se poate face cât rulează ABAB-ul: worker-ul verifică arborele doar la pornire, iar `job` cere arbore curat abia la upload;
+  3. pin-ul JSON-ului ABAB, după job;
+  4. `method_v01c_analyze.py run --split dev-real --mode online --latency <JSON>`.

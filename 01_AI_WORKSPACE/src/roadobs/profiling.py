@@ -128,6 +128,9 @@ class ABABResult:
     vram_b: VramStats
     paired_diff_p50_ms: float       # median over frames of (B - A), pooled over repeats
     order: str
+    # raw timed samples per repeat, frame order (V-01c-2b-3: the analyzer recomputes the percentiles from them)
+    samples_a_ms: list[list[float]] = field(default_factory=list, repr=False)
+    samples_b_ms: list[list[float]] = field(default_factory=list, repr=False)
 
     @property
     def ratio_p50(self) -> float:
@@ -291,6 +294,8 @@ def abab_compare(
     vram_a, vram_b = VramStats(budget_gib=budget_gib), VramStats(budget_gib=budget_gib)
     per_a: list[LatencyStats] = []
     per_b: list[LatencyStats] = []
+    raw_a: list[list[float]] = []
+    raw_b: list[list[float]] = []
     diffs: list[float] = []
     ctx = torch.inference_mode() if inference_mode else contextlib.nullcontext()
 
@@ -318,6 +323,8 @@ def abab_compare(
                 diffs.append(tb - ta)
             per_a.append(LatencyStats.from_samples(sa))
             per_b.append(LatencyStats.from_samples(sb))
+            raw_a.append(sa)
+            raw_b.append(sb)
 
     def med(stats: list[LatencyStats]) -> LatencyStats:
         return LatencyStats(
@@ -328,7 +335,8 @@ def abab_compare(
         )
 
     return ABABResult(a=med(per_a), b=med(per_b), per_repeat_a=per_a, per_repeat_b=per_b, vram_a=vram_a,
-                      vram_b=vram_b, paired_diff_p50_ms=float(np.median(diffs)), order=order)
+                      vram_b=vram_b, paired_diff_p50_ms=float(np.median(diffs)), order=order,
+                      samples_a_ms=raw_a, samples_b_ms=raw_b)
 
 
 # --------------------------------------------------------------------------------------
@@ -348,6 +356,10 @@ def _selftest() -> dict[str, Any]:
         raise AssertionError(f"ABAB selftest: expected ratio ~2, got {res.ratio_p50:.3f}")
     if res.vram_a.peak_alloc_bytes != 0 or len(res.per_repeat_b) != 3:
         raise AssertionError("ABAB selftest: CPU path should not report VRAM / wrong repeat count")
+    if not (len(res.samples_a_ms) == len(res.samples_b_ms) == 3 and all(len(s) == 20 for s in res.samples_b_ms)
+            and all(LatencyStats.from_samples(s) == p for s, p in zip(res.samples_a_ms, res.per_repeat_a))
+            and all(LatencyStats.from_samples(s) == p for s, p in zip(res.samples_b_ms, res.per_repeat_b))):
+        raise AssertionError("ABAB selftest: raw samples do not reproduce the per-repeat statistics")
     single = profile_single(lambda x: torch.ones(64, 64) @ torch.ones(64, 64), [0], device="cpu", n_warmup=2,
                             n_frames=10)
     gflops = count_gflops(lambda: torch.ones(64, 64) @ torch.ones(64, 64))
