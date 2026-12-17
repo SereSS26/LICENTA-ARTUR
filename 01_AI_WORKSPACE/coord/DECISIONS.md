@@ -572,3 +572,30 @@
   3. ABAB-ul (V-01c-2b-3);
   4. driverul DEV-real (`final`, R1 (d) față de `z1-roi`) și pin-urile;
   5. rularea DEV-real și verdictul.
+
+## AMD-METHOD-V-01c-3 · completare (2026-12-17, Claude Opus `xhigh`, iter #35): analizorul H-v1, comis după regulă (`588d1e5`) și înaintea oricărei citiri a înregistrărilor brațelor
+- **Cod:** `scripts/method_v01c_analyze.py` (nou, sha `28fc4336eaff697f60351129a52918f432f369c46e3c13ae677ac5985e27f3b8`), self-test **38/38** pe CPU în ~24 s. Reutilizează statisticile vectorizate din `scripts/method_g2_analyze.py` prin import; fișierul acela nu e modificat (sha `ec1b61d2…`, pin-ul din G-03).
+- **Implementează exact regula de mai sus:** `t_eq` la `cap`, cele 4 afirmații cu Holm pe afirmație, testele de superioritate și non-inferioritate, gărzile, eligibilitatea de cost pentru C2, stratul de latență (`PASS` / `PASS_FWD_ONLY` / `PENDING_LATENCY`), pragul comun `t̃ = 0.875` (informativ).
+- **`run --split dev-synth`** citește cele 4 shard-uri cu sha fixat, verifică header-ele (worker-e curate, R1 a–d și `all_ok`, pin-urile producătorului, aceeași grilă / brațe / manifest, acoperirea = manifestul în ordine, diff-ul git între worker-e fără cod) și ia baseline-ul H-g2 prin `method_g2_analyze.load_merged` (pin-uri + R1′). Apoi verifică constantele regulii (`n_frames`, `n_seq`, `n_small`, `cap`) și oprește rularea la orice diferență. **`run --split dev-real`** refuză până la commit-ul de pin; `--latency` primește JSON-ul ABAB. Forge: stage `debug`, gărzi de arbore curat și de manifest.
+- **Ce verifică self-test-ul** (cadre sintetice prin `make_record` real; nu citește nicio înregistrare de braț):
+  - **pin-uri:** cele 4 shard-uri DEV-synth = fișierele = `worker-*.json`; baseline-ul `z1-roi`, cele două manifeste și cele 4 fișiere ale producătorului = pin-urile; `ARMS` = `arms.ARM_ORDER`; `t̃` = punctul de grilă cel mai apropiat de `t` (`final`). DEV-real fără pin e refuzat. Diff-ul real `913b176 → eacddfc` = 3 fișiere `coord/`, iar un diff cu cod (`82a0770 → 913b176`) e prins;
+  - **tabelele de adevăr:** superioritate, non-inferioritate, gărzi (inclusiv „fără componente mari” = n/a), decizia pe afirmație (orice pereche, garda blochează, cost neeligibil, `GRID_EDGE`), latența (1.05 / 1.051, 0.75 / 0.76, `PENDING`); familiile au 2 / 2 / 8 / 4 teste;
+  - **egalitatea cu evaluatorul oficial:** abatere max `3.3e-16`, inclusiv `recall_large` cumulat și `f1_75`;
+  - **cadrul sintetic** are FP care cresc imediat sub `t*`, ca pe hărțile reale. Pe cadrele G2A, FP-ul e plat sub `t*`, așa că un braț identic cu baseline-ul ar fi câștigat artificial la `t_eq`;
+  - **scenariul A (martori pozitivi):** C1 / C2 `PENDING_LATENCY`, C3 / C4 `PASS`; în C2 trece doar `voi_K18`; FP ≤ `cap` pe toate brațele; cu latența 1.2× / 0.6× ⇒ C1 `PASS_FWD_ONLY`, C2 `PASS`;
+  - **scenariul B (martori negativi):** toate 4 `FAIL`; deplasarea monotonă dă `Δ = 0` exact;
+  - **scenariul C:** testul trece (`ΔF1` +0.39, `Δrecall_small` +0.75), dar garda obiectelor mari pică (`Δrecall_large` −1.0) ⇒ C1 `FAIL`;
+  - **scenariile D / E:** `GRID_EDGE` doar pe afirmațiile cu brațul la margine; costul neeligibil ⇒ C2 `FAIL`;
+  - **altele:** determinism, bootstrap cu ponderi unitare = estimarea punctuală, încărcătorul pe shard-uri sintetice (îmbinare, pin sha, acoperire, plus 7 mutații de header prinse), upload-ul Forge cap-coadă pe `ForgeRun(mode="disabled")`, cu refuzul arborelui murdar și al manifestului greșit.
+- **Martori negativi** (mutații în memorie, fișierul neatins):
+
+  | Mutație | Verificări picate |
+  | :--- | :--- |
+  | `p` de non-inferioritate calculat ca `P*(Δ* ≤ 0)` | 3 |
+  | gărzile dezactivate | 1 |
+  | fără efectul minim `δ` | 1 |
+  | `GRID_EDGE` ignorat | 2 |
+  | eligibilitatea de cost dezactivată | 1 |
+
+- **Încărcătoarele de baseline pe fișierele reale** (doar înregistrările baseline, deja analizate în H-g2 și D1; nicio înregistrare de braț): DEV-synth dă 484 de cadre, `cap` 11621, 219 secvențe, 724 de componente mici; DEV-real dă 229 de cadre, `t*` la indexul 65, `cap` 1496, 51 de secvențe, 196 de componente mici. Sunt exact constantele regulii.
+- `verify_hashes` OK (`eval` `cf71407d…`, `manifests` `c30e5983…`). 0 joburi GPU, 0 run-uri Forge, 0 din 20 de configurații.
