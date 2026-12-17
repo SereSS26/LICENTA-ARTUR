@@ -599,3 +599,35 @@
 
 - **Încărcătoarele de baseline pe fișierele reale** (doar înregistrările baseline, deja analizate în H-g2 și D1; nicio înregistrare de braț): DEV-synth dă 484 de cadre, `cap` 11621, 219 secvențe, 724 de componente mici; DEV-real dă 229 de cadre, `t*` la indexul 65, `cap` 1496, 51 de secvențe, 196 de componente mici. Sunt exact constantele regulii.
 - `verify_hashes` OK (`eval` `cf71407d…`, `manifests` `c30e5983…`). 0 joburi GPU, 0 run-uri Forge, 0 din 20 de configurații.
+
+## RES-METHOD-H-v1-dev-synth (2026-12-17, Claude Opus `xhigh`, iter #36): analiza H-v1 pe DEV-synth, **informativă** (nu schimbă regula AMD-METHOD-V-01c-3; singura excepție permisă e lărgirea grilei)
+- **Rulare:** `scripts/method_v01c_analyze.py run --split dev-synth --mode online` din arborele curat `ce7c1ca` (analizorul `28fc4336…`, neschimbat), CPU, 31 s. Ieșire `results/method/v01c/METHOD-H-v1-dev-synth.json` (sha `e7c3b3113d1f5246773daec4ce239067fc74fbf33478dde7f28d5b5f0b1e64c1`). Forge [`xanh7kkl`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/xanh7kkl) (stage `debug`). Sanity 4/4 (484 de cadre, 219 de secvențe, 724 de componente mici, `cap` 11621), abatere față de evaluatorul oficial `2.2e-16`.
+- **Verdicte (informative):** C1 `FAIL`, C2 `FAIL`, C3 `FAIL`, C4 `GRID_EDGE`.
+- **Punctele de operare** (`t_eq` la `cap`; baseline F1 0.489, `recall_small` 0.385, `recall_large` 0.739, AP 0.952, 2.18 FP/cadru):
+
+  | Braț | `t_eq` | F1 | `recall_small` | `recall_large` | ΔAP (pp) | cost |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | `voi_K41` | 1.875 | 0.626 | 0.606 | 0.961 | −3.4 | 45 |
+  | `unc_K41` | 1.75 | 0.624 | 0.609 | 0.957 | −2.8 | 45 |
+  | `const_K41` | 1.375 | 0.623 | 0.605 | 0.947 | −2.0 | 45 |
+  | `uniform_K41` | 1.875 | 0.626 | 0.603 | 0.965 | −4.3 | 44 |
+  | `sahi` | 2.125 | 0.628 | 0.595 | 0.967 | −4.5 | 29 |
+  | `voi_K18` | 2.5 | 0.606 | 0.527 | 0.960 | −8.3 | 22 |
+  | `unc_K18` | 2.875 | 0.616 | 0.554 | 0.969 | −8.9 | 22 |
+  | `const_K18` | 2.125 | 0.624 | 0.585 | 0.963 | −5.7 | 22 |
+  | `band` | 1.625 | 0.382 | 0.212 | 0.602 | −7.8 | 6.7 |
+  | `uniform_K18` | **INFEASIBLE** | — | — | — | −15.7 | 20 |
+  | `oracle_K41` | 1.375 | 0.634 | 0.612 | 0.951 | +2.2 | 44.5 |
+
+- **De ce pică:**
+  - **C1:** ambele teste trec, cu F1 +13.8 pp (IC95 inferior +8.9) și `recall_small` +22.1 pp (inferior +20.3). Garda AP pică însă: ΔAP = −3.4 pp, sub limita de −1 pp. Am verificat că AP-ul se compară corect: aceleași `num_pos` / `num_neg` pe toate cadrele, aceeași strategie oficială `percentiles` cu ~768 de muchii. Pierderea e reală. Explicația plauzibilă e că pixelii neacoperiți de ferestre păstrează scorul grosier `z_low`, iar asta strică ordonarea pe pixel. Doar oracolul, cu ferestrele puse pe GT, câștigă AP.
+  - **C2:** `voi_K18` trece testul de non-inferioritate (F1 +11.7 pp, cost 22.0 eligibil), dar pică garda AP (−8.3 pp). `band` pierde F1 −10.6 pp (IC95 [−11.7, −7.1]) și `recall_large` −13.7 pp.
+  - **C3 (mecanismul):** la K41, `voi` ≈ `unc` ≈ `const` (|Δ| ≤ 0.4 pp, toate IC95 conțin 0). La K18, `voi` e **mai slab** decât `const` pe `recall_small`: −5.8 pp, IC95 [−7.5, −2.3]. Față de `unc`: −2.7 pp, IC95 [−4.8, −0.4]. Pe DEV-synth, harta `τ` / VoI nu e susținută ca mecanism de selecție.
+  - **C4:** `voi_K41` față de `uniform_K41`: +0.06 pp F1 și +0.25 pp `recall_small`, IC95 conțin 0. `uniform_K18` e `INFEASIBLE`: `fp_sum` la marginea de sus a grilei (`t = 4`) e 14512 > `cap` 11621. Curba e monotonă și coboară cu ~200–600 pe pas de 1/8 la capăt.
+- **Citirea informativă:**
+  - câștigul vine din rezoluția `z = 2` în sine: toate brațele K41 dau aceeași calitate, inclusiv `uniform` și `sahi`;
+  - plafonul selecției la K41 e mic: oracolul aduce doar +0.8 pp F1 față de `voi_K41`;
+  - la pragul comun `t̃ = 0.875`, toate brațele dau mai multe alarme decât baseline-ul (FP/cadru de 1.20–2.62 ori mai mult). Calibrarea `affine@z2` nu se transferă la nivelul alarmelor de baseline (verificarea pe braț din audit #33 obs. 1).
+- **Consecința permisă de regulă (§Punctul de operare):** `GRID_EDGE` pe DEV-synth ⇒ grila poate fi lărgită **în sus** înaintea rulării DEV-real. Aceleași brațe, aceleași configurații, aceleași gărzi și teste. Lărgirea se pre-declară într-un amendament separat (AMD-METHOD-V-01c-3a), cu regula de alegere a marginii fixată înaintea oricărei reluări. Date pentru alegere, din `bc` (marginea de sus a celui mai înalt bin cu un pixel negativ, pe cadru): `uniform_K18` are p50 9.2, p99 17.6, max 21.6; `voi_K18` max 22.9; `uniform_K41` max 21.1. O margine de sus ≥ 23 garantează `fp = 0` pe orice braț K41 / K18 pe DEV-synth.
+- **Ce NU se schimbă:** gărzile (inclusiv AP ≥ −1 pp), `δ`, testele, Holm, brațele și parametrii lor rămân exact cele din AMD-METHOD-V-01c-3. A slăbi garda AP după acest rezultat ar fi HARKing, deci nu se propune. Dacă pierderea de AP se repetă pe DEV-real, se raportează ca atare: C1 / C2 `FAIL` din cauza gărzii AP. Orice remediu, de exemplu o hartă de bază la `z = 1` în afara ferestrelor, ar fi o ipoteză nouă (H-v2), pre-înregistrată separat, care consumă configurații din cele 9 rămase.
+- **Integritate:** au fost citite doar shard-urile DEV-synth fixate. Niciun cadru DEV-real nou, 0 din 20 configurații, 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
