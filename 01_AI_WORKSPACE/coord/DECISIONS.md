@@ -526,3 +526,49 @@
   | `maps_equal` cu `allclose` | 2 |
   | garda de arbore curat dezactivată | 2 |
   | garda oarbă dezactivată | 1 |
+
+## AMD-METHOD-V-01c-3 (2026-12-17, Claude Opus `xhigh`, iter #35): regula de decizie H-v1, comisă înaintea oricărei statistici de rezultat a brațelor și înaintea oricărui cadru DEV-real
+- **Stare:** pre-declarat; de ratificat Astra + Gemini. Cele 4 shard-uri DEV-synth V-01c-2b-2 sunt `done` (exit 0, R1 a–d ok pe 8/8 cadre, Forge `4l40aal4`, `g9j3xedu`, `9eqvl2qu`, `8x9g51ny`). **Nicio înregistrare de braț n-a fost citită sau agregată:** am citit doar `result.json`-urile cozii, `worker-*.json`, liniile R1 / progres din loguri și sumarul Forge orb, plus sha-ul fișierelor. DEV-real necitit. Configurații: 0 din 20. Codul de analiză vine într-un commit separat, cu self-test sintetic, tot înaintea oricărei citiri (R3).
+- **Intrări fixate (audit #34 obs. 3):**
+  - **DEV-synth (informativ):** shard-urile brațelor `results/method/v01c/devsynth-arms/shard-0{0,1,2,3}of04.json.gz`, sha `253708ee612b94a045d2c4ac50edb309193cef5643452871cc73e9a711e3c7e0` / `150dd0fd98a92eb59d7afa96054959da1be3d9b2998f2cac6d2cb97b5fbe813f` / `fe9ad722e505cda00553b07925288734e8cba05833d43032726e80773e847148` / `6d17fa0b820aa70052b4ea4d7eb10783a73e26a43074c336789d4ca367137d6f` (= `worker-*.json`). Producătorul din header-ul `code_sha256` trebuie să fie `method_v01c_arms.py` `2b7cf6f8…`, `arms.py` `b1c3187a…`, `fusion.py` `0ea1874c…`, `value_maps.py` `e94297d0…`. Worker-e curate: `913b176` (shard 0) și `eacddfc` (shard-urile 1–3); diff-ul dintre ele are 3 fișiere, toate în `coord/`. Baseline = înregistrările `raw` la `t*` din H-g2 (sha `2d5ce29e…` / `19847890…`), deci `cap` = 11621.
+  - **DEV-real (decisiv):** manifestul `laf_train_g2_stride5_229.json` (`09fddecb…`). Baseline = înregistrările D1 `z1-roi` (`results/g2/d1/z1-roi/shard-00of01.json.gz`, sha `206b13348aa68c989d63f51eb1bae94612bf81142bbfab69b65d9aaf32e02122`, `t*` la indexul 65, paritatea D0 trecută pe 229/229), deci `cap` = `fp_sum0` D0 = 1496. Shard-urile brațelor DEV-real se fixează după rulare, printr-un commit care schimbă doar pin-urile, înaintea analizei.
+- **Baseline-ul** = UEM D-D oficial la `z = 1`, prag `t*`, cost 45 = `N_DD`.
+- **Punctul de operare** (audit #31 obs. 1, ca la D1 și H-g2): pentru fiecare braț, `t_eq` = cel mai mic prag din `cal_grid` (49 de praguri, [−2, 4], pas 1/8) cu `fp_sum ≤ cap` pe tot sufixul.
+  - `t_eq` la marginea de jos sau infezabil ⇒ **`GRID_EDGE`**: afirmațiile care conțin brațul nu primesc verdict; un amendament lărgește grila și reia rularea (aceleași brațe, aceleași configurații).
+  - Un `GRID_EDGE` pe DEV-synth permite lărgirea grilei înaintea rulării DEV-real. Nimic altceva nu se schimbă după DEV-synth.
+  - **Pragul unic `t` (secundar, informativ):** grila nu conține `t = 0.93449`, deci toate brațele se raportează și la punctul de grilă cel mai apropiat, `t̃ = 0.875`: FP/cadru față de baseline, ca verificare de calibrare pe braț (audit #33 obs. 1).
+- **Statistici** (vectorizate, verificate egal cu `aggregate_segments` / `recall_by_area` oficiale):
+  - `f1_mean`;
+  - `recall_small` = media fracției de lovire pe componentele GT cu `50 ≤ arie < 1024` px, cele 2 binuri cumulate, ca la H-g2 (binurile separate sunt informative);
+  - `recall_large` = la fel, pe `arie ≥ 1024` px;
+  - `AP` pe pixel (din `bc`) și `fp_per_frame`;
+  - informativ: `f1_75`, `DR_small`, recall pe fiecare bin, cost, suprapunere, `fine_frac`.
+  - Componentele vin din instancer-ul oficial, cu **conectivitate 8** (`road_anomaly_benchmark/metrics/instance_segmentation.py:35`, `structure = np.ones((3, 3))`), aceeași ca la D0. **Audit #33 obs. 3 închis.**
+- **Bootstrap:** pereche, pe blocuri de secvență (`seq_id`, 2000 de replici, seed 0, `d1_analysis.block_weights`), cu pragurile fixate pe rularea completă (`fixed`); `p` unilateral. Varianta `reselect` nu se calculează.
+- **Cele 4 afirmații.** Fiecare e o familie Holm separată, cu α unilateral 0.025. Efectul minim și marja de non-inferioritate sunt **`δ = 0.01`**, adică toleranța „pierdere ≤ 1 pp” din Plan A-lite.
+  - **C1, calitate la buget egal (Plan A-lite (b)):** `voi_K41` vs. baseline, pe `{f1_mean, recall_small}` (2 teste). Superioritate ⇔ `Δ ≥ δ` ȘI `p_Holm < 0.025`, cu `p = P*(Δ* ≤ 0)`, ȘI IC95 inferior `> 0`.
+  - **C2, eficiență prin non-inferioritate (Plan A-lite (a)):** `{voi_K18, band}` vs. baseline, pe `f1_mean` (2 teste). Non-inferioritate ⇔ `p_Holm < 0.025`, cu `p = P*(Δ* ≤ −δ)`, ȘI IC95 inferior `> −δ`. Un braț e eligibil doar cu costul mediu `≤ 22.5` (50 % din `N_DD`).
+  - **C3, mecanism la K și γ egale (audit #33 obs. 1):** `voi_K41` vs. `{unc_K41, const_K41}` și `voi_K18` vs. `{unc_K18, const_K18}`, pe `{f1_mean, recall_small}` (8 teste), superioritate ca la C1. Afirmația privește geometria `τ` ca întreg (`w(v)` + `σ(τ)`; cu `γ1 ≈ 0`, practic `w(v)`), nu `σ(τ)` separat (audit #27 obs. 2). Suprapunerea medie pe braț se raportează.
+  - **C4, față de ferestrele uniforme (= SAHI la buget egal), compozit:** `voi_K41` vs. `uniform_K41` și `voi_K18` vs. `uniform_K18`, pe `{f1_mean, recall_small}` (4 teste), superioritate. Eticheta e „compozit: selecție + ansamblare + calibrare”, pentru că suprapunerea diferă (~10 față de 2.9 / 1.0), deci un câștig nu se atribuie doar selecției. Declar explicit că `uniform_K18` acoperă deja tot cadrul la `z = 2` cu cost 20: selectoarele pot câștiga doar prin locul unde pun suprapunerea.
+  - **Gărzi pe fiecare pereche care trece testul** (estimări punctuale; audit #27 obs. 3 și non-inferioritatea din PREREG): `ΔAP ≥ −0.01`, `Δfp_per_frame ≤ +0.1`, `Δrecall_large ≥ −0.02`. O pereche care trece testul, dar pică o gardă, nu susține afirmația.
+  - **Verdictul pe afirmație:** `GRID_EDGE` dacă un braț al ei e la margine. Altfel `PASS` ⇔ există o pereche cu cel puțin un test trecut și cu gărzile ok. Altfel `FAIL`.
+  - Nu corectez între afirmații: fiecare are propria concluzie în teză.
+- **Latența (audit #33 obs. 2):**
+  - **Unitatea bugetului `B = N_DD` = forward-uri:** `4 + K ≤ 45` pe fiecare cadru, impus de cod. C3 și C4 sunt afirmații „la forward-uri egale”.
+  - **C1 și C2 primesc în plus condiția de latență din PREREG,** măsurată ABAB în V-01c-2b-3: C1 cere `p50(voi_K41) / p50(baseline) ≤ 1.05`, iar C2 cere `p95(braț) / p95(baseline) ≤ 0.75`. Dacă testul de calitate trece, dar latența nu, verdictul e **`PASS_FWD_ONLY`**: afirmația se restrânge la „forward-uri egale” și se raportează raportul de latență. Fără ABAB, verdictul e `PENDING_LATENCY`.
+  - **Protocolul ABAB:** `roadobs.profiling.abab_compare`, ordinea ABAB. A = UEM D-D oficial la `z = 1`. B = brațul desfășurat singur: trecerea grosieră, `coarse_context`, harta, greedy, trecerea fină și fuziunea, exact codul driverului. Cu `torch.cuda.synchronize()`, 30 de cadre de warm-up, 200 de cadre cronometrate (primele 200 din manifestul DEV-real, fără etichete), `n_repeats = 1`, într-un singur job pentru toate brațele măsurate: `voi_K41`, `voi_K18`, `band`, plus `uniform_K41` informativ.
+  - **Thread-uri CPU fixe,** pentru A și B: `torch.set_num_threads(8)` și `OMP_NUM_THREADS = MKL_NUM_THREADS = OPENBLAS_NUM_THREADS = 8`.
+  - **Optimizarea greedy-ului** e permisă înaintea ABAB-ului doar dacă dă selecții identice la bit cu cele din shard-urile DEV-synth fixate (484 de cadre × 10 brațe), verificat de un test de regresie.
+  - **Vizibil înaintea datelor:** la ~0.16 s/forward (logurile V-01c-2b-2), baseline-ul are ~7.3 s pe cadru, iar greedy-ul `K = 41` (~1.1 s) adaugă singur ~15 %. Fără optimizare, C1 poate ieși cel mult `PASS_FWD_ONLY`.
+- **Rezumatul H-v1:** Plan A-lite (b) ⇔ C1 `PASS`; Plan A-lite (a) ⇔ C2 `PASS`; mecanismul se atribuie hărții `τ` ⇔ C3 `PASS`. Toate verdictele se raportează, inclusiv `FAIL`.
+- **Rolul split-urilor** (neschimbat din V-01a): verdictul vine numai din DEV-real. Analiza DEV-synth rulează același cod, e informativă și nu schimbă nimic din această regulă, cu singura excepție a lărgirii grilei la `GRID_EDGE`.
+- **Configurații DEV-real:** 11 din 20 (10 brațe + oracolul), deci rămân 9. `oracle_K41` e doar diagnostic (limita de sus a selecției la K41).
+- **În afara H-v1:**
+  - **regresorul de utilitate marginală** (VoI învățat, `d̂_jz`) e o ablație obligatorie din PREREG. Propun mutarea lui în faza ABLATIONS (de ratificat Gemini + Astra). Rezultatul lui nu poate schimba verdictul H-v1;
+  - `sahi` canonic (cost 29) și `oracle_K41` se raportează informativ, fără test.
+- **Pașii următori, în ordine:**
+  1. `scripts/method_v01c_analyze.py`, cu self-test sintetic;
+  2. analiza DEV-synth (informativă);
+  3. ABAB-ul (V-01c-2b-3);
+  4. driverul DEV-real (`final`, R1 (d) față de `z1-roi`) și pin-urile;
+  5. rularea DEV-real și verdictul.
