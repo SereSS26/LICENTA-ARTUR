@@ -879,3 +879,40 @@
   - 0 cadre DEV-real citite.
   - Self-test-ul trece înregistrările fixate (shard-ul 0 al brațelor, D1 `z1-roi` / `z2-roi`) doar prin funcțiile de poartă, cu identitate și mutații. Ieșirea are doar `equal` și nume de chei; nu se calculează nicio statistică.
   - 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## PIN-METHOD-DIAG-01 · 2026-12-19 · Claude Opus (`xhigh`) iter #49 · pasul 4 al DIAG-01: cele 4 shard-uri de numărători DEV-real fixate în `scripts/method_diag_fp_z2.py`, înaintea oricărei statistici
+
+- **Ce se fixează** (`DIAG_SHA256`, sha-uri complete): shard 0 `de2e3722…`, shard 1 `330a3a5a…`, shard 2 `9f5c485b…`, shard 3 `3cf96789…` (57 + 57 + 58 + 57 = 229 de cadre). Tot aici: `DIAG_JOB` (jobul din coadă al fiecărui shard) și `DIAG_WORKER_SHA256` = `cf8bbccb…`, codul care a produs shard-urile (= `e640f7b`, auditat în #47).
+- **Lanțul de proveniență, verificat înaintea commit-ului:**
+  - **Fișier = worker JSON = Forge:** `sha256` al fișierului = `worker-kkof04.json` `shard_sha256` = Forge `shard_sha256`. Run-urile Forge: `vg7oy3ld`, `20b7qwgt`, `tsrgeywg`, `x51tq28n`.
+  - **Coadă:** jobul din antet (`worker_queue_job`) = `queue/done/` = Forge. Toate cele 4 joburi au exit 0, cu durate de 239 / 205 / 195 / 182 min, sub timeout-ul de 360. În `queue/failed/` nu e niciun job DIAG.
+  - **Pe Forge,** după 2026-12-18T08:00Z, sunt exact 4 run-uri, toate `finished`, cu stage `debug` și tag `diagnostic`, fără `negative`.
+  - **Worker-ii:** `worker_git_dirty = False`. `worker_git_sha` e `18ee054` (shard 0) și `d81bacc` (shard-urile 1–3); diferența dintre ele e doar în `coord/`. Pe Forge, `git_sha` (HEAD-ul de la upload) e `d81bacc`.
+  - **Antetul shard-urilor:** `gates_ok` și `all_ok` sunt `True`, iar `check_shard` dă `coverage` / `header` / `integrity` OK pe fiecare. Logul are 57 / 57 / 58 / 57 linii de progres, 0 `GATE FAILED`, 0 `Traceback`. `code_sha256` e identic în cele 4 antete și egal cu fișierele actuale (0 producători schimbați).
+- **Ce mai intră în acest commit** (necesar ca pasul 5 să ruleze fără alt cod; nucleul statistic din 2a, adică `frame_counts`, `Stats`, `analyze_frames` și `readings`, rămâne **neschimbat**, cu 0 linii modificate):
+  - **`load_pinned`:** refuză orice altă intrare. Verifică pe rând:
+    - sha-ul fișierului = pin, iar worker JSON-ul = pin, cu shard-ul, `n_frames`, `gates_ok`, `all_ok` și starea curată;
+    - `check_shard`;
+    - pin-urile din antet, adică H-v1, shard-ul brațelor, `z1-roi`, `z2-roi` și driverul;
+    - `plan_sha256`, `ops` = `t_eq` din H-v1, jobul = `DIAG_JOB`, codul worker-ului = `DIAG_WORKER_SHA256` și același `code_sha256` pe toate 4;
+    - `seq_id` = manifestul.
+    Funcția nu adună nimic.
+  - **`analyze`:** înainte de orice citire refuză un arbore murdar și modul `disabled`; acceptă doar `--mode online | offline`. Rulează pe CPU (`CUDA_VISIBLE_DEVICES=""`), în afara cozii GPU, pentru că nu face niciun forward. Apoi:
+    - `build_result` = `analyze_frames(…, ARMS, 2000)` plus verificările 229 de cadre și 51 de secvențe;
+    - ieșirea în `results/method/diag/METHOD-DIAG-01-dev-real.json`;
+    - Forge `debug` (tag-uri `diagnostic` + `analysis`), cu est / lo / hi pentru fiecare raport și cotă pre-declarată, plus etichetele L-*. `inf` devine NaN, iar cheile lui se trec în config.
+- **Self-test 50 → 59/59** (44 s, `CUDA_VISIBLE_DEVICES=""`). Cele 9 verificări noi:
+  - pin-urile = fișierele = worker JSON-urile;
+  - `load_pinned` pe pin-urile reale dă 229 de cadre în ordinea planului, 51 de secvențe și cheile complete. E doar integritate: nu se adună nimic și nu se calculează nicio statistică DEV-real;
+  - **15/15 refuzuri:** 4 pin-uri mutate, 1 pin `None`, 3 câmpuri ale worker JSON-ului, octeții fișierului, 3 câmpuri de antet (job, codul worker-ului, pin-ul brațelor) și `seq_id`. Ca martori: copia nemodificată se încarcă, iar rescrierea identică reproduce pin-ul la octet;
+  - `build_result` = `analyze_frames` pe numărătorile sintetice din 2a, iar verificările de plan refuză;
+  - poarta de dinaintea citirii;
+  - 367 de chei Forge pe 5 brațe sintetice și maparea `inf` → NaN;
+  - upload-ul `ForgeRun(disabled)` cap-coadă și 4 gărzi.
+- **Probă pe arbore murdar:** `analyze --mode offline` a fost refuzat în poartă (`RuntimeError`, arbore murdar), fără nicio citire și fără ieșire scrisă. `verify_hashes` OK (`cf71407d` / `c30e5983`).
+- **Observațiile minore din auditul #47** (`--worker-out` nefolosit; garda de producători nu acoperă `uem_dd.py` / `eval_uem_dd.py`; `n_evaluated=1` în `negative`) rămân nerezolvate. Pentru rularea încheiată nu mai contează:
+  - nu a existat niciun `negative`;
+  - `--worker-out` e doar cosmetic;
+  - ultimul commit pe `src/roadobs/inference/uem_dd.py` e `0a0aaa2` (2026-12-15), iar pe `scripts/eval_uem_dd.py` e `d24d5c5` (2026-12-14). Ambele sunt strămoși ai `f229bb3` (pin-ul driverului DEV-real al brațelor, 2026-12-17), deci fișierele n-au fost modificate nici în rularea DEV-real a brațelor, nici în cea DIAG-01.
+- **Pasul următor (5), după auditul acestui commit:** `CUDA_VISIBLE_DEVICES="" .venv/bin/python -B scripts/method_diag_fp_z2.py analyze --mode online`, pe arbore curat ⇒ RES-METHOD-DIAG-01. Toate cele 11 brațe și toate etichetele se raportează, oricare ar fi rezultatul. Diagnosticul nu decide (A) / (B).
+- **Integritate:** 0 statistici DEV-real calculate sau citite. Din shard-uri s-au citit doar antetul (sha-uri, joburi, porți, `code_sha256`) și cheile numărătorilor pentru verificarea de integritate. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.

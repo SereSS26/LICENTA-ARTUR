@@ -13,6 +13,9 @@ P-a = the frame keys of the pinned arm record (selection, groups, forward counts
 record with ``seg = [seg[t_index(a)]]``; P-1 / P-X = every key of the pinned D1 ``z1-roi`` / ``z2-roi`` record with
 ``seg = [seg[65]]`` (timing keys excluded, NaN == NaN). Only ``frame_counts`` (integers) + the wall time reach disk;
 the Forge summary is blind (integrity, cost, latency). ``analyze`` refuses to run until the pin-only commit.
+Step 4 (PIN-METHOD-DIAG-01, after the 4 jobs, 0 statistics computed): ``DIAG_SHA256`` = the 4 DEV-real count shards
+(file = worker JSON = Forge ``shard_sha256``; header job = ``queue/done`` = Forge); ``load_pinned`` refuses any other
+input; ``analyze`` = ``analyze_frames`` (2a, unchanged) on the pinned counts only, clean tree, Forge online / offline.
 
 Per frame, ROI negatives = ``lbl == 0``; ``t`` = calibrated threshold of the ``final`` fold (``affine_z(z = 1)`` of
 ``t*``, 0.93449); ``g_X = e_2 * s_X + b_2`` (float64); the baseline map is ``s_1 > t*``:
@@ -417,10 +420,6 @@ def readings(res: Mapping[str, Any], arms: Sequence[str]) -> dict[str, Any]:
     out["L-calib"] = cal
     out["L-frag"] = have(L_FRAG_ARMS) and all(A[a]["S6"]["frag_ratio"]["label"] == "PUTERNIC" for a in L_FRAG_ARMS)
     return out
-
-
-def cmd_analyze(args: argparse.Namespace) -> int:
-    raise SystemExit("analyze needs the pinned DIAG-01 shards (step 4 of AMD-METHOD-DIAG-01); not pinned yet")
 
 
 # --------------------------------------------------------------------------------------------------- 2b: pins
@@ -857,6 +856,172 @@ def shard(args: argparse.Namespace) -> int:
     return rc
 
 
+# --------------------------------------------------------------------------------------------------- 4: pins
+# PIN-METHOD-DIAG-01 (iter #49, before any statistic): the count shards of the 4 step-3 jobs. sha = file = worker JSON
+# = Forge `shard_sha256` (vg7oy3ld / 20b7qwgt / tsrgeywg / x51tq28n); header job = queue/done = Forge.
+DIAG_SHA256: Final[dict[int, str | None]] = {
+    0: "de2e3722ea36729c2ffe1b327b7d50aafb3fcb4afcad43fe2949d0579d6a8a3d",
+    1: "330a3a5aee68c559dbcdfabf18c26b497acac64d564da0610b6a61f712abcca6",
+    2: "9f5c485b36c5a28b0eed6eb13e8d9dc78bc30b8fff3fc1e85e9486e50d62bb5b",
+    3: "3cf967890244219b36771cdf8fa8106835ba8383a8167b455a753b88f3ad77f7"}
+DIAG_JOB: Final[str] = "P1-20261218T081959Z-claude-METHOD-DIAG-01-fp-z2-shard{k}of04"     # = queue/done = Forge
+DIAG_WORKER_SHA256: Final[str] = "cf8bbccb52671d26e275ca27c343cc51ed6263c9361fa700cfab981f48715030"  # 2b script
+N_FRAMES_REAL, N_SEQ_REAL = 229, 51
+RES_PATH: Final[Path] = OUT_DIR / f"METHOD-{STEP}-{SPLIT}.json"
+ANALYSIS_TASK: Final[str] = f"METHOD-{STEP}-{TAG}-analysis-{SPLIT}"
+
+
+def load_pinned(pins: Mapping[int, str | None] = DIAG_SHA256, d: Path | None = None
+                ) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
+    """Counts + sequence ids of the 4 pinned shards, plan order. Any other input is refused; nothing is summed here."""
+    from roadobs.frame_records import read_shard
+
+    d = WS / OUT_DIR / TAG if d is None else d
+    _raw, items = V01C.load_manifest()
+    plan = V01C.plan_from_items(items)
+    seq_of = {it["image_id"]: it["seq_id"] for it in items}
+    ops = {a: list(v) for a, v in load_ops().items()}
+    counts: list[dict[str, Any]] = []
+    seqs: list[str] = []
+    code0: dict[str, str] | None = None
+    shards: dict[str, Any] = {}
+    for k in range(NUM_SHARDS):
+        pin = pins.get(k)
+        if pin is None:
+            raise RuntimeError(f"DIAG-01 shard {k} is not pinned")
+        sfx = f"{k:02d}of{NUM_SHARDS:02d}"
+        sp, wj = d / f"shard-{sfx}.json.gz", d / f"worker-{sfx}.json"
+        if sha256_file(sp) != pin:
+            raise RuntimeError(f"{sp.name}: sha256 != pin")
+        w = json.loads(wj.read_text(encoding="utf-8"))
+        ids = plan["shards"][k]
+        if not (w["shard_sha256"] == pin and w["shard_index"] == k and w["n_frames"] == len(ids)
+                and w["gates_ok"] is True and w["all_ok"] is True and w["worker_git_dirty"] is False):
+            raise RuntimeError(f"{wj.name}: worker JSON differs from the pin")
+        sh = read_shard(sp)
+        chk = check_shard(sh, ids)
+        if not chk["all_ok"]:
+            raise RuntimeError(f"{sp.name}: shard checks failed: {chk}")
+        pins_ok = sh["pins"] == {"h_v1": HV1_SHA256, "arms_shard": ARMS_SHA256[k], "z1roi": V01C.Z1ROI_SHA256,
+                                 "z2roi": dict(Z2ROI_SHA256), "driver": DRIVER_SHA256}
+        if not (pins_ok and sh["shard_index"] == k and sh["plan_sha256"] == plan["plan_sha256"] and sh["ops"] == ops
+                and sh["worker_git_dirty"] is False and sh["worker_git_sha"] == w["worker_git_sha"]
+                and sh["worker_queue_job"] == DIAG_JOB.format(k=k)
+                and sh["code_sha256"].get("scripts/method_diag_fp_z2.py") == DIAG_WORKER_SHA256
+                and (code0 is None or sh["code_sha256"] == code0)):
+            raise RuntimeError(f"{sp.name}: header differs from the pinned step-3 run")
+        if any(r["seq_id"] != seq_of[r["image_id"]] for r in sh["records"]):
+            raise RuntimeError(f"{sp.name}: seq_id differs from the manifest")
+        code0 = sh["code_sha256"]
+        counts += [r["counts"] for r in sh["records"]]
+        seqs += [r["seq_id"] for r in sh["records"]]
+        shards[sfx] = {"shard_sha256": pin, "worker_git_sha": sh["worker_git_sha"],
+                       "queue_job": sh["worker_queue_job"]}
+    return counts, seqs, {"shards": shards, "worker_code_sha256": code0, "plan_sha256": plan["plan_sha256"],
+                          "manifest_sha256": V01C.MANIFEST_SHA256, "n_manifest": len(items), "t_eq_ops": ops}
+
+
+# --------------------------------------------------------------------------------------------------- 4: analyze
+def gate_analyze(mode: str, dirty: Any) -> None:
+    """Before any input is read: committed code (clean tree) and a Forge record (online / offline, never disabled)."""
+    if mode not in ("online", "offline"):
+        raise SystemExit(f"refusing: analyze needs --mode online|offline (got {mode!r})")
+    V01C.require_clean(dirty, "analyze")
+
+
+def build_result(counts: Sequence[Mapping[str, Any]], seqs: Sequence[str], inputs: Mapping[str, Any], *,
+                 git_sha: str, git_dirty: Any, arms: Sequence[str] = ARMS, n_boot: int = N_BOOT,
+                 n_seq: int = N_SEQ_REAL) -> dict[str, Any]:
+    """``analyze_frames`` (step 2a, unchanged) + sanity against the plan + provenance of the inputs."""
+    res = analyze_frames(counts, seqs, arms, n_boot)
+    sanity = {"n_frames": res["n_frames"] == inputs["n_manifest"], "n_sequences": res["n_sequences"] == n_seq,
+              "arms": list(res["arms"]) == list(arms)}
+    if not all(sanity.values()):
+        raise RuntimeError(f"sanity failed: {sanity}")
+    return {"kind": "diag-fp-z2-analysis", "step": STEP, "tag": TAG, "split": SPLIT, "git_sha": git_sha,
+            "git_dirty": git_dirty, "script_sha256": sha256_file(Path(__file__).resolve()), "inputs": dict(inputs),
+            "n_manifest": inputs["n_manifest"], "sanity": sanity, **res}
+
+
+def analysis_metrics(out: Mapping[str, Any]) -> dict[str, float]:
+    """Forge scalars: est / lo / hi of every pre-declared ratio and share + the boolean labels (raw, may be inf)."""
+    m: dict[str, float] = {"base_fp_per_frame": float(out["base_fp_per_frame"]),
+                           "n_sequences": float(out["n_sequences"]), "n_boot": float(out["n_boot"])}
+
+    def put(key: str, r: Mapping[str, Any]) -> None:
+        m.update({f"{key}__{f}": float(r[f]) for f in ("est", "lo", "hi")})
+
+    for a, r in out["arms"].items():
+        for cn in CLASSES:
+            put(f"{a}__S1__{cn}", r["S1"][cn])
+            m[f"{a}__S1__{cn}__fp_per_frame"] = float(r["S1"][cn]["fp_per_frame"])
+            for q in ("rho_X", "rho_1"):
+                put(f"{a}__S2__{cn}__{q}", r["S2"][cn][q])
+        for q in ("edge_ratio_ga", "edge_ratio_gX"):
+            put(f"{a}__S3__{q}", r["S3"][q])
+        put(f"{a}__S4__new_share", r["S4"])
+        for q in ("frag_ratio", "fp_pix_ratio", "sum_w_ratio"):
+            put(f"{a}__S6__{q}", r["S6"][q])
+        m[f"{a}__fp_per_frame"] = float(r["S6"]["fp_per_frame"])
+    for q, v in out["S5"].items():
+        put(f"S5__{q}", v)
+    lab = out["labels"]
+    m |= {"L_coarse": float(lab["L-coarse"]), "L_mult": float(lab["L-mult"]), "L_frag": float(lab["L-frag"])}
+    m |= {f"{a}__L_edge": float(v) for a, v in lab["L-edge"].items()}
+    m |= {f"{a}__L_new": float(v) for a, v in lab["L-new"].items()}
+    return m
+
+
+def forge_scalars(raw: Mapping[str, float]) -> tuple[dict[str, float], list[str], list[str]]:
+    """ForgeRun refuses inf: non-finite -> NaN (allowed key); the inf keys go to the config (the JSON keeps them)."""
+    m = {k: (v if math.isfinite(v) else math.nan) for k, v in raw.items()}
+    return m, sorted(k for k, v in m.items() if math.isnan(v)), sorted(k for k, v in raw.items() if math.isinf(v))
+
+
+def analysis_upload(out: Mapping[str, Any], out_path: Path, prov: Any, *, agent: str, mode: str,
+                    run_dir: Path | None = None) -> tuple[str | None, str | None]:
+    from roadobs.tracking import ForgeRun
+
+    _check_prov(prov)
+    V01C.require_clean(out["git_dirty"], "analysis")
+    if out["inputs"]["manifest_sha256"] != V01C.MANIFEST_SHA256:
+        raise RuntimeError("analysis inputs: manifest sha mismatch")
+    metrics, nan_keys, inf_keys = forge_scalars(analysis_metrics(out))
+    cfg = {"step": STEP, "tag": TAG, "kind": out["kind"], "script_sha256": out["script_sha256"],
+           "inputs": out["inputs"], "n_boot": out["n_boot"], "boot_seed": out["seed"], "labels": out["labels"],
+           "sanity": out["sanity"], "inf_keys": inf_keys}
+    with ForgeRun(stage=FORGE_STAGE, task_id=ANALYSIS_TASK, agent=agent, split=FORGE_SPLIT, prereg_id="METHOD",
+                  provenance=prov, config=cfg, mode=mode, run_dir=run_dir,  # type: ignore[arg-type]
+                  tags=(*FORGE_TAGS, "analysis")) as run:
+        run.log_artifact_file(out_path, name=ANALYSIS_TASK, artifact_type="diagnostic")
+        run.finalize(n_evaluated=int(out["n_frames"]), n_manifest=int(out["n_manifest"]), metrics=metrics,
+                     allow_nan_keys=nan_keys)
+        return run.run_id, run.url
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    """Step 5 (RES-METHOD-DIAG-01): CPU only, outside the GPU queue (no forward pass), on the pinned counts."""
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    import g2_d1_oracle_resolution as D1
+
+    from roadobs.tracking import git_state
+
+    t0 = time.time()
+    git_sha, dirty = git_state(WS)
+    gate_analyze(args.mode, dirty)                         # before any input is read
+    counts, seqs, inputs = load_pinned()
+    out = build_result(counts, seqs, inputs, git_sha=git_sha, git_dirty=dirty)
+    out["seconds"] = round(time.time() - t0, 1)
+    p = WS / RES_PATH
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(out, indent=1, allow_nan=True, default=float) + "\n", encoding="utf-8")
+    print(json.dumps({"out": str(RES_PATH), "out_sha256": sha256_file(p), "labels": out["labels"]}, indent=1),
+          flush=True)
+    run_id, url = analysis_upload(out, p, D1.provenance(V01C.MANIFEST), agent=args.agent, mode=args.mode)
+    print(f"[{STEP}] Logged to Forge: run_id={run_id} url={url}", flush=True)
+    return 0
+
+
 # --------------------------------------------------------------------------------------------------- self-test
 def _raises(fn: Callable[[], Any], exc: type[BaseException] | tuple[type[BaseException], ...]) -> bool:
     try:
@@ -1212,6 +1377,9 @@ def self_test() -> dict[str, Any]:
     t0 = time.perf_counter()
     _self_test_2b(checks, info)
     info["2b_s"] = round(time.perf_counter() - t0, 1)
+    t0 = time.perf_counter()
+    _self_test_4(checks, info, frames, seqs, tuple(arm_rects))
+    info["4_s"] = round(time.perf_counter() - t0, 1)
     info["total_s"] = round(time.perf_counter() - t_all, 1)
     faulthandler.cancel_dump_traceback_later()
     checks = {k: bool(v) for k, v in checks.items()}
@@ -1452,11 +1620,138 @@ def _self_test_2b(checks: dict[str, bool], info: dict[str, Any]) -> None:
     checks["2b_timeout_360_covers_plan"] = max(est) <= 360.0
 
 
+def _self_test_4(checks: dict[str, bool], info: dict[str, Any], frames: Sequence[Mapping[str, Any]],
+                 seqs: Sequence[str], arms: Sequence[str]) -> None:
+    """Step 4: pins = files = worker JSONs; ``load_pinned`` on the real pins (integrity only: keys, order, provenance;
+    no count is summed) + refusals (pins, worker JSON, file bytes, headers); the analyze path end to end on the
+    synthetic counts of 2a (ForgeRun disabled) + guards. No statistic of a DEV-real frame is computed here."""
+    import shutil
+
+    from roadobs.frame_records import read_shard, write_shard
+    from roadobs.tracking import ContractError, Provenance
+
+    d = WS / OUT_DIR / TAG
+    checks["4_pins_eq_files_workers"] = sorted(DIAG_SHA256) == list(range(NUM_SHARDS)) and all(
+        s is not None and sha256_file(d / f"shard-{k:02d}of04.json.gz") == s
+        and json.loads((d / f"worker-{k:02d}of04.json").read_text(encoding="utf-8"))["shard_sha256"] == s
+        for k, s in DIAG_SHA256.items())
+    _raw, items = V01C.load_manifest()
+    seq_of = {it["image_id"]: it["seq_id"] for it in items}
+    order = [i for s in V01C.plan_from_items(items)["shards"] for i in s]
+    c_, s_, inp = load_pinned()
+    checks["4_load_pinned_real"] = (
+        len(c_) == len(s_) == N_FRAMES_REAL == len(items) == inp["n_manifest"] and len(set(s_)) == N_SEQ_REAL
+        and s_ == [seq_of[i] for i in order]
+        and [v["shard_sha256"] for v in inp["shards"].values()] == list(DIAG_SHA256.values())
+        and [v["queue_job"] for v in inp["shards"].values()] == [DIAG_JOB.format(k=k) for k in range(NUM_SHARDS)]
+        and inp["worker_code_sha256"]["scripts/method_diag_fp_z2.py"] == DIAG_WORKER_SHA256
+        and all(sorted(flatten(c)) == count_keys() for c in c_))
+    del c_, s_
+
+    def refused(fn: Callable[[], Any]) -> bool:
+        return _raises(fn, RuntimeError)
+
+    rf: dict[str, bool] = {f"pin_{k}_mutated": refused(lambda k=k: load_pinned({**DIAG_SHA256, k: "f" * 64}))
+                           for k in range(NUM_SHARDS)}
+    rf["pin_3_none"] = refused(lambda: load_pinned({**DIAG_SHA256, 3: None}))
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        for f in d.iterdir():
+            shutil.copy2(f, tdp / f.name)
+        rf["copy_loads"] = not refused(lambda: load_pinned(d=tdp))
+        w1 = tdp / "worker-01of04.json"
+        wd = json.loads(w1.read_text(encoding="utf-8"))
+        for name, over in (("worker_sha", {"shard_sha256": "0" * 64}), ("worker_dirty", {"worker_git_dirty": True}),
+                           ("worker_n_frames", {"n_frames": 56})):
+            w1.write_text(json.dumps({**wd, **over}), encoding="utf-8")
+            rf[name] = refused(lambda: load_pinned(d=tdp))
+        w1.write_text(json.dumps(wd), encoding="utf-8")
+        s2 = tdp / "shard-02of04.json.gz"
+        orig2 = s2.read_bytes()
+        s2.write_bytes(orig2 + b"\0")
+        rf["file_bytes"] = refused(lambda: load_pinned(d=tdp))
+        s2.write_bytes(orig2)
+        sh0 = read_shard(tdp / "shard-00of04.json.gz")
+        hdr0 = {k: v for k, v in sh0.items() if k not in ("format", "records")}
+        w0p = tdp / "worker-00of04.json"
+        w0 = json.loads(w0p.read_text(encoding="utf-8"))
+        cs = {**hdr0["code_sha256"], "scripts/method_diag_fp_z2.py": "a" * 64}
+        recs_bad_seq = [{**r, "seq_id": "x"} if i == 0 else r for i, r in enumerate(sh0["records"])]
+        for name, hdr, recs in (("hdr_queue_job", {**hdr0, "worker_queue_job": "P1-other"}, sh0["records"]),
+                                ("hdr_worker_code", {**hdr0, "code_sha256": cs}, sh0["records"]),
+                                ("hdr_arm_pin", {**hdr0, "pins": {**hdr0["pins"], "arms_shard": "b" * 64}},
+                                 sh0["records"]),
+                                ("rec_seq_id", hdr0, recs_bad_seq)):
+            sha = write_shard(tdp / "shard-00of04.json.gz", hdr, recs)
+            w0p.write_text(json.dumps({**w0, "shard_sha256": sha}), encoding="utf-8")
+            rf[name] = refused(lambda sha=sha: load_pinned({**DIAG_SHA256, 0: sha}, d=tdp))
+        same = write_shard(tdp / "shard-00of04.json.gz", hdr0, sh0["records"])
+        rf["rewrite_identical"] = same == DIAG_SHA256[0]
+        del sh0
+    info["4_refusals"] = rf
+    checks["4_load_refusals"] = all(rf.values()) and len(rf) == 15
+
+    # --- the analyze path end to end on the 2a synthetic counts (no DEV-real count enters) ---
+    inp_syn = {"shards": {}, "worker_code_sha256": {}, "plan_sha256": "p" * 64,
+               "manifest_sha256": V01C.MANIFEST_SHA256, "n_manifest": len(frames), "t_eq_ops": {}}
+    nsq = len(dict.fromkeys(seqs))
+    out = build_result(frames, seqs, inp_syn, git_sha="0" * 40, git_dirty=False, arms=arms, n_boot=300, n_seq=nsq)
+    ref = analyze_frames(frames, seqs, arms, 300)
+    checks["4_build_result_eq_analyze_frames"] = all(
+        json.dumps(out[k], allow_nan=True, sort_keys=True) == json.dumps(ref[k], allow_nan=True, sort_keys=True)
+        for k in ref) and out["sanity"] == {"n_frames": True, "n_sequences": True, "arms": True}
+    checks["4_build_result_sanity_refuses"] = (
+        refused(lambda: build_result(frames, seqs, inp_syn, git_sha="0", git_dirty=False, arms=arms, n_boot=20,
+                                     n_seq=nsq + 1))
+        and refused(lambda: build_result(frames, seqs, {**inp_syn, "n_manifest": len(frames) + 1}, git_sha="0",
+                                         git_dirty=False, arms=arms, n_boot=20, n_seq=nsq)))
+    checks["4_gate_analyze"] = (_raises(lambda: gate_analyze("disabled", False), SystemExit)
+                                and refused(lambda: gate_analyze("online", True))
+                                and refused(lambda: gate_analyze("offline", None))
+                                and gate_analyze("online", False) is None and gate_analyze("offline", False) is None)
+    raw = analysis_metrics(out)
+    n_keys = 3 + len(arms) * (5 * 4 + 5 * 2 * 3 + 2 * 3 + 3 + 3 * 3 + 1 + 2) + 2 * 3 + 3
+    fm, nk, ik = forge_scalars({"a": 1.0, "b": math.inf, "c": math.nan, "d": -math.inf})
+    checks["4_metrics_keys_and_scalars"] = (
+        len(raw) == n_keys and all(isinstance(v, float) for v in raw.values())
+        and fm["a"] == 1.0 and math.isnan(fm["b"]) and math.isnan(fm["d"]) and nk == ["b", "c", "d"]
+        and ik == ["b", "d"])
+    info["4_metrics_n"] = len(raw)
+    prov = Provenance(git_sha="0" * 40, git_dirty=False, ckpt_sha256="c" * 64, manifest_sha256=V01C.MANIFEST_SHA256,
+                      eval_sha="e" * 64, hashes_verified=True)
+    dirty_prov = Provenance(**{**prov.as_config(), "git_dirty": True, "hash_problems": ()})
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        op = tdp / "res.json"
+        op.write_text(json.dumps(out, indent=1, allow_nan=True, default=float) + "\n", encoding="utf-8")
+        back = json.loads(op.read_text(encoding="utf-8"))
+        rt = json.dumps(back, allow_nan=True, sort_keys=True) == json.dumps(out, allow_nan=True, sort_keys=True)
+
+        def _up(o: Mapping[str, Any], pv: Any) -> str:
+            try:
+                analysis_upload(o, op, pv, agent="claude", mode="disabled", run_dir=tdp / "wb")
+                return "ok"
+            except ContractError as e:
+                info.setdefault("4_contract_errors", []).append(str(e)[:200])
+                return "contract"
+            except RuntimeError:
+                return "guard"
+
+        checks["4_analysis_upload_end_to_end"] = rt and _up(back, prov) == "ok"
+        checks["4_analysis_upload_guards"] = (
+            _up(back, dirty_prov) == "guard" and _up({**back, "git_dirty": True}, prov) == "guard"
+            and _up({**back, "inputs": {**back["inputs"], "manifest_sha256": "x" * 64}}, prov) == "guard"
+            and _up(back, Provenance(**{**prov.as_config(), "manifest_sha256": "y" * 64, "hash_problems": ()}))
+            == "guard")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("self-test")
-    sub.add_parser("analyze")
+    p = sub.add_parser("analyze")
+    p.add_argument("--agent", default="claude")
+    p.add_argument("--mode", default="online", choices=("online", "offline"))     # never an invisible 'disabled' run
     p = sub.add_parser("shard")
     p.add_argument("--shard", type=int, required=True, choices=range(NUM_SHARDS))
     p.add_argument("--agent", default="claude")
