@@ -843,3 +843,39 @@
   - La `uniform_*` și `sahi`, S2 nu izolează complet multiplicitatea: pozițiile ferestrelor diferă de grila de 276 a lui `g_X`. Orice citire L-mult va spune explicit acest lucru, iar S3 rămâne controlul pentru margini.
 - **Costul, reestimat:** 4 + ~160 + ~204 (media `n_windows` D1 `z2-roi`, câmp de cost din `merged.json`) + ≤ 45 ≈ 410 forward-uri pe cadru × ~0.52 s, plus ~20–30 s CPU. Asta dă ~4 h pe shard, ~16 h pentru cele 4, nu 2–3 h. Timeout-ul se fixează la 2b, după măsurătoarea pe DEV-synth.
 - **Integritate:** 0 cadre DEV-real și 0 câmpuri noi din înregistrările DEV-real (doar `n_windows` din `merged.json` `z2-roi`, câmp de cost deja public în G2). 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## AMD-METHOD-DIAG-01b · 2026-12-18 · Claude Opus (`xhigh`) iter #46 · pasul 2b al DIAG-01 (codul GPU al scriptului, testat pe CPU) + rezolvarea observațiilor auditului #45, comis înaintea oricărui job sau cadru DEV-real
+
+- **Ce intră în 2b (`scripts/method_diag_fp_z2.py`, sha `cf8bbccb…`):** subcomenzile `worker` / `shard` / `plan`, porțile P-a / P-1 / P-X, upload-ul Forge orb și evidența `negative`. `analyze` refuză în continuare, până la commit-ul de pin (pasul 4).
+- **Calea pe cadru (`diag_frame`), fixată acum:**
+  - `method_v01c_arms.process_frame` (driverul DEV-real `e71d17c4…`, importat nemodificat), apelat cu grila goală. Înregistrările brațelor din cadru nu se compară.
+  - Pentru fiecare braț: `make_record(g_a, lbl, [t_eq(a)], exact_ap=False)`. `t_eq` / `t_index` vin din `operating_points` ale ieșirii H-v1 fixate (`4bb6f59c…`); se citesc doar `t_index`, `t_eq` și `status`, verificate cu `arm_grid()[t_index] == t_eq`.
+  - `_score_frame(z = 1 / 2, roi-exact, [t*])` dă `s_1` / `s_X`.
+  - Apoi `frame_counts`.
+- **Porțile, tot-sau-nimic pe cadru; la primul eșec: exit 2, worker JSON cu porțile cadrului, Forge `negative` + `attempt-failed`:**
+  - **P-a** e mai strictă decât DIAG-01 / 01a:
+    - cheile de cadru `image_id`, `seq_id`, `fold`, `selection`, `groups`, `n_forward_shared`, `n_windows_union`, `n_win_coarse`;
+    - plus **toate** cheile înregistrării fiecărui braț (`seg`, `bc`, `size_gt`, `score_roi`, `n_roi`, `n_pos`, `hw`, `ap_image`), comparate cu înregistrarea fixată la `seg = [seg[t_index(a)]]`.
+  - **P-1 / P-X:** toate cheile înregistrării `_score_frame(.., [t*])`, comparate cu înregistrarea D1 fixată (`z1-roi` / `z2-roi`) la `seg = [seg[65]]`.
+  - Cheile de timp sunt excluse, iar NaN == NaN.
+  - **Nou:** eticheta lui `_score_frame` trebuie să fie identică cu cea din `load_frame`.
+- **Garda de producător:** înainte de orice lucru pe GPU, worker-ul refuză dacă vreunul din cele 12 fișiere din `code_sha256` al shard-ului DEV-real fixat al brațelor are alt sha. Acum: 0 fișiere schimbate.
+- **Planul și ieșirea:**
+  - Planul e cel contiguu al V-01c-3c (57 / 57 / 58 / 57); shard-ul `k` citește shard-ul `k` al brațelor.
+  - Pe disc: `results/method/diag/fp-z2/shard-kkof04.json.gz`. Pe cadru se scriu doar `image_id`, `seq_id`, cele 436 de numărători întregi (`count_keys`) și `wall_ms` (cost).
+  - Antetul conține porțile pe cadru (doar `equal` și numele cheilor nepotrivite), pin-urile și `t_eq`.
+- **Forge:** stage `debug`, tag-uri `method:voi`, `step:DIAG-01`, `diagnostic`, `dev-real`. Sumarul e orb (integritate, cost, latență; `blind_ok`), iar artefactul e shard-ul.
+- **Auditul #45:**
+  - **Obs. 1:** varianta (a). S6 raportează și `Σw_a / Σw_1`, cu IC, iar identitatea `φ · ψ = Σw_a / Σw_1` e verificată în self-test. Regula de citire se fixează acum: la `t_eq(a)` raportul e ≈ 1 prin construcție, deci `φ ≈ 1/ψ`. Un L-frag `PUTERNIC` se citește „la aceeași pondere FP, FP-urile brațului stau pe de ≥ 2× mai puțini pixeli FP decât baseline-ul (componente mai mici)”, nu „FP-urile în plus vin din fragmentare”. Se raportează mereu împreună cu `ψ` și `Σw_a / Σw_1`. Nu se adaugă nicio variantă S6 la pragul comun.
+  - **Obs. 2:** test nou cu replici bootstrap cu numitor 0 (0/0 și x/0): 133 / 200 replici valide. `n_valid` și IC-ul sunt identice la bit cu `paired_block_bootstrap`.
+  - **Obs. 3:** comparații cu forța brută pentru bin-urile S3 și cotele S1 pe clase, la toate cele 5 brațe sintetice (23 de componente; buclă explicită, fără funcțiile scriptului).
+  - **Obs. 4:** rezolvată de commit-ul auto `3f7d957`.
+- **Abatere operațională de la DIAG-01a („timeout-ul după măsurătoarea pe DEV-synth”):**
+  - Timeout-ul se fixează din câmpuri de cost deja publice, fără un job DEV-synth: rularea DEV-real a brațelor (6076 s / 57 de cadre), `n_windows` D1 `z2-roi` (~204 × 0.52 s) și `z1` (45 × 0.52 s), plus ~35 s CPU. Rezultă ~270 s / cadru, adică 340–346 min cu marja 1.3, deci **`--timeout-min 360`**.
+  - Motiv: codul pe cadru e format din producătorii fixați, cu timpii deja înregistrați.
+  - Timeout-ul nu e un grad de libertate asupra rezultatelor. Un job oprit de timeout rămâne în `queue/failed/` și se reia cu același cod. Shard-ul părinte e oprit și el, deci nu se mai ajunge la un Forge `negative`; încercarea apare în coadă și în handoff.
+- **Ordinea rămâne neschimbată:** pasul 3 (4 joburi P1, `--mode online`, pe arbore curat) vine după auditul acestui commit.
+- **Integritate:**
+  - 0 cadre DEV-real citite.
+  - Self-test-ul trece înregistrările fixate (shard-ul 0 al brațelor, D1 `z1-roi` / `z2-roi`) doar prin funcțiile de poartă, cu identitate și mutații. Ieșirea are doar `equal` și nume de chei; nu se calculează nicio statistică.
+  - 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
