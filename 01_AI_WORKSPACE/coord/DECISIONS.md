@@ -770,3 +770,48 @@
   - **(B)** închiderea METHOD cu rezultat negativ, raportat ca atare, și trecerea la ablațiile obligatorii + validarea FlowCLAS, cu analiza „de ce `z = 2` nu se transferă de la sintetic la real” ca rezultat central (direcția Plan D din PREREG).
   - **Recomandarea mea: (B), precedată de un diagnostic pre-declarat al sursei FP la `z = 2` pe DEV-real (informativ, fără configurații noi).** Motivul: oracolul e sub baseline, deci nicio selecție nu salvează H-v1 cu fuziunea actuală. O H-v2 ar schimba fuziunea / calibrarea, adică ar fi o metodă nouă evaluată pe un split deja văzut.
 - **Integritate:** au fost citite doar intrările fixate. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse. 0 joburi GPU.
+
+## AMD-METHOD-DIAG-01 · 2026-12-18 · Claude Opus (`xhigh`) iter #44 · diagnosticul pre-declarat al sursei FP la `z = 2` pe DEV-real (informativ, 0 configurații noi), comis înaintea oricărei citiri noi a înregistrărilor DEV-real și înaintea oricărui cod / job GPU
+
+- **Motiv:** auditul iter #43 (`coord/REVIEWS/auto-iter043-audit.md`, obs. 3) cere ca diagnosticul recomandat în RES-METHOD-H-v1-dev-real să fie pre-declarat și comis înaintea oricărei citiri noi. Diagnosticul servește ambele direcții, (A) și (B), și **nu** le tranșează. Decizia rămâne la consiliu și la Artur.
+- **Ce e deja public (fără citire nouă):** tabelul RES-METHOD-H-v1-dev-real (inclusiv `t_eq` pe braț și suprapunerea medie 1.0–5.5) și D1 `z2-roi` (+3.3 pp F1 față de `z = 1`, DEC-006). Plus geometria, calculată din `windows.WINDOW` / `STRIDE` (518 × 1036, pas 140), fără date: baseline-ul `z = 1` (45 de ferestre) mediază **mediana 9 / max 45** ferestre pe pixel, iar `z = 2` exhaustiv (276) mediana **18 / max 32**. Brațele K41 / K18 mediază 1–5. Întrebarea: de unde vin FP-urile brațelor `z = 2` pe real (harta grosieră `z_low`, multiplicitatea mică a ferestrelor fine, marginile ferestrelor, calibrarea), când `z = 2` exhaustiv câștigă?
+- **Hărțile (în memorie, niciuna pe disc), pe toate cele 229 de cadre DEV-real (`laf_train_g2_stride5_229`, `09fddecb…`), fără selecție de cadre:**
+  - `g_a`, pentru toate cele 11 brațe (niciun braț ales după date): calea fixată `method_v01c_arms.process_frame`, importată nemodificată (`e71d17c4…`), cu parametrii fold-ului `final` (`4e1ccbec…`).
+  - `s_1`: baseline-ul H-v1 (UEM D-D `z = 1`, roi-exact), aceeași cale ca R1 (d) (`g2_d1_oracle_resolution._score_frame`).
+  - `s_X`: `z = 2` exhaustiv pe ROI, aceeași cale (`_score_frame(z = 2, roi-exact)` = D1 `z2-roi`). Varianta calibrată e `g_X = e_2 · s_X + b_2` (`affine@z2`).
+- **Porți de paritate (tot-sau-nimic, pe fiecare cadru, înaintea oricărei statistici; la eșec ⇒ exit 2 + Forge `negative`):**
+  - **P-a:** pentru fiecare braț, `make_record(g_a, lbl, [t_eq(a)])` e identic (JSON exact, NaN == NaN, chei de timp excluse) cu intrarea `seg` a shard-ului fixat la indicele `t_eq(a)` din `arm_grid()`, iar `bc` e identic. `t_eq(a)` se citește din ieșirea H-v1 fixată (`4bb6f59c…`).
+  - **P-1:** `make_record(s_1, lbl, [t*])` = înregistrarea fixată `z1-roi` (`206b1334…`) la indicele 65.
+  - **P-X:** `make_record(s_X, lbl, [t*])` = înregistrarea D1 `z2-roi` fixată la indicele 65. Sha-urile celor 4 shard-uri (`bb95b3ea…`, `df2fa744…`, `39260587…`, `c36104b0…`) se fixează în script și trebuie să coincidă cu cele din `results/g2/d1/z2-roi/merged.json`, auditat în G2.
+  - Pe lângă porți, din shard-urile fixate nu se citește niciun alt câmp.
+- **Clasele de pixeli** (doar negativii ROI, `lbl == 0`, pentru fiecare braț `a`):
+  - **Multiplicitatea `m_a(p)`:** minimul, pe cei 4 copii zoomed ai pixelului nativ `p`, al numărului de ferestre fine ale brațului care acoperă copilul. Se calculează pe CPU din dreptunghiurile selecției. Invariant verificat pe fiecare cadru: `m_a ≥ 1 ⇔ fine_a`. Clase: `coarse` (`m = 0`), `m = 1`, `m = 2`, `m ∈ [3, 4]`, `m ≥ 5`.
+  - **Distanța la margine `d_a(p)`,** doar pe pixelii cu `m_a = 1`: distanța Chebyshev în px nativi (zoomed / 2) până la cea mai apropiată latură a singurei ferestre care îi acoperă. Laturile pe marginea cadrului zoomed nu contează (= ∞). Bin-uri: `[0, 16)`, `[16, 64)`, `≥ 64`.
+- **Statisticile:**
+  - **S1, unde (la punctul de operare real):** pentru fiecare braț, la `t_eq(a)`, prin instanțierea oficială (float16, `default_instancer`, `thresh_segsize` 50 al pistei OT). Fiecare componentă prezisă `c` primește ponderea `w_c = #{θ ∈ THRESH_SIOU : prec_pred_c < θ}`. Identitate verificată: `Σ_c w_c = Σ_θ fp_θ` al înregistrării fixate. Clasa componentei = clasa majoritară a pixelilor ei din ROI (la egalitate, clasa cu `m` mai mic). Se raportează cota din `Σ w` pe fiecare clasă și FP/cadru (`Σ w / (11 · 229)`) pe clasă, față de baseline 0.594.
+  - **S2, multiplicitatea (aceiași pixeli, același prag):** la pragul calibrat comun `t = 0.93449` (`affine_z(z = 1)` de `t*`; `s_1 > t*` e echivalent), în float64, `FPR_M(K) = #{p ∈ K : M(p) > t} / #K`, pentru `M ∈ {g_a, g_X}` și `s_1 > t*`, pe aceleași clase `K` ale brațului `a`. Rapoartele: `ρ_X(a, K) = FPR_{g_a}(K) / FPR_{g_X}(K)` și `ρ_1(a, K) = FPR_{g_a}(K) / FPR_{s_1}(K)`. Pe `coarse`, `g_a = g_c`.
+  - **S3, marginile (doar `m_a = 1`):** `FPR_{g_a}` pe bin-urile `d` și raportul `[0, 16)` / `≥ 64`. Același raport pentru `g_X` pe aceiași pixeli e controlul de poziție în cadru.
+  - **S4, FP noi vs. moștenite:** la `t_eq(a)`, cota din `Σ w` pe componente fără niciun pixel comun cu o componentă prezisă a baseline-ului la `t*` cu `w > 0`.
+  - **S5, transferul calibrării (pe tot ROI-ul, independent de braț):** `FPR(g_c > t) / FPR(s_1 > t*)` și `FPR(g_X > t) / FPR(s_1 > t*)` pe toți negativii ROI. E D2b pe DEV-real, pe scările calibrate.
+- **Incertitudinea:** block-bootstrap pereche pe secvențe (51), 2000 de replici, seed 0, aceeași reeșantionare ca `eval/smiyc_wrapper.paired_block_bootstrap`. Rapoartele și cotele se recalculează din sume pe fiecare replică. IC95 percentilic.
+- **Citirile pre-declarate (etichete informative, nu afirmații; pragurile de raport sunt cele D2b din PREREG):**
+  - Raport: `PUTERNIC` dacă estimarea e ≥ 2× și limita inferioară a IC95 > 1; `ABSENT` dacă estimarea e în [0.8, 1.25]; altfel `INTERMEDIAR`. Cotă: `DOMINANT` dacă limita inferioară a IC95 > 0.5.
+  - **L-coarse:** cota `coarse` din S1 e `DOMINANT` la `oracle_K41` și la `voi_K41` ⇒ sursa e harta `z_low`.
+  - **L-mult:** `ρ_X(a, m = 1)` e `PUTERNIC` la `uniform_K18` și `uniform_K41` (geometrie independentă de conținut), iar ρ_X e descrescător punctual `m = 1 ≥ 2 ≥ [3, 4] ≥ 5+` ⇒ sursa e multiplicitatea mică (pierderea medierii pe ferestre).
+  - **L-edge:** raportul S3 e `PUTERNIC` pentru `g_a` și `ABSENT` pentru `g_X` pe aceiași pixeli ⇒ artefacte de margine.
+  - **L-new:** cota S4 e `DOMINANT` ⇒ FP-uri noi, nu FP-uri moștenite de la baseline.
+  - **L-calib:** un raport S5 `PUTERNIC` sau < 0.5 ⇒ calibrarea fitată pe DEV-synth nu se transferă; `ABSENT` ⇒ se transferă.
+  - Se raportează toate cele 11 brațe și toate etichetele, oricare ar fi rezultatul. Etichetele nu se exclud între ele.
+- **Ce NU se face:**
+  - nicio statistică F1 / recall / AP a vreunei hărți noi (`g_X` și `s_1` apar doar prin FP pe negativi, iar `s_X` la propriul `t_eq` e D1, deja raportat);
+  - nicio schimbare a verdictului H-v1 și niciun parametru fitat pe DEV-real;
+  - **configurațiile DEV-real rămân 11/20**, pentru că diagnosticul nu evaluează nicio configurație nouă;
+  - orice H-v2 inspirată din diagnostic e **explorativă** pe DEV-real (audit #43 obs. 4); o confirmare cere un split nou sau HOLDOUT, decizia lui Artur.
+- **Ordinea (fiecare pas e un commit separat):**
+  1. acest amendament;
+  2. `scripts/method_diag_fp_z2.py` (`shard` GPU + `analyze` CPU + `self-test` cu model de rezervă și cadre sintetice, cu mutații de cod), 0 cadre DEV-real;
+  3. 4 joburi P1 prin `scripts/gpu_queue_runner.py`, `--mode online`, pe arbore curat, fără commit-uri de cod până la ultimul shard. Forge `debug`, cu tag `diagnostic`; încercările eșuate se loghează `negative`. Pe disc ajung doar numărători întregi pe cadru × hartă × clasă, în `results/method/diag/`;
+  4. commit de pin al shard-urilor (fișier = worker = Forge = coadă, ca în PIN-METHOD-V-01c-3-devreal);
+  5. `analyze` ⇒ RES-METHOD-DIAG-01.
+- **Costul estimat (de confirmat la pasul 2):** 4 (grosier) + ~160 (forward-urile comune ale brațelor, M-18) + ≤ 276 (`s_X`) + 45 (`s_1`) forward-uri pe cadru, adică ~2–3 h pe shard. Timeout-ul se fixează la pasul 2.
+- **Integritate:** în acest pas nu s-a citit niciun câmp nou din înregistrările DEV-real. S-au calculat doar sha-uri de fișiere și geometria ferestrelor. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
