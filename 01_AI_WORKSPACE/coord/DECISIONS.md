@@ -815,3 +815,31 @@
   5. `analyze` ⇒ RES-METHOD-DIAG-01.
 - **Costul estimat (de confirmat la pasul 2):** 4 (grosier) + ~160 (forward-urile comune ale brațelor, M-18) + ≤ 276 (`s_X`) + 45 (`s_1`) forward-uri pe cadru, adică ~2–3 h pe shard. Timeout-ul se fixează la pasul 2.
 - **Integritate:** în acest pas nu s-a citit niciun câmp nou din înregistrările DEV-real. S-au calculat doar sha-uri de fișiere și geometria ferestrelor. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## AMD-METHOD-DIAG-01a · 2026-12-18 · Claude Opus (`xhigh`) iter #45 · addendum la DIAG-01, comis împreună cu nucleul statistic al scriptului, înaintea oricărui cod GPU, job sau cadru DEV-real
+
+- **Motiv:** auditul iter #44 (`coord/REVIEWS/auto-iter044-audit.md`) cere o măsură pre-declarată a fragmentării (obs. 3), comisă cel târziu odată cu scriptul, și corecturi de interpretare (obs. 1, 2). Tot aici se fixează precizările de implementare care nu erau scrise explicit în DIAG-01.
+- **Pasul 2 se împarte în două commit-uri, ambele înaintea joburilor:**
+  - **2a (acesta):** `scripts/method_diag_fp_z2.py` conține nucleul pe cadru (`frame_counts`: clase, margini, componente, numărători întregi), analiza (`analyze_frames`: sume, rapoarte, cote, bootstrap, etichete) și `self-test`. `analyze` refuză să ruleze până la commit-ul de pin (pasul 4). Nu există cod GPU.
+  - **2b (următorul):** subcomenzile `shard` / `worker` (calea fixată `method_v01c_arms.process_frame` + `g2_d1_oracle_resolution._score_frame`), porțile P-a / P-1 / P-X, upload-ul Forge (`debug`, tag `diagnostic`, încercările eșuate `negative`) și timpul pe cadru măsurat pe un cadru DEV-synth.
+- **S6, fragmentarea (nou, audit #44 obs. 3):** pentru fiecare braț `a` la `t_eq(a)` și pentru baseline (`s_1` la `t*`), pe componentele oficiale (aceeași instanțiere ca S1):
+  - `Σw` = suma ponderilor S1 (= `Σ_θ fp_θ`);
+  - `FPpix` = numărul de pixeli negativi (`lbl == 0`) din ROI-ul instanțierii aflați într-o componentă prezisă (după filtrul de 50 px).
+  - Statistici: `φ(a) = (Σw_a / FPpix_a) / (Σw_1 / FPpix_1)` (componente FP ponderate pe pixel FP, raportat la baseline) și `ψ(a) = FPpix_a / FPpix_1` (pixeli FP, informativ). Același bootstrap, aceleași praguri de raport.
+  - **L-frag:** `φ` e `PUTERNIC` la `oracle_K41` și la `voi_K41` ⇒ FP-urile în plus vin din fragmentare (mai multe componente FP pe pixel FP), nu din mai mulți pixeli FP. Se raportează `φ` și `ψ` pentru toate cele 11 brațe.
+- **Precizări de implementare (fixate înaintea datelor):**
+  - **Distanța la margine:** se calculează pe copiii zoomed acoperiți de exact o fereastră, ca distanța Chebyshev (zoomed) până la cea mai apropiată latură a acelei ferestre care nu e pe marginea cadrului zoomed. Valoarea nativă e minimul pe copiii cu acoperire 1, împărțit la 2. E definită exact pe pixelii cu `m_a = 1`.
+  - **ROI-ul componentelor (S1 / S4 / S6)** e cel al instanțierii oficiale: `label < 255` după ce componentele GT sub 10 px devin void. S2 / S3 / S5 folosesc `lbl == 0`, cum scrie în DIAG-01.
+  - **Legătura componente ↔ înregistrare:** `prec_pred` și `size_pred` se iau din intrarea `seg` a înregistrării care a trecut poarta, în ordinea etichetelor instanțierii. `size_pred` se verifică pe cadru, ca și identitatea `Σ w_c = Σ fp`.
+  - **L-mult:** monotonia `m1 ≥ m2 ≥ m34 ≥ m5p` se cere pentru aceleași două brațe (`uniform_K18`, `uniform_K41`), pe clasele cu estimare finită, și minimum 2 clase. `uniform_K18` nu are `m5p` (max 4).
+  - **L-edge și L-new** se raportează pe braț (toate cele 11), fără agregat.
+  - **L-calib** pe fiecare raport S5: `NO-TRANSFER` dacă e `PUTERNIC` sau < 0.5, `TRANSFER` dacă e `ABSENT`, altfel `INTERMEDIAR`.
+  - Un raport cu numitorul 0 pe tot split-ul e `UNDEFINED`. Replicile bootstrap cu numitor 0 se exclud (ca `paired_block_bootstrap`), iar numărul de replici valide se raportează. Cuantilele IC sunt exact cele ale wrapper-ului (`(1 − 0.95) / 2`).
+- **Porțile, întărite pentru 2b (doar integritate):**
+  - **P-a** compară, în plus, cheile la nivel de cadru ale înregistrării fixate: `selection`, `groups`, `n_forward_shared`, `n_windows_union`, `n_win_coarse`, `fold`.
+  - **P-1 / P-X** compară toate cheile înregistrării `make_record(s, lbl, [t*])` produse de `_score_frame`, nu doar `seg`. `seg[0]` se compară cu `seg[65]` al înregistrării fixate, iar cheile de timp (`lat_ms`, `record_cpu_ms`) se exclud.
+- **Interpretare (audit #44 obs. 1, 2):**
+  - „Brațele mediază 1–5” se corectează (geometrie recalculată acum): `uniform_K41` ajunge la max 6 ferestre pe pixel, iar `uniform_K18` are mediana 1 și max 4.
+  - La `uniform_*` și `sahi`, S2 nu izolează complet multiplicitatea: pozițiile ferestrelor diferă de grila de 276 a lui `g_X`. Orice citire L-mult va spune explicit acest lucru, iar S3 rămâne controlul pentru margini.
+- **Costul, reestimat:** 4 + ~160 + ~204 (media `n_windows` D1 `z2-roi`, câmp de cost din `merged.json`) + ≤ 45 ≈ 410 forward-uri pe cadru × ~0.52 s, plus ~20–30 s CPU. Asta dă ~4 h pe shard, ~16 h pentru cele 4, nu 2–3 h. Timeout-ul se fixează la 2b, după măsurătoarea pe DEV-synth.
+- **Integritate:** 0 cadre DEV-real și 0 câmpuri noi din înregistrările DEV-real (doar `n_windows` din `merged.json` `z2-roi`, câmp de cost deja public în G2). 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
