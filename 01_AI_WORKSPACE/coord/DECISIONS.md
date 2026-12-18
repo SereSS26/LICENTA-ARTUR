@@ -732,3 +732,41 @@
 - **Latența (ce s-a văzut):** raporturile ABAB apar în logul jobului și sunt statistici de timp, nu de rezultat. Nicio decizie nu depinde de ele: protocolul era fixat (`LAT_PROTOCOL`), regula de rezervă privea doar starea jobului, care nu s-a declanșat, deci nu există reluare. **Observație pentru auditori:** p50 al lui A (același baseline UEM D-D `z = 1`) variază între blocurile de brațe: 14.6 s / 8.7 s / 9.5 s / 19.6 s, iar `band` are p95_A = 22.2 s. Throughput-ul vGPU a derivat de ~2.2× în cele 6.3 h. A și B sunt intercalate în același bloc, deci raporturile rămân comparabile, dar raportarea finală trebuie să menționeze deriva.
 - **Self-test analizor 53 → 55:** pin = fișiere = worker JSON-uri; JSON-ul ABAB fixat trece prin `load_latency`; refuzurile „nefixat” trec pe configurații explicite. 3/3 mutații de pin prinse. ABAB 25/25 și brațe 40/40 neschimbate, `verify_hashes` OK.
 - **Pasul următor:** `method_v01c_analyze.py run --split dev-real --mode online --latency results/method/v01c/abab/METHOD-V-01c-2b-3-abab-devreal.json` (RES-METHOD-H-v1-dev-real, decisiv), pe arbore curat.
+
+## RES-METHOD-H-v1-dev-real · 2026-12-18 · Claude Opus (`xhigh`) iter #43 · verdictul **decisiv** H-v1: C1 `FAIL`, C2 `FAIL`, C3 `FAIL`, C4 `PASS` ⇒ H-v1 respinsă
+
+- **Rulare:** `scripts/method_v01c_analyze.py run --split dev-real --mode online --latency results/method/v01c/abab/METHOD-V-01c-2b-3-abab-devreal.json`, arbore curat `b0ce392`, analizorul `dc697438…` (fixat în iter #42, neschimbat), CPU cu `CUDA_VISIBLE_DEVICES=""` (fără coadă GPU: `run` nu importă torch), exit 0, 3.7 s. Imediat înainte: self-test **55/55**, `verify_hashes` OK (`cf71407d…` / `c30e5983…`).
+- **Ieșire:** `results/method/v01c/METHOD-H-v1-dev-real.json`, sha `4bb6f59c5b261dfb19d8d31e0565fd662f7ec24a0d0d82ff247667fe01f8ef2f`; log `results/method/v01c/logs/analyze_devreal_iter43.log`; Forge [`sch6zbg9`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/sch6zbg9).
+- **Intrări = pin-urile:** shard-uri `2c8200e5…` / `4952b4d7…` / `6078429a…` / `dc9f1a14…`, ABAB `e2d728f0…`, baseline `z1-roi` `206b1334…` (`t*` = −4.508). Sanity 4/4 (229 cadre, 51 secvențe, 196 componente mici, 73 mari, `cap` 1496), abatere față de evaluatorul oficial `2.2e-16`. Toate cele 11 brațe au `t_eq` `OK` (niciun `GRID_EDGE`), cu `t_eq` identic pe prefixul de 49 (`t_eq_moved_by_extension = False` peste tot).
+- **Punctele de operare** (baseline UEM D-D `z = 1` la `t*`: F1 0.474, `recall_small` 0.377, `recall_large` 0.792, AP 0.783, 0.59 FP/cadru; Δ în pp față de baseline):
+
+  | Braț | `t_eq` | F1 | ΔF1 | `recall_small` | Δ`rS` | `recall_large` | ΔAP | cost | FP la `t̃` / baseline |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | `voi_K41` | 2.0 | 0.396 | −7.8 | 0.250 | −12.6 | 0.731 | −5.6 | 45 | 2.43× |
+  | `unc_K41` | 1.875 | 0.400 | −7.3 | 0.256 | −12.1 | 0.735 | −5.5 | 45 | 2.26× |
+  | `const_K41` | 1.625 | 0.422 | −5.1 | 0.282 | −9.5 | 0.750 | −3.7 | 45 | 1.83× |
+  | `uniform_K41` | 1.25 | 0.459 | −1.5 | 0.353 | −2.4 | 0.771 | −3.4 | 44 | 1.32× |
+  | `sahi` | 2.0 | 0.388 | −8.5 | 0.251 | −12.5 | 0.705 | −6.3 | 29 | 2.07× |
+  | `voi_K18` | 3.0 | 0.307 | −16.6 | 0.151 | −22.5 | 0.628 | −11.6 | 22 | 3.62× |
+  | `unc_K18` | 3.0 | 0.299 | −17.5 | 0.149 | −22.7 | 0.606 | −11.3 | 22 | 4.39× |
+  | `const_K18` | 2.25 | 0.341 | −13.3 | 0.192 | −18.4 | 0.672 | −7.4 | 22 | 2.87× |
+  | `band` | 2.25 | 0.356 | −11.8 | 0.227 | −15.0 | 0.635 | −31.5 | 7.1 | 2.49× |
+  | `uniform_K18` | 3.875 | 0.194 | −27.9 | 0.087 | −29.0 | 0.384 | −20.1 | 20 | 8.10× |
+  | `oracle_K41` | 1.375 | 0.443 | −3.0 | 0.327 | −4.9 | 0.767 | −14.3 | 35.0 | 1.50× |
+
+- **Verdictele, exact ca la ieșire:**
+  - **C1 `FAIL`:** `voi_K41` vs. baseline: F1 −7.8 pp (IC95 [−13.1, −2.4]), `recall_small` −12.6 pp ([−17.6, −7.8]), `p_Holm` = 1. Pică și gărzile AP (−5.6 pp) și `recall_large` (−6.1 pp).
+  - **C2 `FAIL`:** ambele brațe sunt eligibile ca cost (22 / 7.1 ≤ 22.5), dar non-inferioritatea pică: `voi_K18` F1 −16.6 pp ([−22.4, −11.0]), `band` −11.8 pp ([−15.9, −7.3]).
+  - **C3 `FAIL`:** niciun test din 8 nu trece. `voi` ≈ `unc` (|Δ| ≤ 0.9 pp, toate IC95 conțin 0); `voi` e **sub** `const` pe `recall_small`: −3.1 pp la K41 ([−4.7, −1.8]) și −4.1 pp la K18 ([−8.2, −0.5]). Aceeași direcție ca pe DEV-synth.
+  - **C4 `PASS`, doar prin K18:** `voi_K18` vs. `uniform_K18`: F1 +11.3 pp ([+6.7, +15.6]), `recall_small` +6.4 pp ([+3.4, +9.7]), `p_Holm` < 0.025, gărzi ok (ΔAP +8.5, Δ`recall_large` +24.4). La K41, `voi` **pierde** față de `uniform`: F1 −6.3 pp ([−9.6, −3.3]), `recall_small` −10.3 pp. Regula (pereche oarecare cu un test trecut și gărzi ok ⇒ `PASS`) e aplicată ca atare. **Limita de citire:** `uniform_K18` e cel mai slab braț din tabel, iar `voi_K18` rămâne la −16.6 pp F1 sub baseline. C4 nu susține metoda față de UEM D-D.
+- **Latența:** condițiile ABAB se aplică doar unei afirmații care trece calitatea (`PASS_FWD_ONLY` / `PASS`), deci nu au intrat în C1 / C2. Pentru raport: raporturi p50 / p95 față de baseline = `voi_K41` 1.07 / 1.07, `voi_K18` 0.56 / 0.58, `band` 0.20 / 0.21, `uniform_K41` 0.98 / 0.99, cu deriva vGPU din PIN-METHOD-V-01c-3-devreal.
+- **Consecința după regulă (§Rezumatul H-v1):** Plan A-lite (b) nu e susținut (C1), Plan A-lite (a) nu e susținut (C2), mecanismul `τ` nu e susținut (C3). **H-v1 e respinsă pe split-ul decisiv.** Nimic nu se reia și nimic din regulă nu se schimbă (gărzi, `δ`, praguri, brațe). Configurații DEV-real: **11/20 consumate** (cum s-a pre-declarat), rămân 9.
+- **Citire informativă (post-hoc, nu e afirmație):**
+  - **Plafonul H-v1 e sub baseline pe date reale:** niciun braț `z = 2`, nici oracolul (−3.0 pp F1, ferestre pe GT), nu atinge UEM D-D `z = 1`. Pierderea nu vine din selector, ci din calea comună `z = 2` + fuziune + `affine@z2`. E inversul DEV-synth, unde toate brațele K41 câștigau +13–14 pp F1.
+  - **Concentrarea ferestrelor strică pe real:** la K41, ordinea e `uniform` (suprapunere medie 2.6) −1.5 pp > `const` (5.5) −5.1 pp > `unc` / `voi` (5.4 / 5.0) −7.3 / −7.8 pp. `uniform_K18` (acoperire unică la `z = 2`, suprapunere 1.0) e cel mai slab: −27.9 pp F1, 8.1× FP la `t̃`.
+  - **Ipoteză plauzibilă, netestată:** pe LaF real, UEM la `z = 2` produce mult mai multe FP pe drum decât la `z = 1`, iar media pe ferestre suprapuse doar compensează parțial. Calibrarea `affine@z2`, fitată pe DEV-synth, nu se transferă: la `t̃` FP/cadru e 1.3–8.1× baseline-ul.
+- **Ce NU fac:** nicio ajustare pe DEV-real și nicio H-v2 fără pre-înregistrare separată. **Direcția o decide consiliul** (Gemini + Astra, apoi Artur):
+  - **(A)** o H-v2 pre-înregistrată, cu mecanismul fixat înaintea oricărei citiri noi pe DEV-real (de exemplu harta `z = 1` în afara ferestrelor și o fuziune / calibrare `z = 2` care nu depinde de DEV-synth), din cele 9 configurații rămase;
+  - **(B)** închiderea METHOD cu rezultat negativ, raportat ca atare, și trecerea la ablațiile obligatorii + validarea FlowCLAS, cu analiza „de ce `z = 2` nu se transferă de la sintetic la real” ca rezultat central (direcția Plan D din PREREG).
+  - **Recomandarea mea: (B), precedată de un diagnostic pre-declarat al sursei FP la `z = 2` pe DEV-real (informativ, fără configurații noi).** Motivul: oracolul e sub baseline, deci nicio selecție nu salvează H-v1 cu fuziunea actuală. O H-v2 ar schimba fuziunea / calibrarea, adică ar fi o metodă nouă evaluată pe un split deja văzut.
+- **Integritate:** au fost citite doar intrările fixate. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse. 0 joburi GPU.
