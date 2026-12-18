@@ -916,3 +916,63 @@
   - ultimul commit pe `src/roadobs/inference/uem_dd.py` e `0a0aaa2` (2026-12-15), iar pe `scripts/eval_uem_dd.py` e `d24d5c5` (2026-12-14). Ambele sunt strămoși ai `f229bb3` (pin-ul driverului DEV-real al brațelor, 2026-12-17), deci fișierele n-au fost modificate nici în rularea DEV-real a brațelor, nici în cea DIAG-01.
 - **Pasul următor (5), după auditul acestui commit:** `CUDA_VISIBLE_DEVICES="" .venv/bin/python -B scripts/method_diag_fp_z2.py analyze --mode online`, pe arbore curat ⇒ RES-METHOD-DIAG-01. Toate cele 11 brațe și toate etichetele se raportează, oricare ar fi rezultatul. Diagnosticul nu decide (A) / (B).
 - **Integritate:** 0 statistici DEV-real calculate sau citite. Din shard-uri s-au citit doar antetul (sha-uri, joburi, porți, `code_sha256`) și cheile numărătorilor pentru verificarea de integritate. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## RES-METHOD-DIAG-01 · 2026-12-19 · Claude Opus (`xhigh`) iter #50 · pasul 5 al DIAG-01: rezultatul diagnosticului sursei FP la `z = 2` pe DEV-real (informativ, 0 configurații noi): `L-mult` ✓, `L-new` ✓ (11/11), `L-calib` = `NO-TRANSFER` ×2, `L-edge` ✓ doar la `uniform_K18`, `L-coarse` ✗, `L-frag` ✗
+
+- **Rulare:** `CUDA_VISIBLE_DEVICES="" .venv/bin/python -B scripts/method_diag_fp_z2.py analyze --mode online`, după auditul #49 `APPROVED` (`coord/REVIEWS/auto-iter049-audit.md`). Arbore curat `81f34d1`, script `7b3a44b1…` (= PIN-METHOD-DIAG-01, neschimbat), CPU, în afara cozii GPU (niciun forward), exit 0. Imediat înainte: self-test **59/59** (45.6 s), `verify_hashes` OK (`cf71407d` / `c30e5983`), coada goală.
+- **Ieșire:** `results/method/diag/METHOD-DIAG-01-dev-real.json`, sha `5600b92728c2a526159919f0aeecc29e4de8c0221c2ecc3b896360aa46318d4e` (= artefactul Forge descărcat, verificat la octet); log `results/method/diag/logs/analyze_devreal_iter50.log`; Forge [`ciczp1o5`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/ciczp1o5) (`finished`, `debug`, tag-uri `diagnostic` + `analysis`, `git_dirty = False`, `n_evaluated = 229`).
+- **Intrări = pin-urile** (`load_pinned`): shard-urile `de2e3722…` / `330a3a5a…` / `9f5c485b…` / `3cf96789…`, codul worker-ului `cf8bbccb…`, planul `1fe8d45f…`, manifestul `09fddecb…`, `t_eq` din H-v1 (`4bb6f59c…`). Sanity 3/3 (229 de cadre = manifestul, 51 de secvențe, 11 brațe). FP/cadru al baseline-ului = **0.594** (= H-v1, verificare încrucișată); la `t_eq` brațele au 0.535–0.582 și `Σw_a / Σw_1` = 0.90–0.98, deci punctele de operare sunt cele din H-v1.
+- **Forge (audit #49 obs. 2):** 793 de chei calculate, dintre care 75 NaN (clase goale, de exemplu `coarse` la brațele cu acoperire totală) și 1 `inf` → NaN, trecută în config (`oracle_K41__S3__edge_ratio_gX__est`). Pe Forge apar 720 de chei de sumar (718 finite + `n_evaluated` / `n_manifest`); cheile NaN lipsesc din sumar, dar sunt în JSON-ul-artefact. Upload-ul a reușit din prima, fără reluare.
+- **S1, unde cad FP-urile la `t_eq(a)`** (cota din `Σw`, est [IC95]; doar clasele cu cotă ≥ 0.05):
+
+  | Braț | `coarse` | `m = 1` | `m = 2` | `m ∈ [3, 4]` | `m ≥ 5` | FP/cadru |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | `uniform_K41` | 0 | 0.09 | **0.55** [0.45, 0.65] | 0.28 | 0.08 | 0.581 |
+  | `sahi` | 0 | **0.56** [0.47, 0.65] | 0.36 | 0.09 | 0 | 0.565 |
+  | `uniform_K18` | 0 | **0.99** [0.97, 1.00] | 0.01 | 0 | — | 0.552 |
+  | `const_K41` | 0 | 0 | 0.03 | 0.38 | **0.58** [0.38, 0.74] | 0.535 |
+  | `unc_K41` | 0 | 0.01 | 0.03 | 0.34 | **0.62** [0.47, 0.74] | 0.551 |
+  | `voi_K41` | 0 | 0.09 | 0.09 | 0.27 | **0.56** [0.38, 0.74] | 0.552 |
+  | `const_K18` | 0.04 | 0.35 | 0.35 | 0.26 | 0 | 0.581 |
+  | `unc_K18` | 0.01 | 0.31 | 0.39 | 0.29 | 0 | 0.559 |
+  | `voi_K18` | 0.08 | **0.60** [0.40, 0.78] | 0.05 | 0.13 | 0.14 | 0.539 |
+  | `band` | **0.91** [0.86, 0.97] | 0.05 | 0.03 | 0 | 0 | 0.561 |
+  | `oracle_K41` | **0.61** [0.46, 0.73] | 0.06 | 0.02 | 0.02 | 0.29 | 0.582 |
+
+- **S2, aceiași pixeli la `t = 0.93449`:** `ρ_X(a, K)` = FPR(`g_a`) / FPR(`g_X`, `z = 2` exhaustiv calibrat), est [IC95]:
+
+  | Braț | `m = 1` | `m = 2` | `m ∈ [3, 4]` | `m ≥ 5` |
+  | :--- | ---: | ---: | ---: | ---: |
+  | `uniform_K41` | **7.6** [2.3, 22.6] | **2.16** [1.68, 2.74] | 1.80 [1.31, 2.55] | 1.08 [0.75, 1.38] |
+  | `uniform_K18` | **11.9** [7.7, 17.3] | **11.2** [6.9, 18.9] | NaN (FPR `g_X` = 0) | — |
+  | `sahi` | **3.56** [2.28, 5.57] | **3.02** [1.81, 4.64] | **2.06** [1.20, 3.41] | — |
+  | `const_K41` | 1.55 [0.22, 4.97] | **2.51** [1.39, 4.09] | **2.30** [1.73, 2.90] | **2.38** [1.63, 3.31] |
+  | `unc_K41` | **5.24** [2.78, 7.00] | **5.94** [1.39, 44.1] | **3.43** [2.50, 5.15] | **2.52** [1.86, 3.47] |
+  | `voi_K41` | **33.0** [5.8, 123] | **14.0** [3.8, 62.2] | **6.55** [4.67, 9.90] | **2.07** [1.63, 2.72] |
+  | `const_K18` | **3.98** [2.49, 6.20] | **3.54** [2.66, 4.63] | **4.20** [2.41, 6.80] | **5.66** [1.98, 21.5] |
+  | `unc_K18` | **17.4** [8.9, 36.0] | **6.10** [3.69, 9.51] | **4.13** [2.86, 6.02] | **9.57** [5.31, 48.5] |
+  | `voi_K18` | **28.5** [15.4, 93.0] | **14.7** [7.0, 36.2] | **3.41** [2.41, 4.87] | 1.63 [1.29, 2.13] |
+  | `band` | 1.44 [0.84, 2.20] | 0.99 [0.67, 1.50] | — | — |
+  | `oracle_K41` | 2.11 [0.68, 23.2] | 1.68 [0.41, 117] | **3.16** [1.22, 21.4] | 1.17 [1.03, 1.35] |
+
+  Pe `coarse` (`g_a = g_c`): `band` 51.7 [26.9, 94.7], `oracle_K41` 24.2 [7.4, 62.9], `const_K18` 9.47 [3.6, 18.5]. Față de baseline (`ρ_1`), clasa `m ≥ 5` are FPR **sub** `s_1` la toate brațele K41 (0.15–0.46, IC95 sub 1), iar `m = 1` e peste la `voi_K41` (684), `voi_K18` (32), `unc_K18` (13), `uniform_K18` (2.4).
+- **S3, marginile (`m = 1`, `[0, 16)` / `≥ 64`):** `g_a` e `PUTERNIC` la `uniform_K18` 13.8 [9.3, 23.2], `unc_K18` 17.5, `voi_K18` 16.7, `voi_K41` 11.8 [1.5, 53.7]. Controlul `g_X` pe aceiași pixeli: `ABSENT` la `uniform_K18` (1.08 [0.62, 1.85]); la celelalte trei e sub 0.8 (`voi_K41` 0 [0, 0], `unc_K18` 0.62, `voi_K18` 0.48), deci `INTERMEDIAR`. `uniform_K41` și `sahi` sunt `UNDEFINED`, pentru că bin-ul `[0, 16)` e gol (la `uniform_K41`, pixelii `m = 1` sunt doar la ≥ 64 px de orice latură interioară). Restul brațelor nu sunt `PUTERNIC`.
+- **S4, FP noi:** cota componentelor fără pixel comun cu un FP al baseline-ului e `DOMINANT` la **toate cele 11** brațe: 0.71 (`oracle_K41`) – 0.97 (`uniform_K18`), toate cu limita inferioară > 0.52.
+- **S5, transferul calibrării (tot ROI-ul):** FPR(`g_c > t`) / FPR(`s_1 > t*`) = **7.72** [5.84, 9.15] (`PUTERNIC`); FPR(`g_X > t`) / FPR(`s_1 > t*`) = **0.203** [0.146, 0.291] (< 0.5). Harta grosieră calibrată e prea „caldă”, iar `z = 2` exhaustiv calibrat prea „rece” față de baseline la același prag comun.
+- **S6, fragmentarea:** `φ` (componente FP ponderate pe pixel FP, față de baseline) e `PUTERNIC` la 9/11 brațe (3.5–5.9), cu `ψ` = 0.16–0.28 (pixeli FP față de baseline) și `Σw_a / Σw_1` = 0.90–0.98. Excepții: `band` (`φ` 0.31, `ψ` 3.05: FP-uri mari, din harta grosieră) și `oracle_K41` (`φ` 1.32 [0.87, 2.50], `ψ` 0.74).
+- **Etichetele pre-declarate, exact ca la ieșire (verificate manual pe regulile DIAG-01 / 01a / 01b):**
+  - **`L-coarse` ✗:** cota `coarse` la `voi_K41` e 0, iar la `oracle_K41` 0.61 cu limita inferioară 0.456 < 0.5 (nu e `DOMINANT`). Doar `band` are FP-urile dominate de `z_low` (0.91), ceea ce era de așteptat (fereastra fină e doar banda).
+  - **`L-mult` ✓:** `ρ_X(m = 1)` e `PUTERNIC` la `uniform_K41` (7.6, lo 2.3) și `uniform_K18` (11.9, lo 7.7), descrescător `7.6 ≥ 2.16 ≥ 1.80 ≥ 1.08` / `11.9 ≥ 11.2` (`m ∈ [3, 4]` NaN, exclusă; ≥ 2 clase finite). **Limita (DIAG-01a):** la `uniform_*` pozițiile ferestrelor diferă de grila de 276 a lui `g_X`, deci S2 nu izolează complet multiplicitatea; S3 rămâne controlul de margine.
+  - **`L-edge`:** ✓ doar la `uniform_K18`; ✗ la celelalte 10 brațe (la `voi_K41`, `unc_K18` și `voi_K18`, `g_a` e `PUTERNIC`, dar controlul `g_X` nu e `ABSENT`).
+  - **`L-new` ✓ la toate cele 11.**
+  - **`L-calib`:** `fp_gc` = `NO-TRANSFER` (`PUTERNIC`), `fp_gX` = `NO-TRANSFER` (< 0.5).
+  - **`L-frag` ✗:** `φ` e `PUTERNIC` la `voi_K41` (4.54 [3.26, 6.41]), dar nu și la `oracle_K41`. Citirea DIAG-01b se aplică la cele 9 brațe cu `φ` `PUTERNIC`: la aceeași pondere FP, FP-urile lor stau pe de ~4–6× mai puțini pixeli FP decât baseline-ul (componente mai mici).
+- **Citire informativă (post-hoc, nu e afirmație; nu schimbă nicio etichetă):**
+  - **Imaginea comună a etichetelor adevărate:** la punctul de operare H-v1, FP-urile brațelor `z = 2` sunt **noi** (nu FP-uri moștenite de la baseline), **mici** (`ψ` ≈ 0.2) și **mai dese acolo unde puține ferestre fine se suprapun** decât la `z = 2` exhaustiv pe aceiași pixeli (`ρ_X` scade cu `m`; brațul geometric `uniform_K41` ajunge la ≈ 1 la `m ≥ 5`). Calibrarea fitată pe DEV-synth nu se transferă pe niciuna dintre cele două scări (`g_c` ×7.7, `g_X` ×0.2).
+  - **Sursa `z_low` nu e dominantă** la brațele cu selector (K41: cota `coarse` = 0), deși `g_c` e de 7.7× mai „cald”: selecția pune ferestre fine tocmai pe zonele unde `g_c` ar da FP. La `band` și `oracle_K41`, unde ferestrele nu urmăresc `g_c`, harta grosieră e sursa principală.
+  - **Concentrarea nu e suficientă:** brațele K41 cu selector au 83–97 % din FP-uri la `m ≥ 3`, deci exact acolo unde se îngrămădesc ferestrele (pe zonele suspecte). Și acolo `ρ_X` rămâne `PUTERNIC` (2.1–2.5 la `m ≥ 5`), chiar dacă FPR-ul e sub baseline (`ρ_1` 0.37–0.46). Explicația plauzibilă: `g_X` mediază mediana 18 ferestre pe pixel, iar brațele mult mai puține (`uniform_K41` max 6, geometria din DIAG-01a; la brațele cu selector geometria depinde de date și nu a fost măsurată separat aici).
+  - **S3 control:** regula cerea `g_X` `ABSENT`. La `voi_K41` / `unc_K18` / `voi_K18`, `g_X` are mai **puține** FP-uri la margine (raport < 0.8), caz pe care regula nu l-a prevăzut. Asta nu indică o confundare de poziție, dar eticheta rămâne ✗, așa cum a fost pre-declarată.
+  - **Costul multiplicității:** `g_X` folosește în medie ~204 ferestre pe cadru (D1 `z2-roi`), adică ~4.5× bugetul `B = N_DD = 45`. La bugetul egal, niciun selector nu poate cumpăra multiplicitatea care face `z = 2` exhaustiv câștigător (+3.3 pp F1, DEC-006).
+- **Ce NU se face:** nicio statistică F1 / recall / AP pentru o hartă nouă, niciun parametru fitat pe DEV-real, nicio schimbare a verdictului H-v1. Configurații DEV-real: **11/20, neschimbate.** Orice H-v2 derivată de aici (de exemplu o fuziune / calibrare condiționată de `m`, sau un prag minim de suprapunere) e **explorativă** pe DEV-real (audit #43 obs. 4); o confirmare cere un split nou sau HOLDOUT, decizia lui Artur.
+- **Direcția (A) H-v2 / (B) închiderea METHOD negativă + ablații rămâne la consiliu și la Artur.** Recomandarea mea rămâne **(B)**, acum cu analiza de mecanism ca rezultat central: pe LaF real, `z = 2` câștigă doar prin multiplicitate mare (mediere pe ~18 ferestre), care costă ~4.5× bugetul. La `B = N_DD`, brațele produc FP-uri noi și mici în zonele cu suprapunere mică, iar calibrarea sintetică nu se transferă.
+- **Integritate:** doar intrările fixate, prin `load_pinned`. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
