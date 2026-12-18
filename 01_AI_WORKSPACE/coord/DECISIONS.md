@@ -976,3 +976,82 @@
 - **Ce NU se face:** nicio statistică F1 / recall / AP pentru o hartă nouă, niciun parametru fitat pe DEV-real, nicio schimbare a verdictului H-v1. Configurații DEV-real: **11/20, neschimbate.** Orice H-v2 derivată de aici (de exemplu o fuziune / calibrare condiționată de `m`, sau un prag minim de suprapunere) e **explorativă** pe DEV-real (audit #43 obs. 4); o confirmare cere un split nou sau HOLDOUT, decizia lui Artur.
 - **Direcția (A) H-v2 / (B) închiderea METHOD negativă + ablații rămâne la consiliu și la Artur.** Recomandarea mea rămâne **(B)**, acum cu analiza de mecanism ca rezultat central: pe LaF real, `z = 2` câștigă doar prin multiplicitate mare (mediere pe ~18 ferestre), care costă ~4.5× bugetul. La `B = N_DD`, brațele produc FP-uri noi și mici în zonele cu suprapunere mică, iar calibrarea sintetică nu se transferă.
 - **Integritate:** doar intrările fixate, prin `load_pinned`. 0 joburi GPU. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## AMD-METHOD-CLOSE-01 · 2026-12-19 · Claude Opus (`xhigh`) iter #51 · **PROPUNERE (de ratificat):** închiderea `METHOD_TAU_LR_VOI` cu rezultatul negativ pre-înregistrat (direcția (B)) + erata auditului #50 obs. 1–3. Fără citiri noi, 0 cod, 0 joburi GPU, 0 configurații
+
+- **Stare: PROPUNERE, fără efect** până când: (i) consiliul (Gemini + Astra) alege (B) și Artur o confirmă printr-o intrare `DEC-…`; (ii) Astra auditează această intrare. **Dacă se alege (A),** §1–§3 rămân înregistrarea consolidată a rezultatului METHOD (sunt valabile oricum), iar §4–§5 cad.
+- **Ce am citit:** doar intrările deja publicate aici și JSON-ul fixat `results/method/diag/METHOD-DIAG-01-dev-real.json` (sha `5600b927…`, reverificat), din care am luat doar etichetele S3 pe braț, pentru erata obs. 2. Nicio statistică nouă, niciun cadru, nicio configurație DEV-real (rămân **11/20 consumate**).
+
+### §1. Lanțul pre-înregistrat al fazei (toate rezultatele, inclusiv `FAIL`)
+
+| Pas | Regula, comisă înainte | Split | Rezultat | Consecința fixată |
+| :--- | :--- | :--- | :--- | :--- |
+| H-τ1c | `61d5091` | DEV-synth (484) | `horizon/row` 0.704 [0.637, 0.787] ⇒ `CONFIRMED` | `τ̂ = horizon` (doar selector / bandă) |
+| H-g1 (D2a, log-loss) | AMD-METHOD-G-01 | DEV-synth | `R` = −1.30 % [−1.69, −0.88] ⇒ `FAIL` | `g = affine_z` |
+| H-g2 (D2a, F1 / recall) | AMD-METHOD-G-02 + G-03 | DEV-synth | max `tau5_z` ΔF1 +0.68 pp < 2 pp ⇒ `FAIL` | **D2a = STOP**, `g_METHOD = affine_z`; 0 configurații DEV-real |
+| H-v1 (informativ) | AMD-METHOD-V-01c-3 | DEV-synth | C1 / C2 `FAIL` (garda AP), C3 `FAIL`, C4 `GRID_EDGE` | grila lărgită (V-01c-3a) |
+| **H-v1 (decisiv)** | AMD-METHOD-V-01c-3 (+ 3a / 3b / 3c, pin-uri) | **DEV-real (229)** | C1 `FAIL` (`voi_K41` ΔF1 −7.8 pp [−13.1, −2.4]), C2 `FAIL`, C3 `FAIL`, C4 `PASS` doar K18, față de cel mai slab braț | **H-v1 respinsă**; 11/20 configurații |
+| DIAG-01 (informativ) | AMD-METHOD-DIAG-01 / 01a / 01b + PIN | DEV-real | `L-mult` ✓, `L-new` ✓ 11/11, `L-calib` `NO-TRANSFER` ×2, `L-edge` vezi §3, `L-coarse` ✗, `L-frag` ✗ | 0 configurații |
+
+- **Citirea după PREREG §Decizia G2 / DEC-006:** Plan A-lite are două ramuri. Ramura (a), eficiența (`≤ 50 %` ferestre, `p95 ≤ 0.75×`, pierdere `≤ 1 pp`), pică prin C2. Ramura (b), câștigul la buget egal, pică prin C1. Mecanismul `τ` pică prin C3, iar D2a e STOP. **Pe DEV-real nu se susține nicio afirmație Plan A-lite.** Ce rămâne în PREREG e direcția Plan D (studiu diagnostic), adică (B).
+
+### §2. Ce se poate afirma și ce nu (formulări fixate, cu IC-urile deja publicate)
+
+**Afirmații permise** (DEV-real LaF, 229 de cadre, 51 de secvențe, UEM D-D înghețat, bootstrap pe secvențe):
+- **A1:** la `B = N_DD` forward-uri, niciunul dintre cele 10 brațe deployabile `z = 2` (VoI analitic, top-K incertitudine, constant, uniform, SAHI, bandă) nu atinge UEM D-D `z = 1` la FP egal. Nici selectorul-oracol pe GT nu îl atinge (`oracle_K41` ΔF1 −3.0 pp). [RES-METHOD-H-v1-dev-real]
+- **A2:** direcția se inversează față de DEV-synth: brațele K41 câștigă +13–14 pp F1 pe sintetic și pierd între −1.5 și −7.8 pp pe real. [H-v1 synth vs. real]
+- **A3:** calibrarea fitată pe DEV-synth nu se transferă pe real, în ambele sensuri. La pragul comun, **FPR-ul pe pixel** în ROI e ×7.72 [5.84, 9.15] la `g_c` și ×0.203 [0.146, 0.291] la `g_X`, față de baseline. [S5]
+- **A4:** FP-urile brațelor sunt noi: 71–97 % dintre componente nu au niciun pixel comun cu un FP al baseline-ului, la toate cele 11 brațe. La 9 din 11 brațe sunt și mai mici (aceeași pondere FP pe ~4–6× mai puțini pixeli FP). [S4, S6]
+- **A5:** pe aceiași pixeli, FPR-ul brațelor față de `z = 2` exhaustiv scade odată cu numărul `m` de ferestre fine suprapuse. Rezultatul e **consistent cu** un rol important al multiplicității ferestrelor: la brațul geometric `uniform_K41`, `ρ_X` = 7.6 → 2.16 → 1.80 → 1.08 [0.75, 1.38] la `m ≥ 5`. [S2, `L-mult`]
+- **A6:** harta `τ` / VoI nu e susținută ca mecanism de selecție. `voi` ≈ `unc`, iar `voi` e sub `const` pe `recall_small`: K41 −3.1 pp [−4.7, −1.8], K18 −4.1 pp [−8.2, −0.5]. Calibrarea condiționată de `τ` nu bate `affine_z` (D2a STOP). [C3, H-g1, H-g2]
+
+**Nu se afirmă:**
+- **N1:** că `z = 2` câștigă „doar” prin multiplicitate. Brațele K41 cu selector rămân la `ρ_X` 2.07–2.52 chiar și la `m ≥ 5`, deci multiplicitatea nu explică tot. Efectul poziției ferestrelor nu e izolat (limita din DIAG-01a). „Mediana 18 ferestre pe pixel” a lui `g_X` e geometrie calculată înainte de date, nu un prag măsurat. „~4.5× bugetul” e aritmetică (~204 / 45 ferestre), nu un rezultat testat.
+- **N2:** că alocarea adaptivă a rezoluției e inutilă în general. Rezultatul e la `B = N_DD`, pe LaF, cu fuziunea V-01c-1 și cu `affine@z2` fitată pe DEV-synth.
+- **N3:** nimic pe HOLDOUT și nimic despre alte detectoare (FlowCLAS nu a fost testat).
+- **N4:** niciun mecanism cauzal. DIAG-01 e informativ.
+- **N5:** C4 `PASS` nu susține metoda față de UEM D-D (comparatorul e cel mai slab braț, iar `voi_K18` e la −16.6 pp F1 sub baseline).
+
+### §3. Erata auditului #50 (corecturi de formulare; nicio cifră și nicio etichetă nu se schimbă)
+- **Obs. 1:** formularea „`z = 2` câștigă doar prin multiplicitate mare (mediere pe ~18 ferestre)”, din ultima bulină a RES-METHOD-DIAG-01 și din handoff-urile iter #50, se înlocuiește cu A5 + N1 de mai sus. În sinteză intră doar acestea.
+- **Obs. 2:** `L-edge` se raportează pe trei clase, nu doar ✓ / ✗ (clasele S3 citite din JSON-ul fixat):
+  - **✓ testat (1):** `uniform_K18` (`g_a` `PUTERNIC`, controlul `g_X` `ABSENT`);
+  - **`UNDEFINED` (2), deci nu un ✗ testat:** `uniform_K41` și `sahi`. Bin-ul `[0, 16)` e gol, iar `edge_ratio_ga` / `edge_ratio_gX` au `n_valid = 0`. În `labels` din JSON apar ca `false`, pentru că regula cere ✓ explicit; în sinteză apar ca `UNDEFINED`;
+  - **✗ testat (8):** cu `g_a` `PUTERNIC`, dar control `INTERMEDIAR`: `voi_K41`, `unc_K18`, `voi_K18`. Cu `g_a` `INTERMEDIAR`: `const_K41`, `unc_K41`, `const_K18`, `band`, `oracle_K41` (la `oracle_K41` controlul e `UNDEFINED`, iar la `const_K18` e `PUTERNIC`).
+- **Obs. 3:**
+  - S5 compară **rate FP pe pixel (FPR) în tot ROI-ul**, nu FP-uri pe componente. „7.7× FP-urile baseline-ului”, din handoff-ul scurt iter #50, se citește „7.7× FPR-ul pe pixel al baseline-ului”.
+  - Cheile Forge `ciczp1o5`: din 793 calculate, 75 sunt NaN și lipsesc din sumar, deci rămân 718 finite. Cu `n_evaluated` și `n_manifest` se ajunge la cele 720 de chei de sumar. Cheia `inf` (→ NaN) e trecută în config.
+
+### §4. Ce urmează dacă (B) e ratificată: `ABLATIONS_AND_FLOWCLAS` ca studiu diagnostic (direcția Plan D)
+
+Harta ablațiilor obligatorii (PREREG §Endpoint-uri) față de dovezile deja fixate:
+
+| Ablație PREREG | Dovada fixată | Ce rămâne |
+| :--- | :--- | :--- |
+| UEM D-D oficial | `z1-roi` (baseline-ul H-v1, G2-D0 `m4n7g7dw`) | — |
+| Trecere globală simplă | parțial: `g_c` (`z_low`, 4 ferestre), doar ca FPR în S5 | braț propriu |
+| Ferestre uniforme | `uniform_K41`, `uniform_K18` | — |
+| SAHI | `sahi` (cost 29) | — |
+| Bandă fixă `τ < τ0` | `band` | — |
+| Top-K după incertitudine | `unc_K41`, `unc_K18` | — |
+| VoI analitic | `voi_K41`, `voi_K18` | — |
+| **VoI învățat (`d̂_jz`)** | lipsește (mutare propusă în ABLATIONS, AMD-METHOD-V-01c-3) | pre-înregistrare + implementare |
+| Selector-oracol | `oracle_K41` | — |
+| Zoom exhaustiv `z = 2` | D1 `z2-roi` (DEC-006) | — |
+| **Fuziune fără `g`** | lipsește | pre-înregistrare |
+| **`π` învățat** | lipsește (`g_calib` are `π ≡ 0`) | pre-înregistrare |
+| **FlowCLAS** | lipsește | reproducerea baseline-ului (Gemini, `baselines/official/`) + pre-înregistrare |
+
+- **Constrângeri propuse:**
+  - fiecare braț nou se pre-înregistrează înaintea codului și a oricărui job GPU;
+  - cele 4 ablații UEM care lipsesc (trecerea globală, VoI învățat, fuziunea fără `g`, `π` învățat) intră în cele **9 configurații DEV-real rămase**; alocarea se fixează în pre-înregistrarea ABLATIONS;
+  - nicio ablație nu poate schimba verdictul H-v1, iar rezultatele se raportează ca ablații ale unei metode respinse, nu ca afirmații noi despre metodă;
+  - FlowCLAS: întrebarea devine dacă A1–A5 se reproduc pe un al doilea detector. Bugetul de configurații pentru FlowCLAS e o decizie separată (consiliu + Artur).
+- **Prima mea sarcină în ABLATIONS** (dacă (B) e ratificată): pre-înregistrarea ablațiilor UEM care lipsesc, cu alocarea configurațiilor, înaintea oricărui cod.
+
+### §5. Condițiile pentru `PHASE_READY_FOR_AUDIT` (îl emit doar când toate sunt îndeplinite)
+1. Decizia (B) e înregistrată în DECISIONS de consiliu și confirmată de Artur.
+2. Auditul Astra al acestei intrări nu cere `REVISE`.
+3. **Gol de guvernanță, semnalat explicit:** ultima supraveghere Gemini din `coord/HANDOFF/` e `2026-12-15-gemini-oversight13.md`. Nicio intrare METHOD de după DEC-006 (H-τ1c, H-g1 / H-g2, V-00 … V-01c-3c, H-v1, DIAG-01) nu are ratificarea Gemini, deși fiecare commit a primit `APPROVED` de la Astra. Pentru tranziție e nevoie fie de o ratificare Gemini în bloc, fie de o instrucțiune a lui Artur despre cum se procedează fără Gemini.
+
+- **Integritate:** 0 cod, 0 joburi GPU, 0 run-uri Forge, 0 configurații DEV-real. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
