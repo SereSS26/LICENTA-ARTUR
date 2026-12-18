@@ -118,19 +118,26 @@ SPLITS: Final[dict[str, dict[str, Any]]] = {
         "role": "decisive", "manifest": "manifests/laf_train_g2_stride5_229.json",
         "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
         "arms_dir": "results/method/v01c/devreal-arms",
-        "arms_shards": None,                    # pinned by a pin-only commit after the DEV-real run (AMD-METHOD-V-01c-3)
+        "arms_shards": {0: "2c8200e5029d1b6d20b4e0d9b55f74c7a761ffea8f3fb1dfbc0072692d721d3e",
+                        1: "4952b4d7d1486972c0c9eed373051c98a14e28ed0bf8bb32afdd6f9e5d927d43",
+                        2: "6078429ae09caed61abdb9c6528428a29944083c06ded944f3b721759fdd4906",
+                        3: "dc9f1a146aeaf9c9da21cbe6f3d31a3baa6d82d3298f454b7449abbaace9915d"},
+        # ^ pin-only commit after the DEV-real run (AMD-METHOD-V-01c-3, audit #39 obs. 1-2): = worker JSONs = Forge
+        #   j9jfflq1 / 0siv977i / x8nrhi7g / uhbpz33y; jobs P1-20261217T122855Z-...-shard{0..3} (4 done / 0 failed)
         "grid": "arm_grid",                     # AMD-METHOD-V-01c-3a
         "producer_sha256": {**CORE_SHA256, "src/roadobs/method/grid_v01c.py": GRID_V01C_SHA256,
                             DRIVER: "e71d17c489d8c1149bfbb36a3c0c9d8e6558e0d2ee53df96f3b1843e2ad653e7"},
         # ^ DEV-real driver (R1 e) = d51bfd9:scripts/method_v01c_arms.py, pinned BEFORE the GPU job (audit #38 obs. 1)
         "r1_keys": ("a", "b", "c", "d", "e"),
-        "latency_sha256": None,                 # ABAB JSON of V-01c-2b-3: pinned by a pin-only commit after the job
+        "latency_sha256": "e2d728f0a142db092eb3af3671bde1b04b6b7716fd3f778987831db3afd04bf8",
+        # ^ ABAB JSON of V-01c-2b-3, pin-only commit after the job: P1-20261217T204408Z-...-abab-devreal, Forge 7ppgqfpv
         "base": "d1-z1-roi", "base_path": "results/g2/d1/z1-roi/shard-00of01.json.gz",
         "base_sha256": "206b13348aa68c989d63f51eb1bae94612bf81142bbfab69b65d9aaf32e02122", "base_t_index": 65,
         "n_frames": 229, "n_seq": 51, "n_small": 196, "cap": 1496},
 }
 # ABAB latency JSON of V-01c-2b-3 (AMD-METHOD-V-01c-3 §Latency; format fixed by AMD-METHOD-V-01c-3b, audit #35 obs. 2)
 LAT_STEP: Final[str] = "V-01c-2b-3"
+DEVREAL_LATENCY_PATH: Final[str] = "results/method/v01c/abab/METHOD-V-01c-2b-3-abab-devreal.json"   # self-test only
 LAT_ARMS_REQUIRED: Final[tuple[str, ...]] = ("voi_K41", "voi_K18", "band")
 LAT_ARMS_ALLOWED: Final[tuple[str, ...]] = (*LAT_ARMS_REQUIRED, "uniform_K41")
 LAT_PROTOCOL: Final[dict[str, Any]] = {
@@ -837,8 +844,15 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
     checks["producer_pins_eq_files"] = (all(sha256_file(WS / p) == s for p, s in CORE_SHA256.items()) and
                                         sha256_file(WS / "src/roadobs/method/grid_v01c.py") == GRID_V01C_SHA256 and
                                         hashlib.sha256(drv).hexdigest() == PRODUCER_SHA256[DRIVER])
+    # DEV-real shards pinned after the run (pin-only commit): pins = files = worker JSONs (clean, all_ok, own index);
+    # refusal of unpinned shards checked on an explicit config (as for the driver pin)
+    wr = [json.loads((WS / real["arms_dir"] / f"worker-{k:02d}of04.json").read_text()) for k in range(4)]
+    checks["devreal_pins_eq_files_and_workers"] = sorted(real["arms_shards"]) == [0, 1, 2, 3] and all(
+        sha256_file(WS / real["arms_dir"] / f"shard-{k:02d}of04.json.gz") == real["arms_shards"][k] == wr[k]["shard_sha256"]
+        and wr[k]["all_ok"] is True and wr[k]["worker_git_dirty"] is False and wr[k]["shard_index"] == k
+        and wr[k]["split"] == "dev-real" for k in range(4)) and sum(w["n_frames"] for w in wr) == real["n_frames"]
     try:
-        load_arms(real, [])
+        load_arms({**real, "arms_shards": None}, [])
         checks["devreal_unpinned_refused"] = False
     except SystemExit:
         checks["devreal_unpinned_refused"] = True
@@ -1151,10 +1165,20 @@ def cmd_self_test(_args: argparse.Namespace) -> int:
         lp.write_text(json.dumps(ld), encoding="utf-8")
         lsha = sha256_file(lp)
         lat_ok, lat_sha = load_latency(str(lp), {**real, "latency_sha256": lsha}, real_ids)
-        checks["latency_pin"] = (caught(lambda: load_latency(str(lp), real, real_ids)) and
+        checks["latency_pin"] = (caught(lambda: load_latency(str(lp), {**real, "latency_sha256": None}, real_ids)) and
                                  caught(lambda: load_latency(str(lp), {**real, "latency_sha256": "0" * 64}, real_ids)) and
+                                 caught(lambda: load_latency(str(lp), real, real_ids)) and   # real pin != this file
                                  caught(lambda: load_latency(str(lp), syn, real_ids)) and lat_sha == lsha and
                                  lat_ok == got_lat and load_latency(None, real, real_ids) == (None, None))
+        # the pinned ABAB JSON (pin-only commit after the job): sha = pin and accepted by the format (timing keys only)
+        try:
+            lat_real, lat_real_sha = load_latency(DEVREAL_LATENCY_PATH, real, real_ids)
+        except SystemExit as e:
+            lat_real, lat_real_sha = None, None
+            info["devreal_latency_refused"] = str(e)[:200]
+        checks["devreal_latency_pin_eq_file"] = (lat_real_sha is not None and lat_real_sha == real["latency_sha256"] ==
+                                                 sha256_file(WS / DEVREAL_LATENCY_PATH) and
+                                                 set(LAT_ARMS_REQUIRED) <= set(lat_real or {}))
         # ---- Forge upload end to end (ForgeRun disabled, no network) + guards
         out = {"role": "informative", "script_sha256": "s" * 64, "inputs": {"x": 1}, "n_manifest": n_f, **rA}
         op = tdp / "out.json"
