@@ -6,13 +6,11 @@
 
 ---
 
-## 1. Urgente · Configurare Conturi & Acces
+## 1. Configurare Conturi & Acces
 
-- [ ] **`T-07` · Reînnoire token Claude Code (înainte de 26 Decembrie):** Claude CLI avertizează că sesiunea expiră cel târziu pe `2026-12-26`. Rulează în terminal pe server `claude setup-token` (sau `claude auth login`) ca serviciul autonom 24/7 să nu se oprească de Crăciun.
-- [ ] **`T-06` · Sigilare benchmark extern `SOS` (`age`, opțional dar recomandat):** `sos.zip` (`3.2 GB`, 20 secvențe / 1.129 cadre reale) e deja descărcat fără etichete extrase în `01_AI_WORKSPACE/data/sos_pending_encrypt/`. Când ai 20 de secunde, rulează:
-  `export PATH="$HOME/.local/bin:$PATH" && cd /home/ai/Desktop/Artur1/01_AI_WORKSPACE/data && tar -cf - sos_pending_encrypt | age -p -o SOS_SEALED.tar.age && sha256sum SOS_SEALED.tar.age > SOS_SEALED.tar.age.sha256 && rm -rf sos_pending_encrypt`
+- [ ] **`T-07` (opțional, doar dacă vrei Claude activ neîntrerupt după `26 Dec 14:43`):** `claude auth status` arată `loggedIn: true`, dar sesiunea `claude.ai` expiră pe `2026-12-26 14:43` (ora României), deoarece `claude setup-token` doar afișează token-ul și nu îl salvează automat pentru serviciul `systemd`. Dacă vrei token permanent (valabil 1 an, fără să îl lipești în chat/git), salvează-l local într-un fișier privat `chmod 600` (`~/.config/artur1/claude.env` cu `CLAUDE_CODE_OAUTH_TOKEN=...`) și spune-mi ca să leg `EnvironmentFile=` la `artur1-council.service`. *(Altfel, după 26 Dec 14:43 failover-ul trece automat la **GPT-6.3-Astra + Gemini Neon** până faci din nou `claude auth login`.)*
 
-*(Toate sarcinile inițiale `T-01`..`T-05` — Forge, GitHub, Cityscapes, `HOLDOUT` criptat — sunt finalizate și verificate!)*
+*(Toate sarcinile inițiale `T-01`..`T-06` — Forge, GitHub, Cityscapes, `HOLDOUT` criptat și `SOS` criptat `SOS_SEALED.tar.age` (`3.2 GB`, `sha256: 791c2e77…`) — sunt finalizate și verificate!)*
 
 ---
 
@@ -49,9 +47,8 @@
 
 ---
 
-## 3. Gate-uri & Decizii de Aprobare (pe parcursul celor 60 de zile)
+## 3. Gate-uri & Decizii de Aprobare (Plan V2 · Multi-Articol SOTA)
 
-- [ ] **`GATE-G0` (Ziua 4):** Verifică în CoreWeave Forge (`arturseres26`) apariția primului run de smoke-test și aprobă trecerea la G1.
-- [ ] **`GATE-G1` (Ziua 10):** Aprobă paritatea `UEM D-D` pe Road Anomaly clasic (`90.94 AP / 8.03 FPR95 ± 0.50 pp`) direct pe CoreWeave Forge (`arturseres26-upt/roadobs-uem`).
-- [ ] **`GATE-G2` (Zilele 17–18):** Aprobă `PREREG.md` și semnează în `DECISIONS.md` decizia bazată pe datele Dual-Oracle (`Plan A / A' / A-lite / C / D`).
-- [ ] **`GATE-FINAL` (Zilele 42–45):** Rulează cu parola ta `holdout_eval.sh` pe `HOLDOUT` (`LaF-NoKnown` + `FS-LaF val`) și verifică tabelele/graficele finale pe CoreWeave Forge.
+*(Gate-urile `G0`, `G1`, `G2`, `METHOD` și aprobarea **Plan V2 (`DEC-008`)** sunt finalizate și ratificate!)*
+
+- [ ] **`GATE-V2-FINAL` (după înghețarea metodei din `31 Ianuarie 2027`):** Rulează cu parolele tale evaluarea finală pereche pe **`HOLDOUT_SEALED.tar.age`** (`LaF-NoKnown` + `FS-LaF val`) și **`SOS_SEALED.tar.age`** (`Street Obstacle Sequences`) și verifică tabelele/graficele finale pe CoreWeave Forge.
