@@ -169,7 +169,7 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
     prompt = (
         f"Ești Claude Opus Extra High în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
         f"Citește AGENTS.md, coord/STATE.json, coord/BOARD.md, ultimele handoff-uri din coord/HANDOFF/ "
-        f"și OBLIGATORIU ultimul review/directivă al Creierului Central GPT-6.3-Astra Ultra din coord/REVIEWS/auto-iter*-gpt-astra.md (rezolvă mai întâi toate corecțiile cerute de el!).\n"
+        f"și OBLIGATORIU ultimul review/directivă al Creierului Central (GPT-6.3-Astra Ultra din coord/REVIEWS/auto-iter*-gpt-astra.md sau fallback Claude Opus Max din auto-iter*-audit.md — rezolvă mai întâi toate corecțiile cerute!).\n"
         f"OBIECTIV CURENT: {phase_objective(phase)}\n\n"
         "REGULI STRICTE:\n"
         "- NU modifica NICIODATĂ 02_DOCUMENTATIE_ARTUR/ sau third_party/ și NU accesa HOLDOUT sau SOS.\n"
@@ -333,32 +333,32 @@ def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | N
     handoff_name = builder_handoff or f"auto-iter{it:03d}-claude.md"
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-audit.md"
     prompt = (
-        f"Ești Auditor Independent Read-Only (Reviewer #2, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; fallback: {reason}).\n"
-        f"Citește coord/BOARD.md și coord/HANDOFF/{handoff_name}, verifică strict regulile anti-reward-hacking, "
-        "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, și corectitudinea tehnică. "
+        f"Ești Claude Opus Max (Fallback Creier Central & Validator Independent Read-Only, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; motiv preluare: {reason}).\n"
+        f"Citește coord/BOARD.md, coord/HANDOFF/{handoff_name} și handoff-urile recente, verifică strict regulile anti-reward-hacking, "
+        "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, corectitudinea tehnică/Forge și dă corecțiile obligatorii pentru pasul următor. "
         "Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
     )
     cmd = [
         "claude", "-p",
         "--model", "opus",
-        "--effort", "xhigh",
+        "--effort", "max",
         "--permission-mode", "plan",
         "--allowedTools", "Read,Glob,Grep",
         "--output-format", "text",
         prompt,
     ]
     try:
-        res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=900)
+        res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1200)
     except subprocess.TimeoutExpired:
-        return False, "Read-only audit timed out."
+        return False, "Claude Opus Max fallback validator timed out."
     combined_a = (res.stderr or "") + (res.stdout or "")
     failed_or_short_a = res.returncode != 0 or len((res.stdout or "").strip()) < 400
     if failed_or_short_a and any(k in combined_a.lower() for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
         return False, f"AUDIT_COOLDOWN: {combined_a.strip()[-200:]}"
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     if res.returncode != 0:
-        return False, f"Read-only audit exit={res.returncode}"
-    return True, f"Read-only audit ({reason}) OK -> {out_file.name} ({len(res.stdout)} chars)"
+        return False, f"Claude Opus Max validator exit={res.returncode}"
+    return True, f"Claude Opus Max fallback validator ({reason}) OK -> {out_file.name} ({len(res.stdout)} chars)"
 
 
 def run_once(force_no_wait: bool = False) -> int:
