@@ -17,7 +17,17 @@ Subcommands
                      before any fused number exists**; ``--flowclas-key score_sam`` = informative variant, never on
                      LaF-229). Evaluated with the frozen ``eval/smiyc_wrapper.py``; 0 parameters, 0 fitting.
 
-Governance: EXPLORE on RA-60 / OT-val-30 / AT-val-10; on LaF-229 E05 (score_raw) is CONFIRM config #3 of PREREG_V2 §3.
+Governance (PREREG_V2 §1, corrected in iter #58 after audit #57 obs. 3): RA-60 = EXPLORE (parity / descriptive);
+OT-val-30 + AT-val-10 = **SELECT = CONFIRM** (IC95 sequence-block bootstrap, 2000 reps, seed 0); LaF-229 = CONFIRM
+(E05 = slot #3 of §3). Every CONFIRM evaluation must match a config hash committed beforehand in
+``configs/method/v2_confirm_registry.json`` (``roadobs.governance.require_registered``); the iter-#57 docstring that
+labelled OT/AT as EXPLORE was wrong (deviation ``DEV-V2-001`` in the registry). Cache reads pin
+``(cache_key, git_sha, frames_jsonl_sha256)`` from the registered config (audit #57 obs. 2).
+
+Forge (audit #57 obs. 1): real checkpoint hashes of both experts, latency / VRAM keys present but NaN with
+``latency_scope=offline_cpu_from_cache`` (these diagnostics never run a network; end-to-end latency belongs to
+V2-08-efficiency), per-image (n_manifest rows) and per-component tables, full ``stage=exp`` path covered by
+``--self-test`` (git_state patched clean, ``mode=disabled``).
 """
 
 from __future__ import annotations
@@ -131,6 +141,41 @@ def complementarity(uem: dict[str, Any], other: dict[str, Any], *, expect_zero: 
     }
 
 
+# ---------------------------------------------------------------------------------------------- split table
+# split -> (manifest, track, short tag used by the iter-#57 result file names)
+SPLITS: dict[str, tuple[str, str, str]] = {
+    "RA-classic-60": ("manifests/road_anomaly_60.json", "anomaly", "ra60"),
+    "SMIYC-OT-val-30": ("manifests/smiyc_ot_val_30.json", "obstacle", "ot30"),
+    "SMIYC-AT-val-10": ("manifests/smiyc_at_val_10.json", "anomaly", "at10"),
+    "LaF-train-G2-stride5-229": ("manifests/laf_train_g2_stride5_229.json", "obstacle", "laf229"),
+}
+UEM_CACHE_TAG = "uem_dd_z1_fp32"
+FLOWCLAS_CACHE_TAG = "flowclas_official_sam"
+BOOT_STATS = ("AP", "f1_mean", "recall_bin_50_256", "fp_per_frame")
+N_BOOT, BOOT_SEED = 2000, 0
+LAT_KEYS = ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib")
+
+
+def uem_ckpts() -> dict[str, Path]:
+    from roadobs.inference.uem_dd import CKPT_DIR, DINO_PTH
+    return {"uem_d_d": CKPT_DIR / "d_d.ckpt", "uem_linear_segmentor": CKPT_DIR / "linear-segmentor.ckpt",
+            "uem_dinov2_vitb14_reg4": DINO_PTH}
+
+
+def flowclas_ckpts(with_sam: bool) -> dict[str, Path]:
+    d = WS / "checkpoints" / "flowclas"
+    c = {"flowclas_best_cityscapes": d / "best_cityscapes.ckpt", "flowclas_rein_dinov2l_city": d / "rein_dinov2l_city.pth",
+         "flowclas_dinov2_vitl14": d / "dinov2_vitl14_pretrain.pth"}
+    if with_sam:
+        c["sam2_1_hiera_l"] = d / "sam2.1_hiera_large.pt"
+    return c
+
+
+def offline_latency_block() -> dict[str, float]:
+    """Contract keys for CPU diagnostics computed from caches: present, NaN, scope logged in the config."""
+    return {k: float("nan") for k in LAT_KEYS}
+
+
 # ---------------------------------------------------------------------------------------------- Forge helpers
 def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
     def dirty() -> list[str]:
@@ -144,25 +189,65 @@ def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
 
 
 def _forge(args: argparse.Namespace, *, split: str, manifest: Path, metrics: dict[str, Any], cfg: dict[str, Any],
-           n_eval: int, n_man: int, per_image: list | None, per_component: list | None, out_json: Path,
-           tags: tuple[str, ...]) -> None:
-    if args.mode == "disabled":
-        return
-    if args.stage == "exp":
-        _wait_clean_tree(args.clean_wait_min)
+           ckpts: dict[str, Path], n_eval: int, n_man: int, per_image: list[dict[str, Any]],
+           per_component: list[dict[str, Any]], out_json: Path, tags: tuple[str, ...]) -> str | None:
+    """Full ForgeRun contract on every mode (``disabled`` = wandb no-op, same checks): the iter-#57 early return on
+    ``mode=disabled`` is why the broken stage=exp path was never exercised."""
+    from roadobs.governance import tier_tags
     from roadobs.tracking import ForgeRun, collect_provenance
 
-    prov = collect_provenance(ckpt_paths={}, manifest_path=manifest)
+    if not ckpts:
+        raise ValueError("diagnostic Forge run needs the experts' checkpoint paths (stage=exp refuses ckpt 'none')")
+    if args.stage == "exp" and args.mode != "disabled":
+        _wait_clean_tree(args.clean_wait_min)
+    prov = collect_provenance(ckpt_paths=ckpts, manifest_path=manifest)
     allow_nan = {k for k, v in metrics.items() if isinstance(v, float) and np.isnan(v)}
+    # ForgeRun refuses user keys that shadow contract keys (provenance + run identity): prefix them, never drop them
+    reserved = set(prov.as_config()) | {"stage", "task_id", "agent", "split", "prereg_id", "seed", "queue_job_id",
+                                        "python", "wandb_version"}
+    cfg = {(f"cfg_{k}" if k in reserved else k): v for k, v in cfg.items()}
+    cfg["latency_scope"] = "offline_cpu_from_cache (NaN by design; end-to-end in V2-08-efficiency)"
     with ForgeRun(stage=args.stage, task_id=args.task_id, agent="claude", split=split, prereg_id="PREREG_V2",
-                  provenance=prov, config=cfg, mode=args.mode, tags=tags) as run:
+                  provenance=prov, config=cfg, mode=args.mode, tags=(*tags, *tier_tags(split))) as run:
         run.log_artifact_file(out_json, name=f"{args.task_id}-json", artifact_type="diagnostic")
-        run.finalize(n_evaluated=n_eval, n_manifest=n_man, metrics=metrics, per_image=per_image or [],
-                     per_component=per_component or [], allow_nan_keys=allow_nan)
-        print(f"[diag_v2_01] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+        run.finalize(n_evaluated=n_eval, n_manifest=n_man, metrics=metrics, per_image=per_image,
+                     per_component=per_component or None, allow_nan_keys=allow_nan)
+        print(f"[diag_v2_01] Forge ({args.mode}): run_id={run.run_id} url={run.url}", flush=True)
+        return run.run_id
 
 
-# ---------------------------------------------------------------------------------------------- subcommands
+# ---------------------------------------------------------------------------------------------- complementarity
+def complementarity_tables(uem: dict[str, Any], fl: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """per_image: one row per manifest frame; per_component: the UEM zero-overlap small comps (the 92)."""
+    raw_i = {(c["image_id"], c["comp_idx"]): c for c in fl["raw"]["per_component"]}
+    sam_i = {(c["image_id"], c["comp_idx"]): c for c in fl["sam"]["per_component"]} if fl.get("sam") else {}
+    zero = [c for c in uem["per_component"] if c["area_bin"] in SMALL_BINS and c["sIoU"] == 0.0]
+    comp_rows = []
+    for c in zero:
+        k = (c["image_id"], c["comp_idx"])
+        comp_rows.append({"image_id": c["image_id"], "seq_id": c["seq_id"], "comp_idx": int(c["comp_idx"]),
+                          "area_px": int(c["area_px"]), "area_bin": c["area_bin"], "uem_sIoU": float(c["sIoU"]),
+                          "raw_sIoU": float(raw_i[k]["sIoU"]),
+                          "sam_sIoU": float(sam_i[k]["sIoU"]) if sam_i else float("nan")})
+    by_img: dict[str, list[dict[str, Any]]] = {}
+    for r in comp_rows:
+        by_img.setdefault(r["image_id"], []).append(r)
+    small_by_img: dict[str, int] = {}
+    for c in uem["per_component"]:
+        if c["area_bin"] in SMALL_BINS:
+            small_by_img[c["image_id"]] = small_by_img.get(c["image_id"], 0) + 1
+    img_rows = []
+    for r in uem["per_image"]:
+        z = by_img.get(r["image_id"], [])
+        img_rows.append({"image_id": r["image_id"], "seq_id": r["seq_id"],
+                         "n_small_gt": int(small_by_img.get(r["image_id"], 0)), "n_uem_zero_small": len(z),
+                         "n_caught_raw_any": sum(x["raw_sIoU"] > 0 for x in z),
+                         "n_caught_raw_siou05": sum(x["raw_sIoU"] >= 0.5 for x in z),
+                         "n_caught_sam_any": sum(x["sam_sIoU"] > 0 for x in z),
+                         "n_caught_sam_siou05": sum(x["sam_sIoU"] >= 0.5 for x in z)})
+    return img_rows, comp_rows
+
+
 def cmd_complementarity(args: argparse.Namespace) -> int:
     d0p = WS / D0_PARENT
     if sha256_file(d0p) != D0_PARENT_SHA256:
@@ -177,12 +262,23 @@ def cmd_complementarity(args: argparse.Namespace) -> int:
                            "flowclas_json": str(args.flowclas_json), "flowclas_json_sha256": sha256_file(fpath),
                            "flowclas_queue_job": fl.get("queue_job"), "flowclas_git_sha": fl.get("git_sha"),
                            "variants": {}}
+    # determinism side-check: the iter-#57 UEM LaF-229 re-run (cache job) must reproduce D0 component-for-component
+    rerun_p = WS / "results/exp/V2-03-uem-laf229-fp32-cache.json"
+    if rerun_p.exists():
+        rr = json.loads(rerun_p.read_text(encoding="utf-8"))
+        a = {(c["image_id"], c["comp_idx"]): c["sIoU"] for c in uem["per_component"]}
+        b = {(c["image_id"], c["comp_idx"]): c["sIoU"] for c in rr["per_component"]}
+        res["uem_rerun_check"] = {"json": str(rerun_p.relative_to(WS)), "sha256": sha256_file(rerun_p),
+                                  "n_comp": len(b), "n_sIoU_diff": sum(1 for k in a if b.get(k) != a[k]),
+                                  "dAP": rr["metrics"]["AP"] - uem["metrics"]["AP"]}
     for v in ("raw", "sam"):
         if fl.get(v) is None:
             continue
         r = complementarity(uem, fl[v])
         r["flowclas_thresh_p"] = fl[v]["metrics"]["thresh_p"]
         res["variants"][v] = r
+    img_rows, comp_rows = complementarity_tables(uem, fl)
+    res["per_component_92"] = comp_rows
     out = WS / args.out_json
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
@@ -191,7 +287,8 @@ def cmd_complementarity(args: argparse.Namespace) -> int:
                           "uem_recall50": round(r["recall50_small_uem"], 4),
                           "flowclas_recall50": round(r["recall50_small_other"], 4)}
                       for v, r in res["variants"].items()}, indent=2))
-    metrics = dict(fl["raw"]["metrics"])  # FlowCLAS F-raw summary satisfies the eval-key contract
+    # Summary eval keys = FlowCLAS F-raw on this split (documented in the config); latency/VRAM NaN (offline CPU)
+    metrics = {**{k: v for k, v in fl["raw"]["metrics"].items() if k not in LAT_KEYS}, **offline_latency_block()}
     for v, r in res["variants"].items():
         a = r["uem_zero_overlap_caught_by_other"]
         for b in (*SMALL_BINS, "all"):
@@ -199,69 +296,205 @@ def cmd_complementarity(args: argparse.Namespace) -> int:
                 metrics[f"c92_{v}_{b}_{k}"] = float(a[b][k])
         metrics[f"c92_{v}_oracle_or_recall50"] = r["recall50_small_oracle_or"]
         metrics[f"c92_{v}_both_zero"] = float(r["both_zero_overlap"])
+        metrics[f"c92_{v}_n_other_zero_overlap"] = float(r["n_other_zero_overlap"])
+        metrics[f"c92_{v}_other_zero_caught_by_uem_siou05"] = float(r["other_zero_overlap_caught_by_uem"]["all"]["siou_ge_05"])
+    if "uem_rerun_check" in res:
+        metrics["uem_rerun_n_sIoU_diff"] = float(res["uem_rerun_check"]["n_sIoU_diff"])
     _forge(args, split=uem["split"], manifest=WS / uem["manifest"], metrics=metrics,
            cfg={"diagnostic": "DIAG-V2-01-complementarity", "uem_parent_sha256": D0_PARENT_SHA256,
-                "flowclas_json_sha256": res["flowclas_json_sha256"], "population": "UEM D0 sIoU==0, 50-1024 px"},
-           n_eval=fl["n_evaluated"], n_man=fl["n_manifest"], per_image=None, per_component=None, out_json=out,
-           tags=("group:V2-02-complementarity", "diag:V2-01", "explore"))
+                "flowclas_json_sha256": res["flowclas_json_sha256"], "population": "UEM D0 sIoU==0, 50-1024 px (92)",
+                "summary_eval_keys": "FlowCLAS F-raw on this split (copied from the E02 run), not a new method",
+                "fusion_rule": "none (oracle-OR is an upper bound, descriptive only)"},
+           ckpts={**uem_ckpts(), **flowclas_ckpts(with_sam=fl.get("sam") is not None)},
+           n_eval=fl["n_evaluated"], n_man=fl["n_manifest"], per_image=img_rows, per_component=comp_rows, out_json=out,
+           tags=("group:V2-02-complementarity", "diag:V2-01"))
     return 0
+
+
+# ---------------------------------------------------------------------------------------------- E05 Fisher
+def _cache_pin(cache_dir: Path) -> dict[str, Any]:
+    from roadobs.cache_io import load_cache_meta
+    meta, _ = load_cache_meta(cache_dir)
+    return {"dir": str(cache_dir.relative_to(WS)), "schema": meta["schema"], "cache_key": meta["cache_key"],
+            "git_sha": meta["git_sha"], "frames_jsonl_sha256": meta["frames_jsonl_sha256"], "n_frames": meta["n_frames"]}
+
+
+def e05_config(split: str, flowclas_key: str = "score_raw") -> dict[str, Any]:
+    """The registered (hashed) E05 configuration: method definition + pinned inputs. No code sha (git_sha is logged)."""
+    man, track, _ = SPLITS[split]
+    root = WS / "cache" / "score_maps" / split
+    return {
+        "experiment_id": "E05" if flowclas_key == "score_raw" else "E05-sam",
+        "prereg": "PREREG_V2 §2.2 + §3 slot 3",
+        "fusion": "fisher_q_road", "trainable_params": 0,
+        "formula": "S(v)=-sum_m log q_m(v); q_m(v)=(1+#{u in R: s_m(u)>=s_m(v)})/(1+|R|)",
+        "experts": ["uem.llr", f"flowclas.{flowclas_key}"],
+        "road_ref": f"binary_fill_holes(UEM sem_argmax=={ROAD_TRAIN_ID}); lower half if |R|<{MIN_ROAD_PX}",
+        "split": split, "track": track, "manifest": man, "manifest_sha256": sha256_file(WS / man),
+        "uem_cache": _cache_pin(root / UEM_CACHE_TAG), "flowclas_cache": _cache_pin(root / FLOWCLAS_CACHE_TAG),
+        "regime_a": "official SMIYC best-pixel-F1 thresh_p of the same run",
+        "regime_b": "thresh_p frozen on TRAIN-CAL (PREREG §4) - unavailable until TRAIN is built",
+        "bootstrap": {"n_boot": N_BOOT, "seed": BOOT_SEED, "block": "seq_id", "ci": 0.95, "stats": list(BOOT_STATS)},
+    }
+
+
+def block_bootstrap_ci(res: Any, stat: str, *, n_boot: int = N_BOOT, seed: int = BOOT_SEED) -> dict[str, float]:
+    """One-sample sequence-block bootstrap (same resampling scheme as the frozen paired_block_bootstrap)."""
+    import smiyc_wrapper as sw
+
+    off = sw.load_official()
+    blocks: dict[str, list[int]] = {}
+    for i, f in enumerate(res.frames):
+        blocks.setdefault(f.seq_id, []).append(i)
+    bl = [np.asarray(v, dtype=np.int64) for v in blocks.values()]
+    rng = np.random.default_rng(seed)
+    vals = np.full(n_boot, np.nan)
+    for r in range(n_boot):
+        idx = np.concatenate([bl[k] for k in rng.integers(0, len(bl), size=len(bl))])
+        vals[r] = sw.compute_statistic(stat, [res.frames[i] for i in idx], off)
+    v = vals[np.isfinite(vals)]
+    if v.size == 0:
+        return {"lo": float("nan"), "hi": float("nan"), "n_valid": 0.0}
+    lo, hi = np.quantile(v, [0.025, 0.975])
+    return {"lo": float(lo), "hi": float(hi), "n_valid": float(v.size)}
 
 
 def cmd_fisher(args: argparse.Namespace) -> int:
     import smiyc_wrapper as sw
     from eval_uem_dd import load_label
     from roadobs.cache_io import load_cache_meta, read_cached_frame
+    from roadobs.governance import require_registered, tier_of
 
-    man_p = WS / args.manifest
-    _refuse_forbidden(str(args.manifest), str(args.uem_cache), str(args.flowclas_cache))
-    if "laf" in str(args.manifest).lower() and args.flowclas_key != "score_raw":
+    split = args.split
+    if split not in SPLITS:
+        raise SystemExit(f"unknown split {split!r}; known: {sorted(SPLITS)}")
+    man_rel, track, short = SPLITS[split]
+    _refuse_forbidden(split, man_rel)
+    if tier_of(split) == "CONFIRM" and split.startswith("LaF") and args.flowclas_key != "score_raw":
         raise SystemExit("LaF-229 CONFIRM budget: only E05 (score_raw) may be evaluated on LaF")
+    cfg = e05_config(split, args.flowclas_key)
+    gov = require_registered(split, cfg)  # CONFIRM -> committed registry entry with this exact hash, else refuse
+    print(f"[diag_v2_01] governance: {gov}", flush=True)
+    man_p = WS / man_rel
     raw = json.loads(man_p.read_text(encoding="utf-8"))
     entries = sw.load_manifest(man_p)
-    u_meta, u_recs = load_cache_meta(WS / args.uem_cache)
-    f_meta, f_recs = load_cache_meta(WS / args.flowclas_cache)
-    for m in (u_meta, f_meta):
-        if Path(m["manifest"]).name != man_p.name:
-            raise SystemExit(f"cache manifest {m['manifest']} != {args.manifest}")
-    ev = sw.SMIYCEvaluator(entries, sw.EvalConfig(track=args.track, exact_pixel_metrics=not args.no_exact,
-                                                  spill_dir="/tmp" if len(entries) > 100 else None))
-    n_fb = 0
+    caches = {}
+    for name, pin in (("uem", cfg["uem_cache"]), ("flowclas", cfg["flowclas_cache"])):
+        d = WS / pin["dir"]
+        meta, recs = load_cache_meta(d, expected_cache_key=pin["cache_key"], expected_git_sha=pin["git_sha"],
+                                     expected_frames_sha256=pin["frames_jsonl_sha256"])
+        if Path(meta["manifest"]).name != man_p.name or meta["n_frames"] != len(entries):
+            raise SystemExit(f"{name} cache {d} does not cover {man_rel} ({meta['manifest']}, {meta['n_frames']})")
+        caches[name] = (d, recs)
+    big = len(entries) > 100
+    mk = lambda: sw.SMIYCEvaluator(entries, sw.EvalConfig(track=track, exact_pixel_metrics=not big,  # noqa: E731
+                                                          spill_dir="/tmp" if big else None))
+    evs = {"E05": mk(), "uem": mk(), "flowclas": mk()}
+    n_fb, t_fuse = 0, []
+    sat = {"pos": 0, "neg": 0, "n_pos": 0, "n_neg": 0, "pos_any_expert": 0}
     for e, item in zip(entries, raw["items"]):
-        fu = read_cached_frame(WS / args.uem_cache, u_recs[e.image_id])
-        ff = read_cached_frame(WS / args.flowclas_cache, f_recs[e.image_id])
+        fu = read_cached_frame(caches["uem"][0], caches["uem"][1][e.image_id])
+        ff = read_cached_frame(caches["flowclas"][0], caches["flowclas"][1][e.image_id])
         if fu["llr"].shape != ff[args.flowclas_key].shape:
             raise SystemExit(f"{e.image_id}: shape {fu['llr'].shape} vs {ff[args.flowclas_key].shape}")
-        ref, fb = road_reference(fu["sem_argmax"])
-        n_fb += int(fb)
-        s = fisher_score([fu["llr"].astype(np.float32), ff[args.flowclas_key].astype(np.float32)], ref)
-        assert np.isfinite(s).all()
         lbl_p = WS / item["label"]
         if "label_sha256" in item and sha256_file(lbl_p) != item["label_sha256"]:
             raise SystemExit(f"label sha mismatch {e.image_id}")
-        ev.add(e.image_id, s, load_label(lbl_p, raw.get("label_remap", {})))
-    res = ev.finalize()
-    payload = res.forge_payload()
-    assert payload["n_evaluated"] == len(entries)
-    metrics = dict(payload["metrics"])
+        lbl = load_label(lbl_p, raw.get("label_remap", {}))
+        t0 = time.perf_counter()
+        ref, fb = road_reference(fu["sem_argmax"])
+        n_fb += int(fb)
+        s = fisher_score([fu["llr"].astype(np.float32), ff[args.flowclas_key].astype(np.float32)], ref)
+        t_fuse.append((time.perf_counter() - t0) * 1000.0)
+        assert np.isfinite(s).all()
+        # descriptive only: pixels scoring >= every road pixel in BOTH experts all tie at the Fisher maximum
+        n_r = int(ref.sum())
+        top = s >= np.float32(2.0 * np.log1p(n_r)) - np.float32(1e-3)
+        any_top = (fu["llr"] >= fu["llr"][ref].max()) | (ff[args.flowclas_key] >= ff[args.flowclas_key][ref].max())
+        pos, neg = lbl == 1, lbl == 0
+        sat["pos"] += int((top & pos).sum()); sat["neg"] += int((top & neg).sum())
+        sat["pos_any_expert"] += int((any_top & pos).sum())
+        sat["n_pos"] += int(pos.sum()); sat["n_neg"] += int(neg.sum())
+        evs["E05"].add(e.image_id, s, lbl)
+        evs["uem"].add(e.image_id, fu["llr"].astype(np.float32), lbl)
+        evs["flowclas"].add(e.image_id, ff[args.flowclas_key].astype(np.float32), lbl)
+    results = {k: ev.finalize() for k, ev in evs.items()}
+    for k, r in results.items():
+        assert r.n_evaluated == len(entries) == r.n_manifest, k
+
+    # cache fidelity: experts re-evaluated from the FP16 cache must reproduce their original runs exactly
+    fid: dict[str, Any] = {}
+    orig = {"uem": WS / f"results/exp/V2-03-uem-{short}-fp32-cache.json", "flowclas": WS / f"results/v2/flowclas_{short}.json"}
+    for k, p in orig.items():
+        o = json.loads(p.read_text(encoding="utf-8"))
+        om = o["metrics"] if k == "uem" else o["raw" if args.flowclas_key == "score_raw" else "sam"]["metrics"]
+        d = {m: results[k].metrics[m] - om[m] for m in ("AP", "f1_mean", "sIoU_gt", "PPV", "fp_per_frame")}
+        fid[k] = {"json": str(p.relative_to(WS)), "sha256": sha256_file(p), "max_abs_diff": max(abs(x) for x in d.values()),
+                  "diffs": d}
+        if fid[k]["max_abs_diff"] > 1e-9:
+            raise SystemExit(f"cache fidelity FAILED for {k}: {d}")
+
+    # IC95 (sequence blocks): one-sample for E05 + paired E05 - expert (frozen evaluator's paired_block_bootstrap)
+    off_stats: dict[str, Any] = {}
+    for st in BOOT_STATS:
+        off_stats[st] = {"E05": block_bootstrap_ci(results["E05"], st)}
+        for k in ("uem", "flowclas"):
+            try:
+                b = sw.paired_block_bootstrap(results[k], results["E05"], st, n_boot=N_BOOT, seed=BOOT_SEED)
+                off_stats[st][f"E05_minus_{k}"] = {"delta": b.delta, "lo": b.ci_low, "hi": b.ci_high,
+                                                    "p_delta_le_0": b.p_delta_le_0, "n_valid": b.n_valid,
+                                                    "n_sequences": b.n_sequences}
+            except (ValueError, KeyError) as ex:
+                off_stats[st][f"E05_minus_{k}"] = {"error": str(ex)[:200]}
+    best = max(("uem", "flowclas"), key=lambda k: results[k].metrics["f1_mean"])
+    m_e, m_b = results["E05"].metrics, results[best].metrics
+    promo = {"best_single_expert_by_f1": best,
+             "d_f1_mean_pp": 100 * (m_e["f1_mean"] - m_b["f1_mean"]),
+             "d_recall_50_256_pp": 100 * (m_e["recall_bin_50_256"] - m_b["recall_bin_50_256"]),
+             "d_AP_pp": 100 * (m_e["AP"] - m_b["AP"]), "d_fp_per_frame": m_e["fp_per_frame"] - m_b["fp_per_frame"]}
+
+    payload = results["E05"].forge_payload()
+    metrics = {**dict(payload["metrics"]), **offline_latency_block()}
     metrics["n_road_fallback"] = float(n_fb)
+    metrics["sat_frac_pos_both"] = sat["pos"] / max(sat["n_pos"], 1)
+    metrics["sat_frac_neg_both"] = sat["neg"] / max(sat["n_neg"], 1)
+    metrics["sat_frac_pos_any"] = sat["pos_any_expert"] / max(sat["n_pos"], 1)
+    metrics["fusion_cpu_ms_p50"] = float(np.percentile(t_fuse, 50))
+    for k in ("uem", "flowclas"):
+        for m in ("AP", "f1_mean", "recall_bin_50_256", "fp_per_frame", "FPR95"):
+            metrics[f"{k}_{m}"] = results[k].metrics[m]
+    for st, d in off_stats.items():
+        metrics[f"ci95_lo_{st}"], metrics[f"ci95_hi_{st}"] = d["E05"]["lo"], d["E05"]["hi"]
+        for k in ("uem", "flowclas"):
+            b = d[f"E05_minus_{k}"]
+            if "delta" in b:
+                metrics[f"d_vs_{k}_{st}"], metrics[f"d_vs_{k}_{st}_lo"], metrics[f"d_vs_{k}_{st}_hi"] = b["delta"], b["lo"], b["hi"]
+    for k, v in promo.items():
+        if isinstance(v, float):
+            metrics[f"promo_{k}"] = v
+    metrics = {k: (float("nan") if isinstance(v, float) and not np.isfinite(v) else v) for k, v in metrics.items()}
     out = WS / args.out_json
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"split": raw["split"], "manifest": str(args.manifest), "experts": ["uem.llr", f"flowclas.{args.flowclas_key}"],
-                               "uem_cache_key": u_meta["cache_key"], "flowclas_cache_key": f_meta["cache_key"],
-                               "n_evaluated": payload["n_evaluated"], "n_manifest": payload["n_manifest"],
-                               "metrics": metrics, "per_image": payload["per_image"],
-                               "per_component": payload["per_component"]}, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: round(v, 4) for k, v in metrics.items() if k in
-                      ("AP", "FPR95", "f1_mean", "recall_bin_50_256", "recall_bin_256_1024", "fp_per_frame",
-                       "n_road_fallback")}, indent=2))
-    exp_id = "E05" if args.flowclas_key == "score_raw" else "E05-sam"
-    _forge(args, split=raw["split"], manifest=man_p, metrics=metrics,
-           cfg={"experiment_id": exp_id, "fusion": "fisher_q_road", "trainable_params": 0,
-                "experts": ["uem.llr", f"flowclas.{args.flowclas_key}"], "road_ref": "fill_holes(UEM sem==road)",
-                "uem_cache_key": u_meta["cache_key"], "flowclas_cache_key": f_meta["cache_key"]},
+    out.write_text(json.dumps({"split": split, "tier": gov["tier"], "governance": gov, "config": cfg,
+                               "config_sha256": gov["config_sha256"], "n_evaluated": payload["n_evaluated"],
+                               "n_manifest": payload["n_manifest"], "metrics": metrics, "bootstrap": off_stats,
+                               "promotion_vs_best_expert": promo, "cache_fidelity": fid,
+                               "regime_b": {"status": "unavailable", "reason": "TRAIN-CAL not built: Cityscapes train "
+                                            "absent from data/ (only val); COCO train2017 absent"},
+                               "per_image": payload["per_image"], "per_component": payload["per_component"]},
+                              indent=2) + "\n", encoding="utf-8")
+    show = ("AP", "FPR95", "f1_mean", "recall_bin_50_256", "recall_bin_256_1024", "fp_per_frame", "n_road_fallback",
+            "sat_frac_pos_both", "sat_frac_neg_both", "sat_frac_pos_any",
+            "uem_f1_mean", "flowclas_f1_mean", "uem_AP", "flowclas_AP")
+    print(json.dumps({k: round(metrics[k], 4) for k in show if k in metrics}, indent=2))
+    print(json.dumps({"bootstrap_f1": off_stats["f1_mean"], "promotion": promo}, indent=1, default=str))
+    _forge(args, split=split, manifest=man_p, metrics=metrics,
+           cfg={**{k: v for k, v in cfg.items() if k not in ("split",)}, "config_sha256": gov["config_sha256"],
+                "governance": gov, "cache_fidelity_max_abs_diff": max(f["max_abs_diff"] for f in fid.values())},
+           ckpts={**uem_ckpts(), **flowclas_ckpts(with_sam=args.flowclas_key == "score_sam")},
            n_eval=payload["n_evaluated"], n_man=payload["n_manifest"], per_image=payload["per_image"],
            per_component=payload["per_component"], out_json=out,
-           tags=("group:V2-02-complementarity", f"exp:{exp_id}", "fusion:fisher"))
+           tags=("group:V2-02-complementarity", f"exp:{cfg['experiment_id']}", "fusion:fisher"))
     return 0
 
 
@@ -319,6 +552,49 @@ def self_test() -> int:
     z = [x for x in d0["per_component"] if x["area_bin"] in SMALL_BINS and x["sIoU"] == 0.0]
     assert len(z) == 92 and sum(x["area_bin"] == "50_256" for x in z) == 64; n_ok += 1
     assert complementarity(d0, d0)["uem_zero_overlap_caught_by_other"]["all"]["any_overlap"] == 0; n_ok += 1
+    # 8) complementarity tables: one row per frame, one per zero-overlap comp
+    fl_toy = {"raw": oth, "sam": oth}
+    uem_t = dict(uem, per_image=[{"image_id": "a", "seq_id": "s0"}, {"image_id": "b", "seq_id": "s0"}])
+    ir, cr = complementarity_tables(uem_t, fl_toy)
+    assert len(ir) == 2 and len(cr) == 2 and ir[0]["n_uem_zero_small"] == 2 and ir[0]["n_caught_raw_siou05"] == 1; n_ok += 1
+    # 9) FULL stage=exp Forge contract path (mode=disabled = wandb no-op, every ForgeRun check still runs)
+    import tempfile
+
+    import roadobs.tracking as tr
+    from roadobs.tracking import REQUIRED_EVAL_SUMMARY_KEYS, ContractError
+
+    orig_gs = tr.git_state
+    tr.git_state = lambda repo=WS: ("f" * 40, False)  # noqa: E731 - simulate the clean worker tree
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            ck = {"a": Path(td) / "a.ckpt"}
+            ck["a"].write_bytes(b"ckpt")
+            outj = Path(td) / "o.json"
+            outj.write_text("{}", encoding="utf-8")
+            ns = argparse.Namespace(stage="exp", mode="disabled", task_id="DIAG-selftest", clean_wait_min=0.0)
+            good_m = {**{k: 0.5 for k in REQUIRED_EVAL_SUMMARY_KEYS}, **offline_latency_block()}
+            kw = dict(split="RA-classic-60", manifest=WS / "manifests/road_anomaly_60.json",
+                      cfg={"t": 1, "manifest_sha256": "x", "split": "y", "git_sha": "z"}, n_eval=2,
+                      n_man=2, per_component=[], out_json=outj, tags=("selftest",))
+            rows2 = [{"image_id": "a", "seq_id": "s"}, {"image_id": "b", "seq_id": "s"}]
+            _forge(ns, metrics=good_m, ckpts=ck, per_image=rows2, **kw); n_ok += 1
+            for bad_kw in ({"metrics": good_m, "ckpts": {}, "per_image": rows2},                       # no ckpts
+                           {"metrics": good_m, "ckpts": ck, "per_image": rows2[:1]},                   # rows != n
+                           {"metrics": {k: v for k, v in good_m.items() if k not in LAT_KEYS}, "ckpts": ck,
+                            "per_image": rows2}):                                                     # no lat keys
+                try:
+                    _forge(ns, **bad_kw, **kw)
+                except (ValueError, ContractError):
+                    n_ok += 1
+                else:
+                    raise AssertionError("bad Forge payload was not refused")
+    finally:
+        tr.git_state = orig_gs
+    # 10) E05 config is deterministic and pins both caches (needs the iter-#57 caches; skipped if absent)
+    if (WS / "cache/score_maps/SMIYC-AT-val-10" / UEM_CACHE_TAG / "cache_meta.json").exists():
+        from roadobs.governance import config_sha256
+        c1, c2 = e05_config("SMIYC-AT-val-10"), e05_config("SMIYC-AT-val-10")
+        assert config_sha256(c1) == config_sha256(c2) and len(c1["uem_cache"]["git_sha"]) == 40; n_ok += 1
     print(json.dumps({"diag_v2_01_self_test": "PASS", "checks": n_ok}))
     return 0
 
@@ -337,12 +613,10 @@ def main() -> int:
         if name == "complementarity":
             p.add_argument("--flowclas-json", type=Path, default=Path("results/v2/flowclas_laf229.json"))
         else:
-            p.add_argument("--manifest", type=Path, required=True)
-            p.add_argument("--track", choices=("obstacle", "anomaly"), required=True)
-            p.add_argument("--uem-cache", type=Path, required=True)
-            p.add_argument("--flowclas-cache", type=Path, required=True)
+            p.add_argument("--split", required=True, choices=sorted(SPLITS))
             p.add_argument("--flowclas-key", default="score_raw", choices=("score_raw", "score_sam"))
-            p.add_argument("--no-exact", action="store_true")
+            p.add_argument("--print-config-hash", action="store_true",
+                           help="print the E05 config + sha256 to register (no evaluation)")
     args = ap.parse_args()
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
     if args.self_test:
@@ -350,6 +624,11 @@ def main() -> int:
     if args.cmd == "complementarity":
         return cmd_complementarity(args)
     if args.cmd == "fisher":
+        if args.print_config_hash:
+            from roadobs.governance import config_sha256
+            c = e05_config(args.split, args.flowclas_key)
+            print(json.dumps({"config": c, "config_sha256": config_sha256(c)}, indent=2))
+            return 0
         return cmd_fisher(args)
     ap.error("choose --self-test or a subcommand")
     return 2

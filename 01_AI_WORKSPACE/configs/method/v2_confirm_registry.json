@@ -1,0 +1,614 @@
+{
+  "schema": "roadobs.v2_confirm_registry/v1",
+  "prereg": "protocol/PREREG_V2.md (DEC-008)",
+  "rules": {
+    "CONFIRM_splits": {
+      "DEV-real": [
+        "LaF-train-G2-stride5-229",
+        "LaF-train-valid-1030"
+      ],
+      "SELECT": [
+        "SMIYC-OT-val-30",
+        "SMIYC-AT-val-10"
+      ]
+    },
+    "EXPLORE_splits": "TRAIN*, DEV-synth-v1, RA-classic-60 (parity/descriptive)",
+    "FINAL": "HOLDOUT + SOS: sealed until V2_FINAL_FREEZE",
+    "prospective": "a CONFIRM run is allowed only if (split, sha256(canonical config)) is in this file as committed at HEAD; enforced by src/roadobs/governance.py:require_registered",
+    "budgets": {
+      "laf229_new_configs_max": 9,
+      "select_decisions_max": 2
+    },
+    "select_reporting": "IC95 sequence-block bootstrap, 2000 reps, seed 0"
+  },
+  "deviations": [
+    {
+      "id": "DEV-V2-001",
+      "date": "2026-12-23",
+      "found_by": "audit #57 (GPT-6.3-Astra Ultra + Claude Opus Max)",
+      "text": "Iter #57 ran FlowCLAS E02/E03 and the UEM baseline cache jobs on LaF-229 / OT-val-30 / AT-val-10, plus a UEM fp32/bf16 parity pair on the first 60 LaF-229 frames, with no configuration hash registered beforehand, and scripts/diag_v2_01.py labelled OT/AT as EXPLORE although PREREG_V2 \u00a71 makes them SELECT (= CONFIRM). The configurations were fixed by name in PREREG_V2 \u00a73 (slots 1-2) and are the official upstream ones (no tuning), so the results stand, but they are retro-registered here with prospective=false and can never be re-run under these ids. From iter #58 every CONFIRM evaluation is gated prospectively (governance.require_registered); further precision-parity checks move to DEV-synth (EXPLORE)."
+    }
+  ],
+  "selection_decisions": [],
+  "entries": [
+    {
+      "id": "E02-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 1,
+      "prospective": false,
+      "consumes_laf_budget": true,
+      "config_sha256": "1a44cf7eb494bf3e08a719826485596cb7a8ea849064eae253a62c08e4ecb639",
+      "config": {
+        "experiment_id": "E02",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-raw",
+        "split": "LaF-train-G2-stride5-229",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": null,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "6paqjdpc"
+      ],
+      "result_json": "results/v2/flowclas_laf229.json",
+      "result_sha256": "b82e233dc29bb521897c53eae3559f560d542afe385ce945273ce0d546781bb0"
+    },
+    {
+      "id": "E03-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 2,
+      "prospective": false,
+      "consumes_laf_budget": true,
+      "config_sha256": "676083fa30e7673ef2d7b7e5ebac5ca5eb3e495de46a62477063a0a7edab7648",
+      "config": {
+        "experiment_id": "E03",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-official+SAM2.1",
+        "split": "LaF-train-G2-stride5-229",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428",
+          "sam2.1_hiera_large.pt": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": 32,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "4jjz5lj0"
+      ],
+      "result_json": "results/v2/flowclas_laf229.json",
+      "result_sha256": "b82e233dc29bb521897c53eae3559f560d542afe385ce945273ce0d546781bb0"
+    },
+    {
+      "id": "E02-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 1,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "30dd25c61facf4786efed36e33fa1df6c3fa66f100391b9fe1b430fc03e26207",
+      "config": {
+        "experiment_id": "E02",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-raw",
+        "split": "SMIYC-OT-val-30",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": null,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "42uhobfj"
+      ],
+      "result_json": "results/v2/flowclas_ot30.json",
+      "result_sha256": "d7e040a8ae839f8bdf0669f73655e0fb5e4d0a312a232aaa5d517c4df92d1da2"
+    },
+    {
+      "id": "E03-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 2,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "8217db483c89d33c73998c82116d7b4d427b78b9f6c5b821697da8a4245ad0c2",
+      "config": {
+        "experiment_id": "E03",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-official+SAM2.1",
+        "split": "SMIYC-OT-val-30",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428",
+          "sam2.1_hiera_large.pt": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": 32,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "omj2bhhb"
+      ],
+      "result_json": "results/v2/flowclas_ot30.json",
+      "result_sha256": "d7e040a8ae839f8bdf0669f73655e0fb5e4d0a312a232aaa5d517c4df92d1da2"
+    },
+    {
+      "id": "E02-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 1,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "23a192afab61475b9daa8a9e4483e4615c4eb4dee3bc4bf3bdd192435766f353",
+      "config": {
+        "experiment_id": "E02",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-raw",
+        "split": "SMIYC-AT-val-10",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": null,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "j2hvknqj"
+      ],
+      "result_json": "results/v2/flowclas_at10.json",
+      "result_sha256": "636497024d2b46f8a347625030e54073ca0be90770ec003f8f29b1ec85c1f7ad"
+    },
+    {
+      "id": "E03-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 2,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "0f505b5c6687a6245312756f148effa47f37347ad6e92cda3e681cd4c9b5f8f2",
+      "config": {
+        "experiment_id": "E03",
+        "model": "FlowCLAS city_v1 (best_cityscapes epoch 284)",
+        "variant": "F-official+SAM2.1",
+        "split": "SMIYC-AT-val-10",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "ckpt_sha256": {
+          "best_cityscapes.ckpt": "a5e9f47d064183d2f14a50f95f1cf4ae8ca0a2c1a999365f13c4bd5e545c4000",
+          "rein_dinov2l_city.pth": "64f4d765d2e145785cd26a0f99b0937407164e67c9f68b9a13b9e6fdd04f01a2",
+          "dinov2_vitl14_pretrain.pth": "d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428",
+          "sam2.1_hiera_large.pt": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318"
+        },
+        "runner_code_sha256": "4f11bdc0b5ca51d6b2f268bb70d87059b4efeb6bf125fd4728ff6b49c5e1e0b5",
+        "sam_points_per_side": 32,
+        "regime_a": "official best-pixel-F1 thresh_p",
+        "worker_git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "7sac6vus"
+      ],
+      "result_json": "results/v2/flowclas_at10.json",
+      "result_sha256": "636497024d2b46f8a347625030e54073ca0be90770ec003f8f29b1ec85c1f7ad"
+    },
+    {
+      "id": "UEM-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 0,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "a23c0c6870bd9770b4ac2abdc761b78560c50c4642a152af64ddf1558fb0bd8c",
+      "config": {
+        "experiment_id": "UEM-DD-baseline",
+        "model": "UEM D-D (frozen G1 config)",
+        "split": "LaF-train-G2-stride5-229",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "ckpt_sha256": {
+          "d_d.ckpt": "a50fb82f2207214b3aabb17cc828c2223d851fccbc649adaa49ce747ae04f76d",
+          "dinov2_vitb14_reg4_pretrain.pth": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71",
+          "linear-segmentor.ckpt": "5b2e5fe0019a4037a7ee240e4e05c06d1123064cb6a661c9a30dba642533a401"
+        },
+        "window": [
+          518,
+          1036
+        ],
+        "stride": [
+          140,
+          140
+        ],
+        "z": 1,
+        "precision": "fp32",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+        "purpose": "DEC-008 FP16 cache of the frozen baseline (identical config to G1/D0)"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "xy1aw443"
+      ],
+      "result_json": "results/exp/V2-03-uem-laf229-fp32-cache.json",
+      "result_sha256": "2af884fc64f1a878dd6cc332eb1524b0e449acab0d46702f3195f23302e93bb9"
+    },
+    {
+      "id": "UEM-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 0,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "44200cd3c5744929bc035f3deaa4f29842a5810602f479f2a8ee831bc4185140",
+      "config": {
+        "experiment_id": "UEM-DD-baseline",
+        "model": "UEM D-D (frozen G1 config)",
+        "split": "SMIYC-OT-val-30",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "ckpt_sha256": {
+          "d_d.ckpt": "a50fb82f2207214b3aabb17cc828c2223d851fccbc649adaa49ce747ae04f76d",
+          "dinov2_vitb14_reg4_pretrain.pth": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71",
+          "linear-segmentor.ckpt": "5b2e5fe0019a4037a7ee240e4e05c06d1123064cb6a661c9a30dba642533a401"
+        },
+        "window": [
+          518,
+          1036
+        ],
+        "stride": [
+          140,
+          140
+        ],
+        "z": 1,
+        "precision": "fp32",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+        "purpose": "DEC-008 FP16 cache of the frozen baseline (identical config to G1/D0)"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "vmhokott"
+      ],
+      "result_json": "results/exp/V2-03-uem-ot30-fp32-cache.json",
+      "result_sha256": "3374ab1a4af37a48b13d84bf712c4affaec71d8e5eb3e1b4870615f96d247703"
+    },
+    {
+      "id": "UEM-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 0,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "a36e6f7590b766a267f0cd63cf0fa76b34f102f95f6a4422c1b1bf6c07ff9f6e",
+      "config": {
+        "experiment_id": "UEM-DD-baseline",
+        "model": "UEM D-D (frozen G1 config)",
+        "split": "SMIYC-AT-val-10",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "ckpt_sha256": {
+          "d_d.ckpt": "a50fb82f2207214b3aabb17cc828c2223d851fccbc649adaa49ce747ae04f76d",
+          "dinov2_vitb14_reg4_pretrain.pth": "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71",
+          "linear-segmentor.ckpt": "5b2e5fe0019a4037a7ee240e4e05c06d1123064cb6a661c9a30dba642533a401"
+        },
+        "window": [
+          518,
+          1036
+        ],
+        "stride": [
+          140,
+          140
+        ],
+        "z": 1,
+        "precision": "fp32",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+        "purpose": "DEC-008 FP16 cache of the frozen baseline (identical config to G1/D0)"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "qxuk8fp0"
+      ],
+      "result_json": "results/exp/V2-03-uem-at10-fp32-cache.json",
+      "result_sha256": "d585a1aee78fe8448ec403078c6eaf179273634866933a130d162c67c9ab0db8"
+    },
+    {
+      "id": "UEM-parity-LaF60-fp32",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": null,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "1156a9742bcb71a0105bb6e1464311a3dde8d5526d7e0a5e962d241d097563e5",
+      "config": {
+        "experiment_id": "UEM-DD-precision-parity",
+        "split": "LaF-train-G2-stride5-229",
+        "subset": "first_60_of_manifest",
+        "precision": "fp32",
+        "msda": "implicit (CUDA fp32 / silent PyTorch fallback under bf16)",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "3579psq1"
+      ],
+      "result_json": "results/exp/V2-03-uem-laf60-fp32.json",
+      "result_sha256": "1bd9a6b16bed36b4135733a74b36713f47667e91cc0ea902d812e011b5c7b581",
+      "note": "parity-only: numerical equivalence, not a method config; never cite as LaF metrics"
+    },
+    {
+      "id": "UEM-parity-LaF60-bf16",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": null,
+      "prospective": false,
+      "consumes_laf_budget": false,
+      "config_sha256": "b78fe78d55b9b1ee5b51ef2b997532e6e683fea8f736c6d465beffbea3554b05",
+      "config": {
+        "experiment_id": "UEM-DD-precision-parity",
+        "split": "LaF-train-G2-stride5-229",
+        "subset": "first_60_of_manifest",
+        "precision": "bf16",
+        "msda": "implicit (CUDA fp32 / silent PyTorch fallback under bf16)",
+        "worker_git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0"
+      },
+      "deviation": "DEV-V2-001",
+      "forge_runs": [
+        "6fwklz7y"
+      ],
+      "result_json": "results/exp/V2-03-uem-laf60-bf16.json",
+      "result_sha256": "bec82b0822d11faa2e522808f2fff6d1cf6d008f6a256751dc5e3d7363b9fa28",
+      "note": "parity-only: numerical equivalence, not a method config; never cite as LaF metrics"
+    },
+    {
+      "id": "E05-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "aef273cbf607fce7eaaceefebdcbcd480c7207940bebf1cc290e5b3df63ecb64",
+      "config": {
+        "experiment_id": "E05",
+        "prereg": "PREREG_V2 \u00a72.2 + \u00a73 slot 3",
+        "fusion": "fisher_q_road",
+        "trainable_params": 0,
+        "formula": "S(v)=-sum_m log q_m(v); q_m(v)=(1+#{u in R: s_m(u)>=s_m(v)})/(1+|R|)",
+        "experts": [
+          "uem.llr",
+          "flowclas.score_raw"
+        ],
+        "road_ref": "binary_fill_holes(UEM sem_argmax==0); lower half if |R|<1000",
+        "split": "SMIYC-OT-val-30",
+        "track": "obstacle",
+        "manifest": "manifests/smiyc_ot_val_30.json",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "uem_cache": {
+          "dir": "cache/score_maps/SMIYC-OT-val-30/uem_dd_z1_fp32",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "42c439d269dea9b320793da7e7e6e7f428a234b2f0dd9d2406452a2626d8b0b0",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "9afa66dbf5377386bba4d2221fef38e1154b60aae030c304407984bda2f12aba",
+          "n_frames": 30
+        },
+        "flowclas_cache": {
+          "dir": "cache/score_maps/SMIYC-OT-val-30/flowclas_official_sam",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "250e244abf41de622c236250b1cb48746bb58c5dd6bafd5d2f50940fd6ad2011",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "46a548262ca8c15c676b74963f3ee912a0341bdf4d0a2abcccaaf73d7f633209",
+          "n_frames": 30
+        },
+        "regime_a": "official SMIYC best-pixel-F1 thresh_p of the same run",
+        "regime_b": "thresh_p frozen on TRAIN-CAL (PREREG \u00a74) - unavailable until TRAIN is built",
+        "bootstrap": {
+          "n_boot": 2000,
+          "seed": 0,
+          "block": "seq_id",
+          "ci": 0.95,
+          "stats": [
+            "AP",
+            "f1_mean",
+            "recall_bin_50_256",
+            "fp_per_frame"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E05-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "0057f1f06eaa2d84748d9f37bd3fefe60d7ec280663b1474fcac80a0b9a5be3c",
+      "config": {
+        "experiment_id": "E05",
+        "prereg": "PREREG_V2 \u00a72.2 + \u00a73 slot 3",
+        "fusion": "fisher_q_road",
+        "trainable_params": 0,
+        "formula": "S(v)=-sum_m log q_m(v); q_m(v)=(1+#{u in R: s_m(u)>=s_m(v)})/(1+|R|)",
+        "experts": [
+          "uem.llr",
+          "flowclas.score_raw"
+        ],
+        "road_ref": "binary_fill_holes(UEM sem_argmax==0); lower half if |R|<1000",
+        "split": "SMIYC-AT-val-10",
+        "track": "anomaly",
+        "manifest": "manifests/smiyc_at_val_10.json",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "uem_cache": {
+          "dir": "cache/score_maps/SMIYC-AT-val-10/uem_dd_z1_fp32",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "4d2476e3668cee909d351994da9b19150ffdf8564f30717dd0f0277a370031d1",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "742942283697a8e0598bf82a701e2cab5c350d179e1fc61641bed2c8ded45346",
+          "n_frames": 10
+        },
+        "flowclas_cache": {
+          "dir": "cache/score_maps/SMIYC-AT-val-10/flowclas_official_sam",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "4053cb4aaf896896b417e72a2107cc01e514f99c656bd4a1bdeab3818649411b",
+          "git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec",
+          "frames_jsonl_sha256": "34810cef48657b38c74707d04db1cdc46ebd4e1da32f0e2e8585cdfe0784c1c7",
+          "n_frames": 10
+        },
+        "regime_a": "official SMIYC best-pixel-F1 thresh_p of the same run",
+        "regime_b": "thresh_p frozen on TRAIN-CAL (PREREG \u00a74) - unavailable until TRAIN is built",
+        "bootstrap": {
+          "n_boot": 2000,
+          "seed": 0,
+          "block": "seq_id",
+          "ci": 0.95,
+          "stats": [
+            "AP",
+            "f1_mean",
+            "recall_bin_50_256",
+            "fp_per_frame"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E05-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": true,
+      "config_sha256": "da2b119cd15361f09e25e82848da81084752647e3a1fbff7074d2d2dbdf001a8",
+      "config": {
+        "experiment_id": "E05",
+        "prereg": "PREREG_V2 \u00a72.2 + \u00a73 slot 3",
+        "fusion": "fisher_q_road",
+        "trainable_params": 0,
+        "formula": "S(v)=-sum_m log q_m(v); q_m(v)=(1+#{u in R: s_m(u)>=s_m(v)})/(1+|R|)",
+        "experts": [
+          "uem.llr",
+          "flowclas.score_raw"
+        ],
+        "road_ref": "binary_fill_holes(UEM sem_argmax==0); lower half if |R|<1000",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "manifest": "manifests/laf_train_g2_stride5_229.json",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "uem_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/uem_dd_z1_fp32",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c",
+          "n_frames": 229
+        },
+        "flowclas_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+          "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+          "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+          "n_frames": 229
+        },
+        "regime_a": "official SMIYC best-pixel-F1 thresh_p of the same run",
+        "regime_b": "thresh_p frozen on TRAIN-CAL (PREREG \u00a74) - unavailable until TRAIN is built",
+        "bootstrap": {
+          "n_boot": 2000,
+          "seed": 0,
+          "block": "seq_id",
+          "ci": 0.95,
+          "stats": [
+            "AP",
+            "f1_mean",
+            "recall_bin_50_256",
+            "fp_per_frame"
+          ]
+        }
+      }
+    },
+    {
+      "id": "GATE-COV-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": null,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "c4dd3c21f4b3268695be5258b5f4d5798bf72eb50d00f64246ed4d1a3d961aa5",
+      "config": {
+        "diagnostic": "GATE-COVERAGE@K",
+        "prereg": "PREREG_V2 \u00a72.4",
+        "split": "LaF-train-G2-stride5-229",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "uem_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/uem_dd_z1_fp32",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c",
+          "n_frames": 229
+        },
+        "flowclas_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+          "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+          "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+          "n_frames": 229
+        },
+        "d0_parent_sha256": "9d6cfbf46ffb13a486f2ea2b4bb404b00300934f43a4e994813cf9bfb82d21d4",
+        "sam": {
+          "config": "configs/sam2.1/sam2.1_hiera_l.yaml",
+          "ckpt_sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318",
+          "package": "sam2 (pip, official)",
+          "amg": {
+            "points_per_side": 32,
+            "points_per_batch": 64,
+            "pred_iou_thresh": 0.8,
+            "stability_score_thresh": 0.95,
+            "box_nms_thresh": 0.7,
+            "crop_n_layers": 0,
+            "min_mask_region_area": 0,
+            "multimask_output": true
+          }
+        },
+        "sources": {
+          "amg": "SAM2AutomaticMaskGenerator grid",
+          "uem": "llr peaks in R",
+          "flowclas": "neg_log_p peaks in R",
+          "fisher": "E05 Fisher peaks in R"
+        },
+        "peaks": {
+          "n": 32,
+          "suppress_radius_px": 16,
+          "region": "E05 road reference R",
+          "multimask_output": true
+        },
+        "ranking": "mean E05 Fisher score inside mask (ROI)",
+        "nms_mask_iou": 0.7,
+        "K": [
+          16,
+          32,
+          64
+        ],
+        "iou_thresholds": [
+          0.5,
+          0.25
+        ],
+        "gate": {
+          "K": 32,
+          "iou": 0.5,
+          "bin": "50_256",
+          "threshold": 0.5,
+          "rule": "coverage < threshold -> Tiny RGB detector P0 (Week 2), else P1"
+        }
+      },
+      "note": "PREREG \u00a72.4 diagnostic gate; consumes no LaF config slot"
+    }
+  ]
+}

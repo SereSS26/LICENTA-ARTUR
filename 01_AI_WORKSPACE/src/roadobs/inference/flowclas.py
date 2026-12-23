@@ -434,7 +434,10 @@ class FlowCLASRunner:
         *,
         run_sam: bool = False,
         return_sem_argmax: bool = True,
+        timing: dict[str, float] | None = None,
     ) -> FlowCLASScores:
+        """``timing`` (optional, audit #57 obs. 4): filled with ``raw_end`` (perf_counter after a CUDA sync at the end
+        of the F-raw stage, i.e. before SAM) and ``raw_peak_alloc`` (bytes) so F-raw latency / VRAM are separable."""
         import torch
         import torch.nn.functional as F
         from torch.nn.attention import SDPBackend, sdpa_kernel
@@ -469,6 +472,11 @@ class FlowCLASRunner:
                 sem_argmax = crop_from_padding(seg_up, (h, w), pads).argmax(dim=1)[0].to(torch.uint8).contiguous()
 
             del out, x, lp0, amap_pad, nlp_pad
+            if timing is not None:
+                if self.device.type == "cuda":
+                    torch.cuda.synchronize(self.device)
+                    timing["raw_peak_alloc"] = float(torch.cuda.max_memory_allocated(self.device))
+                timing["raw_end"] = time.perf_counter()
 
             score_sam = None
             n_sam = 0

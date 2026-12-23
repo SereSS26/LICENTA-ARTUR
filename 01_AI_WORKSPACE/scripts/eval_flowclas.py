@@ -41,6 +41,7 @@ def _worker_run(args: argparse.Namespace) -> int:
     from roadobs.cache_io import ScoreCacheWriter, compute_cache_key
     from roadobs.inference.flowclas import CKPT_SHA256, FlowCLASRunner
     from roadobs.inference.uem_dd import read_image_rgb
+    from roadobs.governance import tier_of
     from roadobs.tracking import git_state
 
     manifest_path = _ws_path(args.manifest)
@@ -88,6 +89,7 @@ def _worker_run(args: argparse.Namespace) -> int:
                           "sam2_build_cuda": 0},
             runner_code_sha256=runner_sha,
             extra={"limit": args.limit},
+            git_sha=git_sha,
         )
         cache_tag = args.cache_tag or ("flowclas_official_sam" if args.use_sam else "flowclas_raw")
         cache_writer = ScoreCacheWriter(
@@ -95,11 +97,18 @@ def _worker_run(args: argparse.Namespace) -> int:
             tag=cache_tag,
             cache_key=ckey,
             manifest_path=str(manifest_path.relative_to(WS)),
-            meta={"git_sha": git_sha, "git_dirty": git_dirty, "runner_code_sha256": runner_sha, "use_sam": args.use_sam},
+            git_sha=git_sha,
+            git_dirty=git_dirty,
+            meta={"runner_code_sha256": runner_sha, "use_sam": args.use_sam},
         )
 
     torch.cuda.reset_peak_memory_stats()
     lat_ms_list: list[float] = []
+    lat_raw_ms_list: list[float] = []
+    peak_alloc = peak_reserved = raw_peak_alloc = 0.0
+    sam_weights_bytes = 0.0
+    if runner.mask_generator is not None:
+        sam_weights_bytes = float(sum(p.numel() * p.element_size() for p in runner.mask_generator.predictor.model.parameters()))
     per_image_extra: list[dict[str, Any]] = []
     t_start = time.time()
 
@@ -111,11 +120,19 @@ def _worker_run(args: argparse.Namespace) -> int:
         lbl = load_label(lp, remap)
 
         torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
+        tim: dict[str, float] = {}
         t0 = time.perf_counter()
-        out = runner.score(img, run_sam=args.use_sam, return_sem_argmax=True)
+        out = runner.score(img, run_sam=args.use_sam, return_sem_argmax=True, timing=tim)
         torch.cuda.synchronize()
-        lat_ms = (time.perf_counter() - t0) * 1000.0
+        t1 = time.perf_counter()
+        lat_ms = (t1 - t0) * 1000.0
+        lat_raw_ms = (tim["raw_end"] - t0) * 1000.0
         lat_ms_list.append(lat_ms)
+        lat_raw_ms_list.append(lat_raw_ms)
+        peak_alloc = max(peak_alloc, float(torch.cuda.max_memory_allocated()))
+        peak_reserved = max(peak_reserved, float(torch.cuda.max_memory_reserved()))
+        raw_peak_alloc = max(raw_peak_alloc, tim["raw_peak_alloc"])
 
         s_raw = out.score_raw.detach().float().cpu().numpy()
         s_nlp = out.neg_log_p.detach().float().cpu().numpy()
@@ -140,6 +157,7 @@ def _worker_run(args: argparse.Namespace) -> int:
             "hw": [int(img.shape[0]), int(img.shape[1])],
             "padded_hw": list(out.padded_hw),
             "lat_ms": round(lat_ms, 2),
+            "lat_raw_ms": round(lat_raw_ms, 2),
             "n_sam_masks": out.n_sam_masks,
             "pred_road_px": int(road_pred.sum()) if road_pred is not None else -1,
         })
@@ -159,6 +177,7 @@ def _worker_run(args: argparse.Namespace) -> int:
     res_sam = ev_sam.finalize() if ev_sam is not None else None
     p_sam = res_sam.forge_payload() if res_sam is not None else None
     lat_arr = np.asarray(lat_ms_list, dtype=np.float64)
+    lat_raw = np.asarray(lat_raw_ms_list, dtype=np.float64)
     payload = {
         "split": split_name,
         "track": args.track,
@@ -172,10 +191,20 @@ def _worker_run(args: argparse.Namespace) -> int:
         "git_dirty": git_dirty,
         "queue_job": os.environ.get("ROADOBS_JOB_ID"),
         "wall_s": round(time.time() - t_start, 2),
+        "tier": tier_of(split_name),
         "lat_p50_ms": round(float(np.percentile(lat_arr, 50)), 2),
         "lat_p95_ms": round(float(np.percentile(lat_arr, 95)), 2),
-        "vram_peak_alloc_gib": round(torch.cuda.max_memory_allocated() / 2**30, 3),
-        "vram_peak_reserved_gib": round(torch.cuda.max_memory_reserved() / 2**30, 3),
+        "vram_peak_alloc_gib": round(peak_alloc / 2**30, 3),
+        "vram_peak_reserved_gib": round(peak_reserved / 2**30, 3),
+        # audit #57 obs. 4: F-raw stage measured separately (sync before SAM). With SAM loaded, SAM 2.1 weights stay
+        # resident during the raw stage (alloc = upper bound) and the caching allocator's reserved pool is shared, so
+        # raw reserved is not separable in-process (NaN) -> a no-SAM run gives clean F-raw VRAM.
+        "raw_lat_p50_ms": round(float(np.percentile(lat_raw, 50)), 2),
+        "raw_lat_p95_ms": round(float(np.percentile(lat_raw, 95)), 2),
+        "raw_vram_peak_alloc_gib": round(raw_peak_alloc / 2**30, 3),
+        "raw_vram_peak_reserved_gib": round(peak_reserved / 2**30, 3) if not args.use_sam else float("nan"),
+        "raw_vram_scope": "sam2_weights_resident" if args.use_sam else "clean_no_sam",
+        "sam_weights_gib": round(sam_weights_bytes / 2**30, 3),
         "cache_meta": cache_meta_rel,
         "provenance_runner": runner.provenance,
         "raw": {
@@ -218,15 +247,24 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
     from roadobs.inference.flowclas import CKPT_DIR
     from roadobs.tracking import ForgeRun, collect_provenance
 
+    from roadobs.governance import tier_tags
+
     block = data[variant_key]
     assert block is not None
     metrics = dict(block["metrics"])
-    metrics["lat_p50_ms"] = data["lat_p50_ms"]
-    metrics["lat_p95_ms"] = data["lat_p95_ms"]
-    metrics["vram_peak_alloc_gib"] = data["vram_peak_alloc_gib"]
-    metrics["vram_peak_reserved_gib"] = data["vram_peak_reserved_gib"]
-    metrics["wall_s"] = data["wall_s"]
     allow_nan = set(block.get("allow_nan_keys", ()))
+    if variant_key == "raw" and "raw_lat_p50_ms" in data:
+        lat_scope = "raw_stage_" + data["raw_vram_scope"]
+        for k in ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib"):
+            metrics[k] = data["raw_" + k]
+            if isinstance(metrics[k], float) and math.isnan(metrics[k]):
+                allow_nan.add(k)
+    else:
+        # legacy (pre-#58) JSON: one timer around raw+SAM -> an F-raw run inherits SAM latency / VRAM (audit #57)
+        lat_scope = "end_to_end_incl_sam" if data.get("use_sam") else "end_to_end_no_sam"
+        for k in ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib"):
+            metrics[k] = data[k]
+    metrics["wall_s"] = data["wall_s"]
     for k, v in metrics.items():
         if k.startswith("n_comp_bin_") and v == 0:
             allow_nan.add("recall_bin_" + k[len("n_comp_bin_"):])
@@ -254,6 +292,8 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         "worker_git_dirty": data["git_dirty"],
         "queue_job": data["queue_job"],
         "compute_scope": "end_to_end_gpu",
+        "latency_scope": lat_scope,
+        "sam_weights_gib": data.get("sam_weights_gib"),
         "trainable_params": 0,
         "best_cityscapes_meta": data["provenance_runner"].get("best_cityscapes_meta"),
     }
@@ -263,6 +303,8 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         "model:flowclas",
         f"variant:{variant_key}",
         "v2:plan",
+        *tier_tags(data["split"]),
+        *(("latency-includes-sam",) if lat_scope == "end_to_end_incl_sam" and variant_key == "raw" else ()),
     )
     with ForgeRun(
         stage=args.stage,
@@ -357,8 +399,11 @@ def _self_test() -> int:
             group="V2-01-baselines",
             mode="disabled",
         )
-        _log_variant_to_forge(fake_data, "raw", ns, out_p)
+        _log_variant_to_forge(fake_data, "raw", ns, out_p)  # legacy JSON path
         _log_variant_to_forge(fake_data, "sam", ns, out_p)
+        new = dict(fake_data, use_sam=True, raw_lat_p50_ms=50.0, raw_lat_p95_ms=60.0, raw_vram_peak_alloc_gib=2.0,
+                   raw_vram_peak_reserved_gib=float("nan"), raw_vram_scope="sam2_weights_resident", sam_weights_gib=0.9)
+        _log_variant_to_forge(new, "raw", ns, out_p)  # NaN reserved must be allowed, not refused
     print(json.dumps({"eval_flowclas_self_test": "PASS", "variants_tested": ["raw", "sam"]}, indent=2))
     return 0
 

@@ -3,9 +3,13 @@
 Guarantees:
 - Lives exclusively under gitignored ``01_AI_WORKSPACE/cache/score_maps/<split>/<tag>/``.
 - Hard refusal if split or manifest path mentions ``holdout`` or ``sos``.
-- Hard disk guard: refuses writes when free disk < 60 GiB or total ``cache/`` > 40 GiB.
+- Hard disk guard: refuses writes when free disk < 60 GiB or total ``cache/`` > 40 GiB, checked at init, **before
+  every frame write** (running total + uncompressed upper bound of the next frame) and at finalize (audit #57).
 - Deterministic SHA-256 cache key over ``(model_name, ckpt_sha256, manifest_sha256, preproc_spec,
-  runner_code_sha256, extra)`` -> automatic invalidation on any code/ckpt/manifest drift.
+  runner_code_sha256, extra[, git_sha])`` -> automatic invalidation on any code/ckpt/manifest drift. Schema ``v2``
+  (audit #57) binds the writer's clean ``git_sha`` into the key; ``v1`` caches (written before #58, git_sha only
+  in the meta) stay readable but readers must pin ``(cache_key, git_sha, frames_jsonl_sha256)`` -> see
+  ``load_cache_meta(expected_cache_key=, expected_git_sha=, expected_frames_sha256=)``.
 - Lossless with respect to official SMIYC evaluation (which casts scores to float16 in ``eval/smiyc_wrapper.py``).
 - Never persists FP32 score maps on disk.
 """
@@ -30,7 +34,9 @@ SCORE_CACHE_ROOT: Final[Path] = CACHE_ROOT / "score_maps"
 MIN_FREE_GIB: Final[float] = 60.0
 MAX_CACHE_GIB: Final[float] = 40.0
 FORBIDDEN_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "laf-noknown", "noknown", "fishyscapes_lostandfound")
-SCHEMA_VERSION: Final[str] = "roadobs.score_cache.fp16/v1"
+SCHEMA_V1: Final[str] = "roadobs.score_cache.fp16/v1"
+SCHEMA_VERSION: Final[str] = "roadobs.score_cache.fp16/v2"  # v2 = git_sha inside the key payload
+READABLE_SCHEMAS: Final[frozenset[str]] = frozenset({SCHEMA_V1, SCHEMA_VERSION})
 
 
 class CachePolicyError(RuntimeError):
@@ -82,9 +88,13 @@ def compute_cache_key(
     preproc_spec: dict[str, Any],
     runner_code_sha256: str,
     extra: dict[str, Any] | None = None,
+    git_sha: str | None = None,
 ) -> str:
+    """``git_sha=None`` reproduces a legacy v1 key bit-exactly (verification only); new writers must pass it."""
+    if git_sha is not None and (len(git_sha) != 40 or any(c not in "0123456789abcdef" for c in git_sha)):
+        raise ValueError(f"git_sha must be a full 40-hex commit sha, got {git_sha!r}")
     payload = {
-        "schema": SCHEMA_VERSION,
+        "schema": SCHEMA_VERSION if git_sha is not None else SCHEMA_V1,
         "model_name": model_name,
         "ckpt_sha256": ckpt_sha256,
         "manifest_sha256": manifest_sha256,
@@ -92,6 +102,8 @@ def compute_cache_key(
         "runner_code_sha256": runner_code_sha256,
         "extra": extra or {},
     }
+    if git_sha is not None:
+        payload["git_sha"] = git_sha
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
@@ -130,12 +142,21 @@ class ScoreCacheWriter:
         cache_key: str,
         manifest_path: Path | str,
         meta: dict[str, Any],
+        git_sha: str,
+        git_dirty: bool,
         cache_root: Path = CACHE_ROOT,
         min_free_gib: float = MIN_FREE_GIB,
+        max_cache_gib: float = MAX_CACHE_GIB,
     ) -> None:
         check_split_allowed(split, manifest_path)
+        if git_dirty:
+            raise CachePolicyError("DEC-008: score caches are written only from a clean git tree (git_dirty=True)")
+        if not git_sha or len(git_sha) != 40:
+            raise CachePolicyError(f"DEC-008: writer git_sha must be a full commit sha, got {git_sha!r}")
         self.min_free_gib = min_free_gib
-        self.disk = check_disk_guards(cache_root, min_free_gib=min_free_gib)
+        self.max_cache_gib = max_cache_gib
+        self.disk = check_disk_guards(cache_root, min_free_gib=min_free_gib, max_cache_gib=max_cache_gib)
+        self._used_bytes = dir_size_bytes(cache_root)  # exact running total (the guard dict is rounded)
         self.cache_root = cache_root
         self.dir = cache_root / "score_maps" / split / tag
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -152,6 +173,9 @@ class ScoreCacheWriter:
             "manifest": str(manifest_path),
             "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             **meta,
+            "git_sha": git_sha,
+            "git_dirty": False,
+            "cache_key_binds_git_sha": True,
         }
         self._records: dict[str, dict[str, Any]] = {}
 
@@ -167,8 +191,10 @@ class ScoreCacheWriter:
         hw = list(next(iter(clean.values())).shape)
         dst = self.dir / f"{safe_id}.npz"
         tmp = self.dir / f".{safe_id}.tmp.npz"
+        self._precheck_write(sum(int(v.nbytes) for v in clean.values()))
         np.savez_compressed(tmp, **clean)
         tmp.replace(dst)
+        self._used_bytes += dst.stat().st_size
         rec = {
             "image_id": image_id,
             "file": dst.name,
@@ -181,8 +207,19 @@ class ScoreCacheWriter:
         self._records[image_id] = rec
         return rec
 
+    def _precheck_write(self, upper_bound_bytes: int) -> None:
+        """Cap + free-space guard BEFORE every write (audit #57): running cache total + the next frame's
+        uncompressed size (an upper bound of the compressed .npz) must stay <= the cap."""
+        cap = self.max_cache_gib * 2**30
+        if self._used_bytes + upper_bound_bytes > cap:
+            raise CachePolicyError(f"DEC-008 cache cap: {self._used_bytes / 2**30:.2f} GiB + next frame "
+                                   f"{upper_bound_bytes / 2**20:.1f} MiB > {self.max_cache_gib:.1f} GiB")
+        free_gib = shutil.disk_usage(self.cache_root).free / (2**30)
+        if free_gib - upper_bound_bytes / 2**30 < self.min_free_gib:
+            raise CachePolicyError(f"DEC-008 disk guard: free {free_gib:.1f} GiB < {self.min_free_gib:.1f} GiB")
+
     def finalize(self) -> Path:
-        check_disk_guards(self.cache_root, min_free_gib=self.min_free_gib)
+        check_disk_guards(self.cache_root, min_free_gib=self.min_free_gib, max_cache_gib=self.max_cache_gib)
         ordered = [self._records[k] for k in sorted(self._records)]
         with open(self.sidecar_path, "w", encoding="utf-8") as f:
             for r in ordered:
@@ -197,18 +234,32 @@ class ScoreCacheWriter:
         return self.meta_path
 
 
-def load_cache_meta(cache_dir: Path, *, expected_cache_key: str | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+def load_cache_meta(
+    cache_dir: Path,
+    *,
+    expected_cache_key: str | None = None,
+    expected_git_sha: str | None = None,
+    expected_frames_sha256: str | None = None,
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Readers of results that matter (CONFIRM / SELECT) must pin all three ``expected_*`` values in a committed
+    config (``configs/method/v2_confirm_registry.json``); any drift refuses the read."""
     meta_path = cache_dir / "cache_meta.json"
     sidecar_path = cache_dir / "frames.jsonl"
     if not meta_path.exists() or not sidecar_path.exists():
         raise FileNotFoundError(f"incomplete score cache at {cache_dir}")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    if meta.get("schema") != SCHEMA_VERSION:
+    if meta.get("schema") not in READABLE_SCHEMAS:
         raise CachePolicyError(f"unsupported cache schema {meta.get('schema')!r}")
     if expected_cache_key is not None and meta.get("cache_key") != expected_cache_key:
         raise CachePolicyError(
             f"cache_key mismatch (auto-invalidated): got {meta.get('cache_key')} != expected {expected_cache_key}"
         )
+    if expected_git_sha is not None and meta.get("git_sha") != expected_git_sha:
+        raise CachePolicyError(f"cache git_sha mismatch: got {meta.get('git_sha')} != expected {expected_git_sha}")
+    if str(meta.get("git_dirty")).lower() not in ("false", "0"):
+        raise CachePolicyError(f"cache written from a dirty tree (git_dirty={meta.get('git_dirty')!r})")
+    if expected_frames_sha256 is not None and meta.get("frames_jsonl_sha256") != expected_frames_sha256:
+        raise CachePolicyError(f"frames.jsonl pin mismatch: {meta.get('frames_jsonl_sha256')} != {expected_frames_sha256}")
     if sha256_file(sidecar_path) != meta.get("frames_jsonl_sha256"):
         raise CachePolicyError(f"frames.jsonl SHA-256 mismatch in {cache_dir}")
     by_id: dict[str, dict[str, Any]] = {}
@@ -255,6 +306,28 @@ def _self_test() -> int:
     k3 = compute_cache_key(model_name="flowclas", ckpt_sha256="aad", manifest_sha256="bbb", preproc_spec={"div": 14}, runner_code_sha256="ccc")
     chk("key_deterministic", k1 == k2)
     chk("key_invalidates_on_ckpt_change", k1 != k3)
+    g1, g2 = "a" * 40, "b" * 40
+    kg1 = compute_cache_key(model_name="flowclas", ckpt_sha256="aaa", manifest_sha256="bbb", preproc_spec={"div": 14},
+                            runner_code_sha256="ccc", git_sha=g1)
+    kg2 = compute_cache_key(model_name="flowclas", ckpt_sha256="aaa", manifest_sha256="bbb", preproc_spec={"div": 14},
+                            runner_code_sha256="ccc", git_sha=g2)
+    chk("v2_key_binds_git_sha", kg1 != kg2 and kg1 != k1)
+    # legacy v1 key formula unchanged (bit-exact vs the RA-60 UEM cache written at fb261d8, if present)
+    legacy = SCORE_CACHE_ROOT / "RA-classic-60" / "uem_dd_z1_fp32" / "cache_meta.json"
+    if legacy.exists():
+        lm = json.loads(legacy.read_text(encoding="utf-8"))
+        rk = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=lm["ckpt_sha256"],
+                               manifest_sha256=sha256_file(WORKSPACE_ROOT / lm["manifest"]), preproc_spec=lm["preproc"],
+                               runner_code_sha256=json.dumps(lm["code_sha256"], sort_keys=True),
+                               extra={"channels": lm["channels"]})
+        chk("legacy_v1_key_recomputes", rk == lm["cache_key"])
+    bad_sha = False
+    try:
+        compute_cache_key(model_name="m", ckpt_sha256="a", manifest_sha256="b", preproc_spec={}, runner_code_sha256="c",
+                          git_sha="abc123")
+    except ValueError:
+        bad_sha = True
+    chk("short_git_sha_refused", bad_sha)
 
     # 3. Round-trip + fp16 cast + tamper detection + invalidation + disk guard check
     with tempfile.TemporaryDirectory(prefix="roadobs_cache_test_") as td:
@@ -265,8 +338,15 @@ def _self_test() -> int:
         except CachePolicyError:
             disk_guard_caught = True
         chk("disk_guard_enforced", disk_guard_caught)
+        dirty_refused = False
+        try:
+            ScoreCacheWriter(split="DEV-test", tag="t0", cache_key=kg1, manifest_path="manifests/dev.json", meta={},
+                             git_sha=g1, git_dirty=True, cache_root=root, min_free_gib=0.1)
+        except CachePolicyError:
+            dirty_refused = True
+        chk("dirty_writer_refused", dirty_refused)
         w = ScoreCacheWriter(split="DEV-test", tag="t0", cache_key=k1, manifest_path="manifests/dev.json",
-                             meta={"test": True}, cache_root=root, min_free_gib=0.1)
+                             meta={"test": True}, git_sha=g1, git_dirty=False, cache_root=root, min_free_gib=0.1)
         s = np.linspace(-5.0, 5.0, 64 * 96, dtype=np.float32).reshape(64, 96)
         r = (s > 0).astype(np.bool_)
         rec = w.write_frame("img_001", {"score": s, "road": r})
@@ -277,13 +357,31 @@ def _self_test() -> int:
         chk("fp16_exact_roundtrip", loaded["score"].dtype == np.float16 and np.array_equal(loaded["score"], s.astype(np.float16)))
         chk("bool_exact_roundtrip", loaded["road"].dtype == np.bool_ and np.array_equal(loaded["road"], r))
 
-        # Key mismatch refused
-        key_refused = False
+        # Key / git_sha / frames pin mismatch refused; full pin accepted
+        for nm, kw in (("key_mismatch_refused", {"expected_cache_key": k3}),
+                       ("git_sha_pin_refused", {"expected_git_sha": g2}),
+                       ("frames_pin_refused", {"expected_frames_sha256": "0" * 64})):
+            refused = False
+            try:
+                load_cache_meta(w.dir, **kw)
+            except CachePolicyError:
+                refused = True
+            chk(nm, refused)
+        mm, _ = load_cache_meta(w.dir, expected_cache_key=k1, expected_git_sha=g1,
+                                expected_frames_sha256=meta["frames_jsonl_sha256"])
+        chk("full_pin_accepted", mm["cache_key"] == k1 and mm["schema"] == SCHEMA_VERSION)
+
+        # Cap enforced BEFORE a write (the frame never lands on disk)
+        w_cap = ScoreCacheWriter(split="DEV-test", tag="tcap", cache_key=kg1, manifest_path="manifests/dev.json",
+                                 meta={}, git_sha=g1, git_dirty=False, cache_root=root, min_free_gib=0.1,
+                                 max_cache_gib=(w._used_bytes + 1000) / 2**30)
+        cap_refused = False
         try:
-            load_cache_meta(w.dir, expected_cache_key=k3)
+            w_cap.write_frame("img_big", {"score": np.zeros((256, 256), np.float32)})
         except CachePolicyError:
-            key_refused = True
-        chk("key_mismatch_refused", key_refused)
+            cap_refused = True
+        chk("cap_refused_before_write", cap_refused and not (w_cap.dir / "img_big.npz").exists()
+            and not (w_cap.dir / ".img_big.tmp.npz").exists())
 
         # Overflow / non-finite refused
         ovf_refused = False
