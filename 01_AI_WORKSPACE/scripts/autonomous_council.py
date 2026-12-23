@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """24/7 Guarded Autonomous Tri-Agent Council Orchestrator.
 
-Coordinates Claude Opus (xhigh) and GPT-6.2-Astra (xhigh) continuously inside
+Coordinates Claude Opus (xhigh) and GPT-6.3-Astra (xhigh) continuously inside
 01_AI_WORKSPACE, paired with the single-GPU queue runner (gpu_queue_runner.py)
-and Antigravity/Gemini Neon High periodic oversight.
+and Antigravity/Gemini Neon Extra High periodic oversight.
+
+Automatic 3-Agent Token/Quota Failover:
+- Primary Builder: Claude Opus (xhigh) | Primary Reviewer: GPT-6.3-Astra (xhigh).
+- If GPT-6.3-Astra hits token/quota limits -> Claude Opus takes over Read-Only Audit.
+- If Claude Opus hits token/quota/auth limits -> GPT-6.3-Astra (xhigh) automatically
+  takes over the Builder role (--sandbox workspace-write) without stalling or tripping
+  the circuit breaker.
+- If BOTH CLI agents are simultaneously rate-limited -> daemon waits cleanly without
+  burning iterations while Gemini Neon Extra High's hourly oversight continues work.
 
 Safety & Quota Guarantees:
 - Single instance enforced via fcntl.flock('coord/.council.lock').
 - Never starts a new LLM cycle while GPU jobs are pending/running.
-- Enforces cooldown between cycles (default 15 min) and 30 min backoff on errors.
-- Circuit-breaker pauses after 3 consecutive failures instead of burning quota.
-- Strictly forbids touching 02_DOCUMENTATIE_ARTUR/ or HOLDOUT.
+- Enforces cooldown between cycles and backoff on unexpected errors.
+- Circuit-breaker pauses after 4 consecutive real failures (never on quota cooldowns).
+- Strictly forbids touching 02_DOCUMENTATIE_ARTUR/, third_party/, HOLDOUT, or SOS.
 """
 
 from __future__ import annotations
@@ -183,28 +192,90 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         return False, "Claude Opus timed out after 30 min."
     combined = (res.stderr or "") + (res.stdout or "")
     low = combined.lower()
-    if any(k in low for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
+    if any(k in low for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit", "overloaded", "credit balance")):
+        hrs = 12 if "weekly limit" in low else 2
+        skip_dt = (datetime.now(timezone.utc) + timedelta(hours=hrs)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        state["claude_skip_until_utc"] = skip_dt
+        save_state(state)
         # Do NOT write out_file (would dirty the git tree and block P1 GPU jobs!)
-        return False, f"CLAUDE_COOLDOWN: {combined.strip()[-200:]}"
+        return False, f"CLAUDE_COOLDOWN: paused until {skip_dt} ({combined.strip()[-180:]})"
+    if any(k in low for k in ("not logged in", "auth login", "token expired", "invalid api key", "authentication_error")):
+        skip_dt = (datetime.now(timezone.utc) + timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        state["claude_skip_until_utc"] = skip_dt
+        save_state(state)
+        return False, f"CLAUDE_COOLDOWN: auth required, paused until {skip_dt} ({combined.strip()[-180:]})"
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     if res.returncode != 0:
         return False, f"Claude exit={res.returncode}: {combined[-400:]}"
     return True, f"Claude iter {it} OK -> {out_file.name} ({len(res.stdout)} chars)"
 
 
-def run_codex_audit(state: dict) -> tuple[bool, str]:
+def run_codex_builder_step(state: dict, reason: str) -> tuple[bool, str]:
+    """Failover Builder using GPT-6.3-Astra (xhigh) whenever Claude Opus is out of tokens/cooldown."""
+    skip_until = state.get("codex_skip_until_utc")
+    if skip_until and utc_now() < skip_until:
+        return False, f"CODEX_COOLDOWN: waiting until {skip_until}"
+
+    env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:/usr/local/cuda-13.2/bin:{os.environ.get('PATH', '')}"}
+    phase = state["phase"]
+    it = state["iteration"]
+    out_file = COORD / "HANDOFF" / f"auto-iter{it:03d}-gpt-astra-builder.md"
+    prompt = (
+        f"Ești GPT-6.3-Astra (Failover Builder) în consiliul autonom 24/7 (iter #{it}, faza {phase}; motiv preluare: {reason}).\n"
+        f"Citește AGENTS.md, coord/STATE.json, coord/BOARD.md și ultimele handoff-uri din coord/HANDOFF/.\n"
+        f"OBIECTIV CURENT: {phase_objective(phase)}\n\n"
+        "REGULI STRICTE:\n"
+        "- NU modifica NICIODATĂ 02_DOCUMENTATIE_ARTUR/ sau third_party/ și NU accesa HOLDOUT sau SOS.\n"
+        "- Respectă DEC-008 și protocol/PREREG_V2.md: guvernanță pe 3 niveluri (EXPLORE pe TRAIN/DEV-synth fără micro-birocrație; CONFIRM pe LaF-229/SELECT max 9 configurații; ZERO fitare pe LaF!).\n"
+        "- Pentru orice rulare GPU, depune jobul prin `scripts/gpu_queue_runner.py submit` (NU rula direct pe GPU în afara cozii!) și lasă arborele git curat înainte de submit.\n"
+        "- Actualizează coord/BOARD.md cu progresul real și scrie un rezumat concis cu run IDs Forge / metrici / pasul următor.\n"
+        "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie linia exactă `PHASE_READY_FOR_AUDIT` la final."
+    )
+    cmd = [
+        "codex", "exec",
+        "-m", "gpt-6.3-astra",
+        "-c", 'model_reasoning_effort="xhigh"',
+        "--sandbox", "workspace-write",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "-o", str(out_file),
+        prompt,
+    ]
+    try:
+        res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1800)
+    except subprocess.TimeoutExpired:
+        return False, "GPT-6.3-Astra builder timed out after 30 min."
+    combined = (res.stderr or "") + (res.stdout or "")
+    low = combined.lower()
+    if any(k in low for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota", "hit your limit")):
+        if out_file.exists():
+            out_file.unlink(missing_ok=True)
+        skip_dt = (datetime.now(timezone.utc) + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        state["codex_skip_until_utc"] = skip_dt
+        save_state(state)
+        return False, f"CODEX_COOLDOWN: paused until {skip_dt} ({combined.strip()[-180:]})"
+    if res.returncode != 0 or not out_file.exists():
+        if out_file.exists() and out_file.stat().st_size == 0:
+            out_file.unlink(missing_ok=True)
+        return False, f"GPT-6.3-Astra builder exit={res.returncode}: {combined[-400:]}"
+    txt = out_file.read_text(encoding="utf-8")
+    return True, f"GPT-6.3-Astra builder iter {it} OK -> {out_file.name} ({len(txt)} chars)"
+
+
+def run_codex_audit(state: dict, builder_handoff: str | None = None) -> tuple[bool, str]:
     # Respect Codex quota cooldown if previously rate-limited
     skip_until = state.get("codex_skip_until_utc")
     if skip_until and utc_now() < skip_until:
-        return run_claude_readonly_audit(state, reason=f"Codex quota cooldown until {skip_until}")
+        return run_claude_readonly_audit(state, reason=f"Codex quota cooldown until {skip_until}", builder_handoff=builder_handoff)
 
     env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:{os.environ.get('PATH', '')}"}
     phase = state["phase"]
     it = state["iteration"]
+    handoff_name = builder_handoff or f"auto-iter{it:03d}-claude.md"
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-gpt-astra.md"
     prompt = (
         f"Ești GPT-6.3-Astra (Reviewer #2 & Auditor Științific) în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
-        f"Inspectează ultimele modificări git, coord/BOARD.md, coord/HANDOFF/auto-iter{it:03d}-claude.md și rezultatele din queue/done sau queue/failed.\n"
+        f"Inspectează ultimele modificări git, coord/BOARD.md, coord/HANDOFF/{handoff_name} și rezultatele din queue/done sau queue/failed.\n"
         "Verifică conform DEC-008 și protocol/PREREG_V2.md (guvernanță pe 3 niveluri, fără micro-birocrație pe EXPLORE):\n"
         "1) Respectarea regulilor anti-reward-hacking: eval/ și manifests/ înghețate, zero fitare pe LaF, izolarea HOLDOUT & SOS, zero modificări în third_party/ și 02_DOCUMENTATIE_ARTUR/.\n"
         "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în Forge.\n"
@@ -227,25 +298,31 @@ def run_codex_audit(state: dict) -> tuple[bool, str]:
         return False, "GPT-6.3-Astra timed out after 20 min."
     err_txt = (res.stderr or "") + (res.stdout or "")
     low_err = err_txt.lower()
-    if any(k in low_err for k in ("usage limit", "rate limit", "weekly limit")):
+    if any(k in low_err for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota")):
+        if out_file.exists():
+            out_file.unlink(missing_ok=True)
         skip_dt = (datetime.now(timezone.utc) + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
         state["codex_skip_until_utc"] = skip_dt
         save_state(state)
-        return run_claude_readonly_audit(state, reason=f"Codex hit usage limit (paused until {skip_dt})")
+        return run_claude_readonly_audit(state, reason=f"Codex hit usage limit (paused until {skip_dt})", builder_handoff=handoff_name)
     if res.returncode != 0 or not out_file.exists():
         return False, f"Codex exit={res.returncode}: {err_txt[-400:]}"
     txt = out_file.read_text(encoding="utf-8")
     return True, f"GPT-6.3-Astra audit iter {it} OK -> {out_file.name} ({len(txt)} chars)"
 
 
-def run_claude_readonly_audit(state: dict, reason: str) -> tuple[bool, str]:
+def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | None = None) -> tuple[bool, str]:
+    skip_until = state.get("claude_skip_until_utc")
+    if skip_until and utc_now() < skip_until:
+        return False, f"AUDIT_COOLDOWN: Claude in cooldown until {skip_until}"
     env = {**os.environ, "PATH": f"{Path.home()}/.local/bin:{os.environ.get('PATH', '')}"}
     phase = state["phase"]
     it = state["iteration"]
+    handoff_name = builder_handoff or f"auto-iter{it:03d}-claude.md"
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-audit.md"
     prompt = (
         f"Ești Auditor Independent Read-Only (Reviewer #2, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; fallback: {reason}).\n"
-        f"Citește coord/BOARD.md și coord/HANDOFF/auto-iter{it:03d}-claude.md, verifică strict regulile anti-reward-hacking, "
+        f"Citește coord/BOARD.md și coord/HANDOFF/{handoff_name}, verifică strict regulile anti-reward-hacking, "
         "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, și corectitudinea tehnică. "
         "Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
     )
@@ -286,23 +363,49 @@ def run_once(force_no_wait: bool = False) -> int:
     state["last_cycle_utc"] = utc_now()
     save_state(state)
 
-    ok_c, msg_c = run_claude_step(state)
-    append_log(f"**Claude Opus (`xhigh`)** — {msg_c}")
-    if not ok_c:
-        if msg_c.startswith("CLAUDE_COOLDOWN:"):
-            # Do not burn iteration numbers or trip circuit-breaker on quota cooldown
-            state["iteration"] = max(0, state["iteration"] - 1)
-            state["last_agent"] = "claude-cooldown"
+    builder_agent = "claude"
+    builder_handoff = f"auto-iter{state['iteration']:03d}-claude.md"
+    ok_b, msg_b = run_claude_step(state)
+    append_log(f"**Claude Opus (`xhigh`)** — {msg_b}")
+    if not ok_b:
+        if msg_b.startswith("CLAUDE_COOLDOWN:"):
+            # Automatic failover: hand over Builder role to GPT-6.3-Astra (xhigh) immediately!
+            builder_agent = "gpt-6.3-astra"
+            builder_handoff = f"auto-iter{state['iteration']:03d}-gpt-astra-builder.md"
+            ok_b, msg_b = run_codex_builder_step(state, reason=msg_b)
+            append_log(f"**GPT-6.3-Astra (`xhigh` · Failover Builder)** — {msg_b}")
+            if not ok_b:
+                if msg_b.startswith("CODEX_COOLDOWN:"):
+                    # Both CLI agents temporarily out of tokens: wait cleanly without tripping circuit-breaker
+                    # (Gemini Neon Extra High hourly oversight continues driving GPU work independently).
+                    state["iteration"] = max(0, state["iteration"] - 1)
+                    state["last_agent"] = "both-cli-cooldown"
+                    save_state(state)
+                    return 4
+                state["consecutive_failures"] += 1
+                state["last_agent"] = "gpt-astra-builder-failed"
+                save_state(state)
+                return 1
+        else:
+            state["consecutive_failures"] += 1
+            state["last_agent"] = "claude-failed"
             save_state(state)
-            return 4
-        state["consecutive_failures"] += 1
-        state["last_agent"] = "claude-failed"
-        save_state(state)
-        return 1
+            return 1
 
-    # Wait briefly if Claude submitted a quick job; otherwise run GPT-6.2-Astra adversarial audit immediately
-    ok_g, msg_g = run_codex_audit(state)
-    append_log(f"**GPT-6.2-Astra (`xhigh`)** — {msg_g}")
+    # Run independent Reviewer #2 audit (cross-model when Claude built; if GPT-6.3-Astra took over as failover
+    # builder while Claude is out of tokens, only run a second read-only pass on PHASE_READY_FOR_AUDIT to conserve quota).
+    ok_g = False
+    if builder_agent == "claude":
+        ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
+        append_log(f"**GPT-6.3-Astra (`xhigh` · Audit)** — {msg_g}")
+    else:
+        handoff_p = COORD / "HANDOFF" / builder_handoff
+        handoff_txt = handoff_p.read_text(encoding="utf-8") if handoff_p.exists() else ""
+        if "PHASE_READY_FOR_AUDIT" in handoff_txt:
+            ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
+            append_log(f"**GPT-6.3-Astra (`xhigh` · Phase Audit)** — {msg_g}")
+        else:
+            append_log("**Audit:** skip duplicate same-model audit while Claude is on quota cooldown (conserving GPT-6.3-Astra tokens).")
 
     # Check if audit approved advancing phase
     for fname in (f"auto-iter{state['iteration']:03d}-gpt-astra.md", f"auto-iter{state['iteration']:03d}-audit.md"):
@@ -318,11 +421,11 @@ def run_once(force_no_wait: bool = False) -> int:
                     append_log(f"**PHASE TRANSITION APPROVED BY COUNCIL:** `{old_p}` → `{state['phase']}`")
             break
 
-    git_msg = safe_git_sync(f"auto(council/{state['phase']}): iter {state['iteration']:03d}")
+    git_msg = safe_git_sync(f"auto(council/{state['phase']}/{builder_agent}): iter {state['iteration']:03d}")
     append_log(f"**Git Sync:** {git_msg}")
 
     state["consecutive_failures"] = 0
-    state["last_agent"] = "council-complete"
+    state["last_agent"] = f"{builder_agent}-complete"
     save_state(state)
     return 0
 
@@ -346,8 +449,8 @@ def main() -> int:
 
     while True:
         state = load_state()
-        if state["phase"] == "FINAL_FREEZE":
-            append_log("Reached FINAL_FREEZE — sleeping 1h awaiting Artur's HOLDOUT execution.")
+        if state["phase"] in ("FINAL_FREEZE", "V2_FINAL_FREEZE"):
+            append_log(f"Reached {state['phase']} — sleeping 1h awaiting Artur's HOLDOUT/SOS execution.")
             time.sleep(3600)
             continue
         rc = run_once()

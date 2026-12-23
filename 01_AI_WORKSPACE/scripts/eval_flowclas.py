@@ -287,6 +287,33 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         print(f"[eval_flowclas] Logged {variant_key} to Forge: run_id={run.run_id} url={run.url}", flush=True)
 
 
+def _git_dirty_paths() -> list[str]:
+    res = subprocess.run(["git", "-C", str(WS), "status", "--porcelain"], capture_output=True, text=True, timeout=60)
+    if res.returncode != 0:
+        return ["<git status failed>"]
+    return [ln for ln in res.stdout.splitlines() if ln.strip()]
+
+
+def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
+    """Block until ``git status --porcelain`` is empty (ForgeRun stage=exp refuses dirty trees).
+
+    Root cause of the 2026-12-23 RA-60 failure: the tree was dirtied *after* the queue's clean-tree check, so the
+    end-of-job Forge upload raised ContractError after 25 min of GPU work. The worker's own git state is recorded
+    separately (``worker_git_sha`` / ``worker_git_dirty``), so waiting changes nothing about what was computed.
+    On timeout we fall through and let ForgeRun raise; ``--upload-only`` re-uploads the saved JSON later.
+    """
+    t0 = time.time()
+    dirty = _git_dirty_paths()
+    while dirty and (time.time() - t0) < max_wait_min * 60.0:
+        print(f"[eval_flowclas] tree dirty ({len(dirty)} paths, e.g. {dirty[:3]}); waiting for clean tree before "
+              f"Forge upload ({(time.time() - t0) / 60:.1f}/{max_wait_min:.0f} min)", flush=True)
+        time.sleep(poll_s)
+        dirty = _git_dirty_paths()
+    if dirty:
+        print(f"[eval_flowclas] tree still dirty after {max_wait_min:.0f} min; Forge upload will refuse. "
+              f"Re-run with --upload-only on a clean tree.", flush=True)
+
+
 def _self_test() -> int:
     import tempfile
     from roadobs.tracking import REQUIRED_EVAL_SUMMARY_KEYS
@@ -357,6 +384,9 @@ def main() -> int:
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--worker-out", type=Path, default=None)
     ap.add_argument("--upload-only", action="store_true")
+    ap.add_argument("--clean-wait-min", type=float, default=90.0,
+                    help="stage=exp Forge upload waits up to N min for a clean git tree (the council dirties "
+                         "coord/ mid-cycle and commits at cycle end); results JSON is already on disk")
     args = ap.parse_args()
 
     if args.self_test:
@@ -395,6 +425,8 @@ def main() -> int:
             return rc or 1
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
+    if args.mode != "disabled" and args.stage == "exp":
+        _wait_clean_tree(args.clean_wait_min)
     if args.mode != "disabled":
         _log_variant_to_forge(data, "raw", args, out_json)
         if data.get("sam") is not None:
