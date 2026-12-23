@@ -1,6 +1,10 @@
 # Python & Virtual Environments
 .venv/
 **/.venv/
+.venv-flowclas/
+**/.venv-flowclas/
+.venv-rba/
+**/.venv-rba/
 __pycache__/
 **/__pycache__/
 *.py[cod]
@@ -21,6 +25,7 @@ __pycache__/
 *.zip
 01_AI_WORKSPACE/data/
 01_AI_WORKSPACE/checkpoints/
+01_AI_WORKSPACE/cache/
 01_AI_WORKSPACE/wandb/
 01_AI_WORKSPACE/queue/
 01_AI_WORKSPACE/results/

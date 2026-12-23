@@ -22,7 +22,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path("/home/ai/Desktop/Artur1")
@@ -121,8 +121,31 @@ def phase_objective(phase: str) -> str:
         "FINAL_FREEZE": (
             "FAZA FINAL_FREEZE: Cod înghețat. Generează tabelele LaTeX și graficele în results/ direct din CoreWeave Forge (Weights & Biases) și așteaptă rularea HOLDOUT de către Artur."
         ),
+        "V2_BASELINES_AND_COMPLEMENTARITY": (
+            "FAZA V2-S1 (Plan V2 Multi-Articol SOTA · DEC-008 + protocol/PREREG_V2.md): "
+            "1) Reproducere FlowCLAS (WACV 2026) F-raw și F-official (+SAM 2.1) folosind .venv-flowclas și checkpoints/flowclas/ (3.10 GiB deja pe disc). "
+            "2) Cache FP16 comprimat pe disc (cache/score_maps/, DEC-008, cap 40 GiB, SHA-keyed, NICIODATĂ pe HOLDOUT/SOS) + mod GPU rapid UEM (BF16/batch ferestre cu test paritate |ΔAP|<=0.1pp). "
+            "3) DIAG-V2-01: complementaritate UEM vs FlowCLAS (câte din cele 92 ratări UEM prinde FlowCLAS), baseline Fisher 0-parametri cu normalizare transductivă q_m(v), și Gate Coverage@K SAM 2.1 pe 50-256 px (până la 31 Dec). "
+            "Guvernanță pe 3 niveluri (EXPLORE/CONFIRM/FINAL): lucrează în loturi de experimente rapide pe GPU, fără micro-amendamente per commit."
+        ),
+        "V2_FUSION_AND_META_SCORER": (
+            "FAZA V2-S2/S3 (Plan V2 · PREREG_V2.md): "
+            "Antrenează și evaluează pe GPU (strict pe TRAIN: Cityscapes train + COCO cu blending realist 50-256 px, ZERO fitare pe LaF!): "
+            "1) Nivel 1: Pixel Gating CNN (<50k params) cu intrări transductive q_m(v), dezacord |q_U-q_F| și canale interne UEM (E06-E12). "
+            "2) Nivel 2: Propuneri SAM 2.1 multi-sursă (K in {16,32,64}) + Tiny RGB Detector (dacă Gate Coverage@K a cerut promovarea în P0). "
+            "3) Nivel 3 (H2): SAM 2.1 Mask-Utility Meta-Scorer MLP (p+, p0, p-) cu geometrie H-τ1c și corecție reziduală continuă (E13-E24), cu kill-gate strict față de Fisher (0 parametri)."
+        ),
+        "V2_ABLATIONS_AND_EFFICIENCY": (
+            "FAZA V2-S4/S5 (Plan V2 · PREREG_V2.md): "
+            "1) P1 condiționat: RbA Swin-L (time-box max 2 zile), varianta Efficient/distilare (E29-E32). "
+            "2) Evaluarea celor 9 configurații CONFIRM pe LaF-229 + robustețe LaF-1030 + SELECT (OT-val/AT-val) + profilare ABAB end-to-end (fără cache). "
+            "3) Înghețare completă cod/ponderi/praguri până pe 31 Ianuarie 2027."
+        ),
+        "V2_FINAL_FREEZE": (
+            "FAZA V2_FINAL_FREEZE (1-14 Feb 2027): Cod și praguri înghețate. Pregătește evaluarea FINAL pereche pe HOLDOUT + SOS (decriptate de Artur) și exportă tabelele/graficele finale din Forge."
+        ),
     }
-    return objectives.get(phase, objectives["G0_ASSETS_AND_ENV"])
+    return objectives.get(phase, objectives["V2_BASELINES_AND_COMPLEMENTARITY"])
 
 
 def run_claude_step(state: dict) -> tuple[bool, str]:
@@ -139,10 +162,10 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         f"Citește AGENTS.md, coord/STATE.json, coord/BOARD.md și ultimele handoff-uri din coord/HANDOFF/.\n"
         f"OBIECTIV CURENT: {phase_objective(phase)}\n\n"
         "REGULI STRICTE:\n"
-        "- NU modifica NICIODATĂ 02_DOCUMENTATIE_ARTUR/ sau third_party/ și NU accesa HOLDOUT.\n"
-        "- Execută UN singur pas concret, atomic și verificabil (nu încerca 10 lucruri odată).\n"
-        "- Pentru orice rulare GPU, depune jobul prin `scripts/gpu_queue_runner.py submit` (NU rula direct pe GPU în afara cozii!).\n"
-        "- Actualizează coord/BOARD.md cu progresul real și scrie un rezumat concis cu run IDs / erori / pasul următor.\n"
+        "- NU modifica NICIODATĂ 02_DOCUMENTATIE_ARTUR/ sau third_party/ și NU accesa HOLDOUT sau SOS.\n"
+        "- Respectă DEC-008 și protocol/PREREG_V2.md: guvernanță pe 3 niveluri (EXPLORE pe TRAIN/DEV-synth fără micro-birocrație; CONFIRM pe LaF-229/SELECT max 9 configurații; ZERO fitare pe LaF!).\n"
+        "- Pentru orice rulare GPU, depune jobul prin `scripts/gpu_queue_runner.py submit` (NU rula direct pe GPU în afara cozii!) și lasă arborele git curat înainte de submit.\n"
+        "- Actualizează coord/BOARD.md cu progresul real și scrie un rezumat concis cu run IDs Forge / metrici / pasul următor.\n"
         "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie linia exactă `PHASE_READY_FOR_AUDIT` la final."
     )
     cmd = [
@@ -159,7 +182,8 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
     except subprocess.TimeoutExpired:
         return False, "Claude Opus timed out after 30 min."
     combined = (res.stderr or "") + (res.stdout or "")
-    if "5-hour limit" in combined.lower() or "usage limit" in combined.lower() or "rate limit" in combined.lower():
+    low = combined.lower()
+    if any(k in low for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
         # Do NOT write out_file (would dirty the git tree and block P1 GPU jobs!)
         return False, f"CLAUDE_COOLDOWN: {combined.strip()[-200:]}"
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
@@ -179,18 +203,19 @@ def run_codex_audit(state: dict) -> tuple[bool, str]:
     it = state["iteration"]
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-gpt-astra.md"
     prompt = (
-        f"Ești GPT-6.2-Astra (Reviewer #2 & Auditor Științific) în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
+        f"Ești GPT-6.3-Astra (Reviewer #2 & Auditor Științific) în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
         f"Inspectează ultimele modificări git, coord/BOARD.md, coord/HANDOFF/auto-iter{it:03d}-claude.md și rezultatele din queue/done sau queue/failed.\n"
-        "Verifică:\n"
-        "1) Respectarea regulilor anti-reward-hacking, a imutabilității eval/ și a izolării HOLDOUT.\n"
-        "2) Corectitudinea codului, a manifestelor și a cifrelor raportate.\n"
+        "Verifică conform DEC-008 și protocol/PREREG_V2.md (guvernanță pe 3 niveluri, fără micro-birocrație pe EXPLORE):\n"
+        "1) Respectarea regulilor anti-reward-hacking: eval/ și manifests/ înghețate, zero fitare pe LaF, izolarea HOLDOUT & SOS, zero modificări în third_party/ și 02_DOCUMENTATIE_ARTUR/.\n"
+        "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în Forge.\n"
         "3) Dacă faza curentă poate avansa sau ce exact trebuie corectat în iterația următoare.\n"
         "NU modifica codul metodei și NU atinge 02_DOCUMENTATIE_ARTUR/. Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
     )
     cmd = [
         "codex", "exec",
-        "-m", "gpt-6.2-astra",
+        "-m", "gpt-6.3-astra",
         "-c", 'model_reasoning_effort="xhigh"',
+        "--sandbox", "read-only",
         "--skip-git-repo-check",
         "--ephemeral",
         "-o", str(out_file),
@@ -199,16 +224,18 @@ def run_codex_audit(state: dict) -> tuple[bool, str]:
     try:
         res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1200)
     except subprocess.TimeoutExpired:
-        return False, "GPT-6.2-Astra timed out after 20 min."
+        return False, "GPT-6.3-Astra timed out after 20 min."
     err_txt = (res.stderr or "") + (res.stdout or "")
-    if "usage limit" in err_txt.lower() or "rate limit" in err_txt.lower():
-        state["codex_skip_until_utc"] = "2026-12-19T08:00:00Z"
+    low_err = err_txt.lower()
+    if any(k in low_err for k in ("usage limit", "rate limit", "weekly limit")):
+        skip_dt = (datetime.now(timezone.utc) + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        state["codex_skip_until_utc"] = skip_dt
         save_state(state)
-        return run_claude_readonly_audit(state, reason="Codex hit usage limit (paused until 2026-12-19T08:00:00Z)")
+        return run_claude_readonly_audit(state, reason=f"Codex hit usage limit (paused until {skip_dt})")
     if res.returncode != 0 or not out_file.exists():
         return False, f"Codex exit={res.returncode}: {err_txt[-400:]}"
     txt = out_file.read_text(encoding="utf-8")
-    return True, f"GPT-6.2-Astra audit iter {it} OK -> {out_file.name} ({len(txt)} chars)"
+    return True, f"GPT-6.3-Astra audit iter {it} OK -> {out_file.name} ({len(txt)} chars)"
 
 
 def run_claude_readonly_audit(state: dict, reason: str) -> tuple[bool, str]:
@@ -235,6 +262,9 @@ def run_claude_readonly_audit(state: dict, reason: str) -> tuple[bool, str]:
         res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=900)
     except subprocess.TimeoutExpired:
         return False, "Read-only audit timed out."
+    combined_a = (res.stderr or "") + (res.stdout or "")
+    if any(k in combined_a.lower() for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
+        return False, f"AUDIT_COOLDOWN: {combined_a.strip()[-200:]}"
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     if res.returncode != 0:
         return False, f"Read-only audit exit={res.returncode}"

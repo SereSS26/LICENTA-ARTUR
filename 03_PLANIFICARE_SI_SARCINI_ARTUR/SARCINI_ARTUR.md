@@ -6,9 +6,13 @@
 
 ---
 
-## 1. Urgente · Configurare Conturi & Acces (Zilele 1–2)
+## 1. Urgente · Configurare Conturi & Acces
 
-> ✅ **Toate sarcinile tehnice de configurare (`T-01`..`T-05`) sunt finalizate și verificate!** Nu mai ai nicio sarcină tehnică urgentă; singurele lucruri rămase sunt documentația ta manuală de mai jos și aprobările de Gate.
+- [ ] **`T-07` · Reînnoire token Claude Code (înainte de 26 Decembrie):** Claude CLI avertizează că sesiunea expiră cel târziu pe `2026-12-26`. Rulează în terminal pe server `claude setup-token` (sau `claude auth login`) ca serviciul autonom 24/7 să nu se oprească de Crăciun.
+- [ ] **`T-06` · Sigilare benchmark extern `SOS` (`age`, opțional dar recomandat):** `sos.zip` (`3.2 GB`, 20 secvențe / 1.129 cadre reale) e deja descărcat fără etichete extrase în `01_AI_WORKSPACE/data/sos_pending_encrypt/`. Când ai 20 de secunde, rulează:
+  `export PATH="$HOME/.local/bin:$PATH" && cd /home/ai/Desktop/Artur1/01_AI_WORKSPACE/data && tar -cf - sos_pending_encrypt | age -p -o SOS_SEALED.tar.age && sha256sum SOS_SEALED.tar.age > SOS_SEALED.tar.age.sha256 && rm -rf sos_pending_encrypt`
+
+*(Toate sarcinile inițiale `T-01`..`T-05` — Forge, GitHub, Cityscapes, `HOLDOUT` criptat — sunt finalizate și verificate!)*
 
 ---
 

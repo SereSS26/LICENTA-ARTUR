@@ -1,0 +1,323 @@
+"""DEC-008 compressed FP16 score-map cache (TRAIN / DEV / SELECT only; strictly forbidden on HOLDOUT / SOS).
+
+Guarantees:
+- Lives exclusively under gitignored ``01_AI_WORKSPACE/cache/score_maps/<split>/<tag>/``.
+- Hard refusal if split or manifest path mentions ``holdout`` or ``sos``.
+- Hard disk guard: refuses writes when free disk < 60 GiB or total ``cache/`` > 40 GiB.
+- Deterministic SHA-256 cache key over ``(model_name, ckpt_sha256, manifest_sha256, preproc_spec,
+  runner_code_sha256, extra)`` -> automatic invalidation on any code/ckpt/manifest drift.
+- Lossless with respect to official SMIYC evaluation (which casts scores to float16 in ``eval/smiyc_wrapper.py``).
+- Never persists FP32 score maps on disk.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+
+WORKSPACE_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
+CACHE_ROOT: Final[Path] = WORKSPACE_ROOT / "cache"
+SCORE_CACHE_ROOT: Final[Path] = CACHE_ROOT / "score_maps"
+MIN_FREE_GIB: Final[float] = 60.0
+MAX_CACHE_GIB: Final[float] = 40.0
+FORBIDDEN_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "laf-noknown", "noknown", "fishyscapes_lostandfound")
+SCHEMA_VERSION: Final[str] = "roadobs.score_cache.fp16/v1"
+
+
+class CachePolicyError(RuntimeError):
+    """Raised when a cache read/write violates DEC-008 storage or split-isolation rules."""
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_split_allowed(split: str, manifest_path: str | Path | None = None) -> None:
+    targets = [split.lower()]
+    if manifest_path is not None:
+        targets.append(str(manifest_path).lower())
+    for text in targets:
+        for tok in FORBIDDEN_TOKENS:
+            if tok in text:
+                raise CachePolicyError(
+                    f"DEC-008 violation: persistent score cache forbidden for {text!r} (matched {tok!r})"
+                )
+
+
+def dir_size_bytes(root: Path) -> int:
+    if not root.exists():
+        return 0
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+
+
+def check_disk_guards(cache_root: Path = CACHE_ROOT, *, min_free_gib: float = MIN_FREE_GIB, max_cache_gib: float = MAX_CACHE_GIB) -> dict[str, float]:
+    cache_root.mkdir(parents=True, exist_ok=True)
+    free_gib = shutil.disk_usage(cache_root).free / (2**30)
+    used_gib = dir_size_bytes(cache_root) / (2**30)
+    if free_gib < min_free_gib:
+        raise CachePolicyError(f"DEC-008 disk guard: free space {free_gib:.1f} GiB < {min_free_gib:.1f} GiB")
+    if used_gib > max_cache_gib:
+        raise CachePolicyError(f"DEC-008 cache cap: cache dir {used_gib:.2f} GiB > {max_cache_gib:.1f} GiB")
+    return {"free_gib": round(free_gib, 2), "cache_used_gib": round(used_gib, 3)}
+
+
+def compute_cache_key(
+    *,
+    model_name: str,
+    ckpt_sha256: dict[str, str] | str,
+    manifest_sha256: str,
+    preproc_spec: dict[str, Any],
+    runner_code_sha256: str,
+    extra: dict[str, Any] | None = None,
+) -> str:
+    payload = {
+        "schema": SCHEMA_VERSION,
+        "model_name": model_name,
+        "ckpt_sha256": ckpt_sha256,
+        "manifest_sha256": manifest_sha256,
+        "preproc_spec": preproc_spec,
+        "runner_code_sha256": runner_code_sha256,
+        "extra": extra or {},
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _validate_arrays(arrays: dict[str, np.ndarray], *, hw: tuple[int, int] | None = None) -> dict[str, np.ndarray]:
+    if not arrays:
+        raise ValueError("empty array dictionary")
+    out: dict[str, np.ndarray] = {}
+    for k, arr in arrays.items():
+        a = np.asarray(arr)
+        if a.ndim != 2:
+            raise ValueError(f"cache array {k!r} must be 2D (H, W), got shape {a.shape}")
+        if hw is not None and tuple(a.shape) != tuple(hw):
+            raise ValueError(f"cache array {k!r} shape {a.shape} != expected {hw}")
+        if np.issubdtype(a.dtype, np.floating):
+            with np.errstate(over="ignore"):
+                f16 = a.astype(np.float16)
+            if not np.isfinite(f16).all():
+                raise ValueError(f"cache array {k!r} contains non-finite values after float16 cast")
+            out[k] = f16
+        elif a.dtype in (np.bool_, np.uint8):
+            out[k] = a
+        else:
+            raise ValueError(f"cache array {k!r} unsupported dtype {a.dtype} (allowed: float->fp16, bool, uint8)")
+    return out
+
+
+class ScoreCacheWriter:
+    """Writes per-frame compressed FP16 .npz files + JSONL sidecar + verified cache_meta.json."""
+
+    def __init__(
+        self,
+        *,
+        split: str,
+        tag: str,
+        cache_key: str,
+        manifest_path: Path | str,
+        meta: dict[str, Any],
+        cache_root: Path = CACHE_ROOT,
+        min_free_gib: float = MIN_FREE_GIB,
+    ) -> None:
+        check_split_allowed(split, manifest_path)
+        self.min_free_gib = min_free_gib
+        self.disk = check_disk_guards(cache_root, min_free_gib=min_free_gib)
+        self.cache_root = cache_root
+        self.dir = cache_root / "score_maps" / split / tag
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.split = split
+        self.tag = tag
+        self.cache_key = cache_key
+        self.meta_path = self.dir / "cache_meta.json"
+        self.sidecar_path = self.dir / "frames.jsonl"
+        self.meta: dict[str, Any] = {
+            "schema": SCHEMA_VERSION,
+            "split": split,
+            "tag": tag,
+            "cache_key": cache_key,
+            "manifest": str(manifest_path),
+            "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            **meta,
+        }
+        self._records: dict[str, dict[str, Any]] = {}
+
+    def write_frame(
+        self,
+        image_id: str,
+        arrays: dict[str, np.ndarray],
+        *,
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        safe_id = image_id.replace("/", "__")
+        clean = _validate_arrays(arrays)
+        hw = list(next(iter(clean.values())).shape)
+        dst = self.dir / f"{safe_id}.npz"
+        tmp = self.dir / f".{safe_id}.tmp.npz"
+        np.savez_compressed(tmp, **clean)
+        tmp.replace(dst)
+        rec = {
+            "image_id": image_id,
+            "file": dst.name,
+            "hw": hw,
+            "keys": {k: str(v.dtype) for k, v in clean.items()},
+            "size_bytes": dst.stat().st_size,
+            "sha256": sha256_file(dst),
+            **(extra or {}),
+        }
+        self._records[image_id] = rec
+        return rec
+
+    def finalize(self) -> Path:
+        check_disk_guards(self.cache_root, min_free_gib=self.min_free_gib)
+        ordered = [self._records[k] for k in sorted(self._records)]
+        with open(self.sidecar_path, "w", encoding="utf-8") as f:
+            for r in ordered:
+                f.write(json.dumps(r, sort_keys=True) + "\n")
+        self.meta["n_frames"] = len(ordered)
+        self.meta["total_bytes"] = sum(r["size_bytes"] for r in ordered)
+        self.meta["frames_jsonl_sha256"] = sha256_file(self.sidecar_path)
+        self.meta["finalized_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        tmp = self.dir / ".cache_meta.tmp.json"
+        tmp.write_text(json.dumps(self.meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        tmp.replace(self.meta_path)
+        return self.meta_path
+
+
+def load_cache_meta(cache_dir: Path, *, expected_cache_key: str | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    meta_path = cache_dir / "cache_meta.json"
+    sidecar_path = cache_dir / "frames.jsonl"
+    if not meta_path.exists() or not sidecar_path.exists():
+        raise FileNotFoundError(f"incomplete score cache at {cache_dir}")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("schema") != SCHEMA_VERSION:
+        raise CachePolicyError(f"unsupported cache schema {meta.get('schema')!r}")
+    if expected_cache_key is not None and meta.get("cache_key") != expected_cache_key:
+        raise CachePolicyError(
+            f"cache_key mismatch (auto-invalidated): got {meta.get('cache_key')} != expected {expected_cache_key}"
+        )
+    if sha256_file(sidecar_path) != meta.get("frames_jsonl_sha256"):
+        raise CachePolicyError(f"frames.jsonl SHA-256 mismatch in {cache_dir}")
+    by_id: dict[str, dict[str, Any]] = {}
+    for line in sidecar_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        by_id[r["image_id"]] = r
+    return meta, by_id
+
+
+def read_cached_frame(cache_dir: Path, rec: dict[str, Any], *, verify_sha: bool = True) -> dict[str, np.ndarray]:
+    p = cache_dir / rec["file"]
+    if verify_sha and sha256_file(p) != rec["sha256"]:
+        raise CachePolicyError(f"SHA-256 mismatch on cached frame {p}")
+    with np.load(p) as z:
+        out = {k: z[k] for k in z.files}
+    for k, arr in out.items():
+        if np.issubdtype(arr.dtype, np.floating) and not np.isfinite(arr).all():
+            raise CachePolicyError(f"non-finite value in cached {p}:{k}")
+    return out
+
+
+def _self_test() -> int:
+    checks: list[tuple[str, bool]] = []
+
+    def chk(name: str, cond: bool) -> None:
+        checks.append((name, bool(cond)))
+        if not cond:
+            raise AssertionError(f"self-test failed: {name}")
+
+    # 1. Forbidden split/path refusals
+    for bad in ("HOLDOUT", "holdout_laf", "SOS", "sos_external", "LaF-NoKnown"):
+        refused = False
+        try:
+            check_split_allowed(bad)
+        except CachePolicyError:
+            refused = True
+        chk(f"refuse_{bad}", refused)
+
+    # 2. Deterministic cache key sensitivity
+    k1 = compute_cache_key(model_name="flowclas", ckpt_sha256="aaa", manifest_sha256="bbb", preproc_spec={"div": 14}, runner_code_sha256="ccc")
+    k2 = compute_cache_key(model_name="flowclas", ckpt_sha256="aaa", manifest_sha256="bbb", preproc_spec={"div": 14}, runner_code_sha256="ccc")
+    k3 = compute_cache_key(model_name="flowclas", ckpt_sha256="aad", manifest_sha256="bbb", preproc_spec={"div": 14}, runner_code_sha256="ccc")
+    chk("key_deterministic", k1 == k2)
+    chk("key_invalidates_on_ckpt_change", k1 != k3)
+
+    # 3. Round-trip + fp16 cast + tamper detection + invalidation + disk guard check
+    with tempfile.TemporaryDirectory(prefix="roadobs_cache_test_") as td:
+        root = Path(td)
+        disk_guard_caught = False
+        try:
+            check_disk_guards(root, min_free_gib=1e6)
+        except CachePolicyError:
+            disk_guard_caught = True
+        chk("disk_guard_enforced", disk_guard_caught)
+        w = ScoreCacheWriter(split="DEV-test", tag="t0", cache_key=k1, manifest_path="manifests/dev.json",
+                             meta={"test": True}, cache_root=root, min_free_gib=0.1)
+        s = np.linspace(-5.0, 5.0, 64 * 96, dtype=np.float32).reshape(64, 96)
+        r = (s > 0).astype(np.bool_)
+        rec = w.write_frame("img_001", {"score": s, "road": r})
+        w.finalize()
+        meta, by_id = load_cache_meta(w.dir, expected_cache_key=k1)
+        chk("meta_n_frames", meta["n_frames"] == 1 and "img_001" in by_id)
+        loaded = read_cached_frame(w.dir, by_id["img_001"])
+        chk("fp16_exact_roundtrip", loaded["score"].dtype == np.float16 and np.array_equal(loaded["score"], s.astype(np.float16)))
+        chk("bool_exact_roundtrip", loaded["road"].dtype == np.bool_ and np.array_equal(loaded["road"], r))
+
+        # Key mismatch refused
+        key_refused = False
+        try:
+            load_cache_meta(w.dir, expected_cache_key=k3)
+        except CachePolicyError:
+            key_refused = True
+        chk("key_mismatch_refused", key_refused)
+
+        # Overflow / non-finite refused
+        ovf_refused = False
+        try:
+            w.write_frame("img_ovf", {"score": np.full((8, 8), 1e6, dtype=np.float32)})
+        except ValueError:
+            ovf_refused = True
+        chk("fp16_overflow_refused", ovf_refused)
+
+        # Tamper detection
+        fp = w.dir / rec["file"]
+        raw_b = bytearray(fp.read_bytes())
+        raw_b[-1] ^= 0xFF
+        fp.write_bytes(bytes(raw_b))
+        tamper_caught = False
+        try:
+            read_cached_frame(w.dir, by_id["img_001"], verify_sha=True)
+        except CachePolicyError:
+            tamper_caught = True
+        chk("tamper_detected", tamper_caught)
+
+    print(json.dumps({"self_test": "PASS", "passed": len(checks), "total": len(checks)}, indent=2))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--self-test", action="store_true")
+    args = ap.parse_args()
+    if args.self_test:
+        return _self_test()
+    ap.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1055,3 +1055,24 @@ Harta ablațiilor obligatorii (PREREG §Endpoint-uri) față de dovezile deja fi
 3. **Gol de guvernanță, semnalat explicit:** ultima supraveghere Gemini din `coord/HANDOFF/` e `2026-12-15-gemini-oversight13.md`. Nicio intrare METHOD de după DEC-006 (H-τ1c, H-g1 / H-g2, V-00 … V-01c-3c, H-v1, DIAG-01) nu are ratificarea Gemini, deși fiecare commit a primit `APPROVED` de la Astra. Pentru tranziție e nevoie fie de o ratificare Gemini în bloc, fie de o instrucțiune a lui Artur despre cum se procedează fără Gemini.
 
 - **Integritate:** 0 cod, 0 joburi GPU, 0 run-uri Forge, 0 configurații DEV-real. HOLDOUT, `third_party/`, `02_DOCUMENTATIE_ARTUR/`, `eval/` și `manifests/` sunt neatinse.
+
+## DEC-008 · 2026-12-23 · Ratificare `CLOSE-01` + Pivot Strategic **Plan V2 (Multi-Articol SOTA)** + Cache FP16 + Guvernanță pe 3 Niveluri
+- **Consens unanim (3/3):** GPT-6.3-Astra (`ultra`/`xhigh`) + Claude Opus (`xhigh`) + Gemini Neon (`xhigh`). **Aprobat explicit de Artur** (`2026-12-23 14:19 EET`, conform indicației profesorului coordonator).
+- **1. Ratificare în bloc (`iter #18`–`#51` + `AMD-METHOD-CLOSE-01`):**
+  - Gemini ratifică în bloc lanțul auditat de la `iter #18` la `iter #51` (`INC-001`, `RES-METHOD-TAU-1c`, `AMD-METHOD-G-00..03`, `AMD-METHOD-V-00..V-01c-3c`, `RES-METHOD-H-v1-dev-real`, `RES-METHOD-DIAG-01`, `AMD-METHOD-CLOSE-01` §1–§3).
+  - Faza veche `METHOD_TAU_LR_VOI` (`H-v1`) se închide cu rezultatul negativ pre-înregistrat și diagnosticul `DIAG-01` păstrate integral ca motivație științifică a tezei/articolului (`92/114 = 80.7%` obstacole mici ratate cu suprapunere zero; inversare synth→real; non-transfer calibrare sintetică).
+  - Se renunță explicit la obligația de a consuma din cele 9 configurații `LaF` rămase pentru ablațiile metodei `H-v1` respinse.
+- **2. Arhitectura V2 (*Reliability-Aware Multi-Expert Fusion* — detaliată în `protocol/PREREG_V2.md`):**
+  - Combinație de 4 articole SOTA complementare: **UEM D-D** (*IJCV 2025*, + TTA `z=2`) + **FlowCLAS** (*WACV 2026*, `F-raw` & `F-official`, 4 checkpoint-uri verificate `3.10 GiB`) + **S2M / SAM 2.1 Hiera-L** (*CVPR 2024* / SAM 2.1) + **RbA Swin-L** (*ICCV 2023*, `P1` time-boxed 1–2 zile).
+  - Normalizare transductivă per-imagine pe drum `q_m(v) = (1 + #{u ∈ R : s_m(u) ≥ s_m(v)}) / (1 + |R|)` (zero-GT) ca intrare comună atât pentru baseline-ul 0-parametri **Fisher** (`S = -Σ log q_m`), cât și pentru modulele antrenabile pe GPU (**Pixel Gating `<50k`** + **SAM 2.1 Mask-Utility Meta-Scorer `p+, p0, p-`** cu corecție reziduală continuă, plus **Tiny RGB Detector** `0.2–0.8M` promovat în `P0` dacă gate-ul `Coverage@K` din 31 Dec arată deficit pe `50–256 px`).
+  - **Zero fitare pe `LaF`:** toate modulele antrenabile folosesc exclusiv `Cityscapes train + COCO` (cu blending realist pe obiecte 50–256 px și negative reale), cu kill-gate pre-înregistrat față de `Fisher` (0 parametri).
+- **3. Cache FP16 pe disc & Mod GPU rapid (amendament explicit la `AGENTS.md §1.3`):**
+  - Se permite stocarea hărților de scor **FP16 comprimate** (`cache/score_maps/`, gitignorat, **plafon dur `40 GiB`**, minim `60 GiB` disc liber) strict pentru split-urile `TRAIN` / `DEV` / `SELECT`, cu cheie SHA-256 (`ckpt + manifest + preproc + git_sha`) și invalidare automată. **Interzis categoric** pe `HOLDOUT` și `SOS`. Nicio hartă FP32 persistentă pe disc.
+  - Se permite modul GPU rapid (`BF16` + batching ferestre) exclusiv după un test de paritate logat pe Forge: `|ΔAP| ≤ 0.1 pp`, `|Δf1_mean| ≤ 0.5 pp` pe `RA-60` + subset `LaF`.
+  - Se permit medii izolate gitignorate (`.venv-flowclas/`, `.venv-rba/`) rulate prin coada unică `scripts/gpu_queue_runner.py`; `SAM2_BUILD_CUDA=0` se notează explicit în proveniență și se păstrează identic în toate rulările.
+- **4. Guvernanță pe 3 niveluri & Expunere upstream checkpoint-uri:**
+  - `EXPLORE` (`TRAIN`/`DEV-synth`): zero micro-amendamente per commit; arbore git curat, tag Forge `explore`, audit **GPT-6.3-Astra** per campanie/zi.
+  - `CONFIRM` (`LaF DEV-real` max 9 configurații noi, `OT-val`, `AT-val`): guvernat de `protocol/PREREG_V2.md` + hash configurație înainte de rulare.
+  - `FINAL` (`SOS` + `HOLDOUT`): o singură deschidere după freeze-ul din **31 Ianuarie 2027**, fără nicio modificare ulterioară.
+  - **Expunere declarată:** `FlowCLAS` (`best_cityscapes.ckpt`, `epoch=284, step=53010`) a fost selectat upstream pe `FS-LaF`/`RA`; `UEM` (`step=1500`) pe `RA`. Validarea externă 100% curată este **`SOS` (`1.129` cadre / `20` secvențe)** + cadrele ne-suprapuse din **`LaF-NoKnown`**; `RA-60` și `FS-LaF` se raportează cu notă explicită.
+- **5. Tranziție orchestrator:** `STATE.json` resetat curat (`consecutive_failures = 0`, `phase = "V2_BASELINES_AND_COMPLEMENTARITY"`), Codex trecut la **`gpt-6.3-astra`** (`xhigh`/`ultra`).
