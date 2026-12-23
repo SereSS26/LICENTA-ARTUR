@@ -168,7 +168,8 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
     out_file = COORD / "HANDOFF" / f"auto-iter{it:03d}-claude.md"
     prompt = (
         f"Ești Claude Opus Extra High în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
-        f"Citește AGENTS.md, coord/STATE.json, coord/BOARD.md și ultimele handoff-uri din coord/HANDOFF/.\n"
+        f"Citește AGENTS.md, coord/STATE.json, coord/BOARD.md, ultimele handoff-uri din coord/HANDOFF/ "
+        f"și OBLIGATORIU ultimul review/directivă al Creierului Central GPT-6.3-Astra Ultra din coord/REVIEWS/auto-iter*-gpt-astra.md (rezolvă mai întâi toate corecțiile cerute de el!).\n"
         f"OBIECTIV CURENT: {phase_objective(phase)}\n\n"
         "REGULI STRICTE:\n"
         "- NU modifica NICIODATĂ 02_DOCUMENTATIE_ARTUR/ sau third_party/ și NU accesa HOLDOUT sau SOS.\n"
@@ -192,14 +193,15 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         return False, "Claude Opus timed out after 30 min."
     combined = (res.stderr or "") + (res.stdout or "")
     low = combined.lower()
-    if any(k in low for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit", "overloaded", "credit balance")):
+    failed_or_short = res.returncode != 0 or len((res.stdout or "").strip()) < 400
+    if failed_or_short and any(k in low for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit", "overloaded", "credit balance")):
         hrs = 12 if "weekly limit" in low else 2
         skip_dt = (datetime.now(timezone.utc) + timedelta(hours=hrs)).strftime("%Y-%m-%dT%H:%M:%SZ")
         state["claude_skip_until_utc"] = skip_dt
         save_state(state)
         # Do NOT write out_file (would dirty the git tree and block P1 GPU jobs!)
         return False, f"CLAUDE_COOLDOWN: paused until {skip_dt} ({combined.strip()[-180:]})"
-    if any(k in low for k in ("not logged in", "auth login", "token expired", "invalid api key", "authentication_error")):
+    if failed_or_short and any(k in low for k in ("not logged in", "auth login", "token expired", "invalid api key", "authentication_error")):
         skip_dt = (datetime.now(timezone.utc) + timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
         state["claude_skip_until_utc"] = skip_dt
         save_state(state)
@@ -247,7 +249,8 @@ def run_codex_builder_step(state: dict, reason: str) -> tuple[bool, str]:
         return False, "GPT-6.3-Astra builder timed out after 30 min."
     combined = (res.stderr or "") + (res.stdout or "")
     low = combined.lower()
-    if any(k in low for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota", "hit your limit")):
+    failed_or_empty = res.returncode != 0 or not out_file.exists() or out_file.stat().st_size == 0
+    if failed_or_empty and any(k in low for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota", "hit your limit")):
         if out_file.exists():
             out_file.unlink(missing_ok=True)
         skip_dt = (datetime.now(timezone.utc) + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -274,41 +277,50 @@ def run_codex_audit(state: dict, builder_handoff: str | None = None) -> tuple[bo
     handoff_name = builder_handoff or f"auto-iter{it:03d}-claude.md"
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-gpt-astra.md"
     prompt = (
-        f"Ești GPT-6.3-Astra (Reviewer #2 & Auditor Științific) în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
-        f"Inspectează ultimele modificări git, coord/BOARD.md, coord/HANDOFF/{handoff_name} și rezultatele din queue/done sau queue/failed.\n"
+        f"Ești GPT-6.3-Astra Ultra — CREIERUL CENTRAL și VALIDATORUL ȘEF al proiectului în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
+        f"Validezi riguros tot ce au lucrat Claude Opus Extra High și Gemini Neon Extra High: inspectează ultimele commit-uri git, "
+        f"coord/BOARD.md, coord/HANDOFF/{handoff_name}, handoff-urile recente Gemini și rezultatele din results/v2/, queue/done sau queue/failed.\n"
         "Verifică conform DEC-008 și protocol/PREREG_V2.md (guvernanță pe 3 niveluri, fără micro-birocrație pe EXPLORE):\n"
         "1) Respectarea regulilor anti-reward-hacking: eval/ și manifests/ înghețate, zero fitare pe LaF, izolarea HOLDOUT & SOS, zero modificări în third_party/ și 02_DOCUMENTATIE_ARTUR/.\n"
-        "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în Forge.\n"
-        "3) Dacă faza curentă poate avansa sau ce exact trebuie corectat în iterația următoare.\n"
+        "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în CoreWeave Forge.\n"
+        "3) Direcția strategică SOTA: aprobă sau impune corecții obligatorii clare pentru Claude Opus și Gemini Neon în iterația următoare, și decide dacă faza curentă poate avansa.\n"
         "NU modifica codul metodei și NU atinge 02_DOCUMENTATIE_ARTUR/. Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
     )
-    cmd = [
-        "codex", "exec",
-        "-m", "gpt-6.3-astra",
-        "-c", 'model_reasoning_effort="xhigh"',
-        "--sandbox", "read-only",
-        "--skip-git-repo-check",
-        "--ephemeral",
-        "-o", str(out_file),
-        prompt,
-    ]
-    try:
-        res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=1200)
-    except subprocess.TimeoutExpired:
-        return False, "GPT-6.3-Astra timed out after 20 min."
+    res = None
+    effort_used = "ultra"
+    for effort, t_sec in (("ultra", 2400), ("xhigh", 1200)):
+        effort_used = effort
+        cmd = [
+            "codex", "exec",
+            "-m", "gpt-6.3-astra",
+            "-c", f'model_reasoning_effort="{effort}"',
+            "--sandbox", "read-only",
+            "--skip-git-repo-check",
+            "--ephemeral",
+            "-o", str(out_file),
+            prompt,
+        ]
+        try:
+            res = subprocess.run(cmd, cwd=str(WS), env=env, capture_output=True, text=True, timeout=t_sec)
+            break
+        except subprocess.TimeoutExpired:
+            if effort == "xhigh":
+                return False, "GPT-6.3-Astra Ultra/xhigh timed out."
+    assert res is not None
     err_txt = (res.stderr or "") + (res.stdout or "")
     low_err = err_txt.lower()
-    if any(k in low_err for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota")):
+    failed_or_empty = res.returncode != 0 or not out_file.exists() or out_file.stat().st_size == 0
+    if failed_or_empty and any(k in low_err for k in ("usage limit", "rate limit", "weekly limit", "insufficient_quota", "quota", "hit your limit")):
         if out_file.exists():
             out_file.unlink(missing_ok=True)
         skip_dt = (datetime.now(timezone.utc) + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")
         state["codex_skip_until_utc"] = skip_dt
         save_state(state)
         return run_claude_readonly_audit(state, reason=f"Codex hit usage limit (paused until {skip_dt})", builder_handoff=handoff_name)
-    if res.returncode != 0 or not out_file.exists():
-        return False, f"Codex exit={res.returncode}: {err_txt[-400:]}"
+    if failed_or_empty:
+        return False, f"Codex ({effort_used}) exit={res.returncode}: {err_txt[-400:]}"
     txt = out_file.read_text(encoding="utf-8")
-    return True, f"GPT-6.3-Astra audit iter {it} OK -> {out_file.name} ({len(txt)} chars)"
+    return True, f"GPT-6.3-Astra ({effort_used}) Central Brain validation iter {it} OK -> {out_file.name} ({len(txt)} chars)"
 
 
 def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | None = None) -> tuple[bool, str]:
@@ -340,7 +352,8 @@ def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | N
     except subprocess.TimeoutExpired:
         return False, "Read-only audit timed out."
     combined_a = (res.stderr or "") + (res.stdout or "")
-    if any(k in combined_a.lower() for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
+    failed_or_short_a = res.returncode != 0 or len((res.stdout or "").strip()) < 400
+    if failed_or_short_a and any(k in combined_a.lower() for k in ("5-hour limit", "weekly limit", "usage limit", "rate limit", "hit your limit")):
         return False, f"AUDIT_COOLDOWN: {combined_a.strip()[-200:]}"
     out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
     if res.returncode != 0:
