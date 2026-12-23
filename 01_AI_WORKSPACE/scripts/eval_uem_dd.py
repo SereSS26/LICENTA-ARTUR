@@ -56,8 +56,38 @@ def load_label(path: Path, remap: dict[str, int]) -> Any:
     return arr.copy()
 
 
+CACHE_CHANNELS = ("llr", "ood", "idd_max_logit", "idd_under_ood")  # fp16 in cache; + sem_argmax uint8
+
+
+def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: str, tag: str | None) -> Any:
+    """DEC-008 FP16 cache writer for UEM D-D z=1 (cache_io refuses HOLDOUT / SOS and enforces the 40 GiB cap)."""
+    from roadobs.cache_io import ScoreCacheWriter, compute_cache_key, sha256_file as c_sha
+
+    code_sha = {"uem_dd.py": c_sha(WS / "src/roadobs/inference/uem_dd.py"), "eval_uem_dd.py": c_sha(Path(__file__))}
+    ckpt = {k: v["sha256"] for k, v in runner.provenance["assets"].items()}
+    preproc = {"window": list(runner.window), "stride": list(runner.stride), "precision": precision, "z": 1}
+    key = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=ckpt, manifest_sha256=c_sha(manifest_path),
+                            preproc_spec=preproc, runner_code_sha256=json.dumps(code_sha, sort_keys=True),
+                            extra={"channels": list(CACHE_CHANNELS) + ["sem_argmax"]})
+    return ScoreCacheWriter(split=split, tag=tag or f"uem_dd_z1_{precision}", cache_key=key,
+                            manifest_path=str(manifest_path.relative_to(WS)),
+                            meta={"model": "UEM-D-D", "preproc": preproc, "code_sha256": code_sha, "ckpt_sha256": ckpt,
+                                  "git_sha": os.environ.get("ROADOBS_GIT_SHA"),
+                                  "git_dirty": os.environ.get("ROADOBS_GIT_DIRTY"),
+                                  "channels": list(CACHE_CHANNELS) + ["sem_argmax"]})
+
+
+def _cache_arrays(scores: Any, llr_np: Any) -> dict[str, Any]:
+    out = {"llr": llr_np}
+    for k in CACHE_CHANNELS[1:]:
+        out[k] = getattr(scores, k).detach().float().cpu().numpy()
+    out["sem_argmax"] = scores.sem_argmax.detach().cpu().numpy().astype("uint8")
+    return out
+
+
 def run_offline_worker(
-    manifest_path: Path, track: str, worker_out: Path, max_frames: int | None, exact_pixel_metrics: bool = True
+    manifest_path: Path, track: str, worker_out: Path, max_frames: int | None, exact_pixel_metrics: bool = True,
+    precision: str = "fp32", save_cache: bool = False, cache_tag: str | None = None,
 ) -> int:
     os.environ["WANDB_MODE"] = "disabled"
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
@@ -80,6 +110,11 @@ def run_offline_worker(
 
     # Load model with full provenance & PEP 578 offline guard
     runner = UEMDDRunner.load("cuda", apply_budget=True)
+    if precision not in ("fp32", "bf16"):
+        raise ValueError(f"precision {precision!r}")
+    writer = _uem_cache_writer(runner, manifest_path, raw_manifest["split"], precision, cache_tag) if save_cache else None
+    import contextlib
+    amp = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if precision == "bf16" else contextlib.nullcontext
     spill = "/tmp" if len(manifest_entries) > 100 else None
     ev = sw.SMIYCEvaluator(manifest_entries, sw.EvalConfig(track=track, exact_pixel_metrics=exact_pixel_metrics, spill_dir=spill))
 
@@ -102,7 +137,8 @@ def run_offline_worker(
 
         torch.cuda.synchronize()
         t0 = time.perf_counter()
-        scores = runner.score(img_rgb)
+        with amp():
+            scores = runner.score(img_rgb)
         torch.cuda.synchronize()
         dt_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -114,6 +150,9 @@ def run_offline_worker(
         per_image_extra[entry.image_id] = {"n_windows": int(scores.n_windows), "lat_ms": round(dt_ms, 2)}
 
         ev.add(entry.image_id, llr_np, lbl_hw)
+        if writer is not None:
+            writer.write_frame(entry.image_id, _cache_arrays(scores, llr_np),
+                               extra={"lat_ms": round(dt_ms, 2), "n_windows": int(scores.n_windows)})
         del scores, llr_np
         if (idx + 1) % 10 == 0 or (idx + 1) == len(items):
             print(f"[eval_uem_dd] {idx + 1}/{len(items)} done (last={dt_ms:.1f} ms, wins={win_counts[-1]})", flush=True)
@@ -121,6 +160,7 @@ def run_offline_worker(
     peak_alloc_gib = torch.cuda.max_memory_allocated() / (1024 ** 3)
     peak_reserved_gib = torch.cuda.max_memory_reserved() / (1024 ** 3)
 
+    cache_meta = str(writer.finalize().relative_to(WS)) if writer is not None else None
     res = ev.finalize()
     payload = res.forge_payload()
     metrics = dict(payload["metrics"])
@@ -154,11 +194,30 @@ def run_offline_worker(
         "per_component": payload["per_component"],
         "allow_nan_keys": sorted(payload.get("allow_nan_keys", ())),
         "provenance_runner": runner.provenance,
+        "precision": precision,
+        "cache_meta": cache_meta,
+        "git_sha": os.environ.get("ROADOBS_GIT_SHA"),
+        "git_dirty": os.environ.get("ROADOBS_GIT_DIRTY"),
+        "queue_job": os.environ.get("ROADOBS_JOB_ID"),
     }
     worker_out.parent.mkdir(parents=True, exist_ok=True)
     worker_out.write_text(json.dumps(out_obj, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in metrics.items()}, indent=2), flush=True)
     return 0
+
+
+def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
+    """Wait for ``git status --porcelain`` to be empty before a clean-tree Forge stage (council dirties coord/
+    mid-cycle and commits at cycle end); on timeout fall through and let ForgeRun refuse (then ``--upload-only``)."""
+    def dirty() -> list[str]:
+        r = subprocess.run(["git", "-C", str(WS), "status", "--porcelain"], capture_output=True, text=True, timeout=60)
+        return [ln for ln in r.stdout.splitlines() if ln.strip()] if r.returncode == 0 else ["<git status failed>"]
+    t0 = time.time()
+    d = dirty()
+    while d and time.time() - t0 < max_wait_min * 60.0:
+        print(f"[eval_uem_dd] tree dirty ({len(d)} paths, e.g. {d[:3]}); waiting before Forge upload", flush=True)
+        time.sleep(poll_s)
+        d = dirty()
 
 
 def main() -> int:
@@ -174,6 +233,12 @@ def main() -> int:
     ap.add_argument("--no-exact-pixel-metrics", action="store_true", help="Skip exact RAM-heavy pixel metrics for >100 large frames")
     ap.add_argument("--worker-out", type=Path, default=None, help="Internal offline worker mode")
     ap.add_argument("--upload-only", type=Path, default=None, help="Upload an already-computed offline worker JSON to Forge")
+    ap.add_argument("--precision", default="fp32", choices=("fp32", "bf16"),
+                    help="bf16 = torch.autocast around the unchanged runner (DEC-008 fast mode; parity-tested)")
+    ap.add_argument("--save-cache", action="store_true", help="DEC-008 FP16 cache of llr/ood/idd_max_logit/idd_under_ood + sem_argmax")
+    ap.add_argument("--cache-tag", default=None)
+    ap.add_argument("--group", default=None, help="Forge group tag, e.g. V2-01-baselines")
+    ap.add_argument("--clean-wait-min", type=float, default=90.0)
     args = ap.parse_args()
 
     manifest_path = args.manifest if args.manifest.is_absolute() else (WS / args.manifest)
@@ -181,6 +246,7 @@ def main() -> int:
         return run_offline_worker(
             manifest_path, args.track, args.worker_out, args.max_frames,
             exact_pixel_metrics=not args.no_exact_pixel_metrics,
+            precision=args.precision, save_cache=args.save_cache, cache_tag=args.cache_tag,
         )
 
     if args.upload_only is not None:
@@ -199,12 +265,19 @@ def main() -> int:
             cmd.extend(["--max-frames", str(args.max_frames)])
         if args.no_exact_pixel_metrics:
             cmd.append("--no-exact-pixel-metrics")
+        cmd += ["--precision", args.precision]
+        if args.save_cache:
+            cmd.append("--save-cache")
+        if args.cache_tag:
+            cmd += ["--cache-tag", args.cache_tag]
         print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
         proc = subprocess.run(cmd, cwd=str(WS))
         if proc.returncode != 0:
             raise SystemExit(proc.returncode)
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
+    if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
+        _wait_clean_tree(args.clean_wait_min)
     allow_nan = set(data.get("allow_nan_keys", ()))
     # Derive undefined recall_bin_* keys for empty bins (n_comp_bin_* == 0) if absent
     for k, v in data["metrics"].items():
@@ -223,7 +296,11 @@ def main() -> int:
     )
     cfg = {
         "model": "UEM-D-D",
-        "precision": "fp32",
+        "precision": data.get("precision", "fp32"),
+        "cache_meta": data.get("cache_meta"),
+        "worker_git_sha": data.get("git_sha"),
+        "worker_git_dirty": data.get("git_dirty"),
+        "queue_job": data.get("queue_job"),
         "track": args.track,
         "window": [518, 1036],
         "stride": [140, 140],
@@ -238,6 +315,8 @@ def main() -> int:
         provenance=prov,
         config=cfg,
         mode=args.mode,
+        tags=tuple(t for t in (f"group:{args.group}" if args.group else None,
+                               f"precision:{data.get('precision', 'fp32')}", "model:uem_dd") if t),
     ) as run:
         run.finalize(
             n_evaluated=data["n_evaluated"],
