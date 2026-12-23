@@ -8,9 +8,7 @@
 
 ## 1. Configurare Conturi & Acces
 
-- [ ] **`T-07` (opțional, doar dacă vrei Claude activ neîntrerupt după `26 Dec 14:43`):** `claude auth status` arată `loggedIn: true`, dar sesiunea `claude.ai` expiră pe `2026-12-26 14:43` (ora României), deoarece `claude setup-token` doar afișează token-ul și nu îl salvează automat pentru serviciul `systemd`. Dacă vrei token permanent (valabil 1 an, fără să îl lipești în chat/git), salvează-l local într-un fișier privat `chmod 600` (`~/.config/artur1/claude.env` cu `CLAUDE_CODE_OAUTH_TOKEN=...`) și spune-mi ca să leg `EnvironmentFile=` la `artur1-council.service`. *(Altfel, după 26 Dec 14:43 failover-ul trece automat la **GPT-6.3-Astra + Gemini Neon** până faci din nou `claude auth login`.)*
-
-*(Toate sarcinile inițiale `T-01`..`T-06` — Forge, GitHub, Cityscapes, `HOLDOUT` criptat și `SOS` criptat `SOS_SEALED.tar.age` (`3.2 GB`, `sha256: 791c2e77…`) — sunt finalizate și verificate!)*
+✅ **ZERO sarcini rămase!** Toate sarcinile inițiale `T-01`..`T-07` (CoreWeave Forge, GitHub, Cityscapes, `HOLDOUT` sigilat, `SOS` sigilat `SOS_SEALED.tar.age` și token-ul permanent Claude OAuth `loginExpiresAt: null` în `artur1-council.service`) sunt finalizate și verificate!
 
 ---
 
