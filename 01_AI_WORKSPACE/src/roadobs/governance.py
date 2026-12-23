@@ -62,7 +62,7 @@ def load_registry_at_head(ws: Path = WS) -> tuple[dict[str, Any], str]:
     """Registry content as committed at HEAD (+ the last commit that touched it). Refuses an uncommitted edit."""
     if _git("status", "--porcelain", "--", REGISTRY_REL, ws=ws).strip():
         raise GovernanceError(f"{REGISTRY_REL} has uncommitted changes: register configs in a commit first")
-    reg = json.loads(_git("show", f"HEAD:{REGISTRY_REL}", ws=ws))
+    reg = json.loads(_git("show", f"HEAD:./{REGISTRY_REL}", ws=ws))  # ./ = relative to ws (repo root may be a parent)
     if reg.get("schema") != SCHEMA:
         raise GovernanceError(f"registry schema {reg.get('schema')!r} != {SCHEMA}")
     commit = _git("log", "-n1", "--format=%H", "--", REGISTRY_REL, ws=ws).strip()
@@ -120,7 +120,8 @@ def _self_test() -> int:
     h = config_sha256(cfg)
     ok["hash_order_invariant"] = h == config_sha256({"x": 1, "experiment_id": "E05"})
     with tempfile.TemporaryDirectory() as td:
-        ws = Path(td)
+        ws = Path(td) / "01_AI_WORKSPACE"  # mirror the real layout: git root = parent of the workspace
+        ws.mkdir()
         run = lambda *a: subprocess.run(["git", "-C", td, *a], capture_output=True, text=True, check=True)  # noqa: E731
         run("init", "-q")
         run("config", "user.email", "t@t"); run("config", "user.name", "t")
@@ -155,7 +156,7 @@ def _self_test() -> int:
                                "consumes_laf_budget": True})
         p.write_text(json.dumps(reg), encoding="utf-8")
         ok["uncommitted_refused"] = refused(lambda: require_registered(LAF_229, {"z": 1}, ws))
-        run("checkout", "--", REGISTRY_REL)
+        run("checkout", "--", f"01_AI_WORKSPACE/{REGISTRY_REL}")
         over = dict(reg, entries=[{"id": f"c{i}", "split": LAF_229, "prereg_slot": i, "config": {"i": i},
                                    "config_sha256": config_sha256({"i": i}), "prospective": True,
                                    "consumes_laf_budget": True} for i in range(10)])
