@@ -234,7 +234,12 @@ def preprocess_sam2(image_rgb: np.ndarray, device: Any) -> Any:
 
 
 def sam2_histogram_mode_smooth(score_map_hw: Any, mask_list: list[dict[str, Any]], *, num_bins: int = 20) -> Any:
-    """Exact upstream ``FlowCLAS.post_process_w_sam_masks`` (``flowclas_module.py:344-359``)."""
+    """Exact upstream ``FlowCLAS.post_process_w_sam_masks`` (``flowclas_module.py:344-359``).
+
+    Keeps native ``np.float32`` scalars in ``np.linspace(scores.min(), scores.max(), num_bins + 1)`` and
+    ``edges[mode_idx]`` (audit #60 obs. 1: promoting to Python ``float64`` shifts NumPy 2.x bin edges by 1 ULP on
+    float32 boundary values and can flip mode bin selection).
+    """
     import torch
 
     out = score_map_hw.clone()
@@ -243,16 +248,14 @@ def sam2_histogram_mode_smooth(score_map_hw: Any, mask_list: list[dict[str, Any]
         if not bool(mask.any()):
             continue
         scores = out[mask].detach().cpu().numpy()
-        smin, smax = float(scores.min()), float(scores.max())
-        if smin == smax:
-            continue
+        smin, smax = scores.min(), scores.max()
         bins = np.linspace(smin, smax, num_bins + 1)
         hist, edges = np.histogram(scores, bins=bins)
         mode_idx = int(np.argmax(hist))
-        mode_min, mode_max = float(edges[mode_idx]), float(edges[mode_idx + 1])
+        mode_min, mode_max = edges[mode_idx], edges[mode_idx + 1]
         mode_scores = scores[(scores >= mode_min) & (scores < mode_max)]
         if len(mode_scores) > 0:
-            fill = torch.tensor(float(mode_scores.mean()), device=out.device, dtype=out.dtype)
+            fill = torch.tensor(mode_scores.mean(), device=out.device, dtype=out.dtype)
             out[mask & ((out < mode_min) | (out > mode_max))] = fill
     return out
 
@@ -536,6 +539,29 @@ def _cpu_self_test() -> int:
     m[2:10, 2:10] = True
     sm = sam2_histogram_mode_smooth(s, [{"segmentation": m}], num_bins=20)
     chk("sam_smooth_outlier_fixed", abs(float(sm[2, 2]) - 0.78) < 1e-4 and abs(float(sm[9, 9]) - 0.78) < 1e-4 and float(sm[0, 0]) == 0.0)
+
+    # Audit #60 obs. 1: bit-exact parity with upstream flowclas_module.py:345-359 across 200 float32 boundary trials
+    rng = np.random.default_rng(42)
+    grid = np.round(np.arange(0, 21) * 0.05, 2).astype(np.float32)
+    n_diff = 0
+    for _ in range(200):
+        vals = rng.choice(grid, size=7)
+        ts = torch.from_numpy(vals.reshape(1, 7))
+        mk_arr = np.ones((1, 7), dtype=bool)
+        amap = ts.clone().view(1, 1, 1, 7)
+        mk_t = torch.from_numpy(mk_arr)[None, ...]
+        sc = amap[0][mk_t.bool()].cpu().numpy()
+        bn = np.linspace(sc.min(), sc.max(), 21)
+        hs, ed = np.histogram(sc, bins=bn)
+        mi = np.argmax(hs)
+        mmin, mmax = ed[mi], ed[mi + 1]
+        mbs = sc[(sc >= mmin) & (sc < mmax)]
+        if len(mbs) > 0:
+            amap[0, mk_t & ((amap[0] < mmin) | (amap[0] > mmax))] = torch.tensor(mbs.mean(), device=amap.device)
+        got = sam2_histogram_mode_smooth(ts, [{"segmentation": mk_arr}], num_bins=20)
+        if not torch.equal(amap[0, 0], got):
+            n_diff += 1
+    chk("sam_smooth_upstream_bit_exact_200", n_diff == 0)
 
     # Verify offline CPU load (no GPU) of FlowCLASModel + SAM 2.1 Hiera-L + all 4 checkpoints!
     runner = FlowCLASRunner.load(device="cpu", use_sam=True, apply_budget=False)

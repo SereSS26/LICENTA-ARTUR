@@ -36,6 +36,7 @@ def governance_config(split: str, args: argparse.Namespace) -> dict[str, Any]:
             "subset": f"first_{args.limit}_of_manifest" if args.limit is not None else "full",
             "use_sam": bool(args.use_sam),
             "sam_points_per_side": args.sam_points_per_side if args.use_sam else None,
+            "sam_points_per_batch": args.sam_points_per_batch if args.use_sam else None,
             "exact_pixel": bool(args.exact_pixel)}
 
 
@@ -98,6 +99,7 @@ def _worker_run(args: argparse.Namespace) -> int:
             manifest_sha256=manifest_sha,
             preproc_spec={"divisor": 14, "pad_value": 0, "norm": "IMAGENET", "use_sam": args.use_sam,
                           "sam_points_per_side": args.sam_points_per_side if args.use_sam else None,
+                          "sam_points_per_batch": args.sam_points_per_batch if args.use_sam else None,
                           "sam2_build_cuda": 0},
             runner_code_sha256=runner_sha,
             extra={"limit": args.limit},
@@ -300,6 +302,8 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         "variant": "F-official (+SAM2.1)" if variant_key == "sam" else "F-raw",
         "track": data["track"],
         "sam2_build_cuda": 0,
+        "sam_points_per_side": data["provenance_runner"].get("sam_points_per_side"),
+        "sam_points_per_batch": data["provenance_runner"].get("sam_points_per_batch"),
         "cache_meta": data["cache_meta"],
         "worker_git_sha": data["git_sha"],
         "worker_git_dirty": data["git_dirty"],
