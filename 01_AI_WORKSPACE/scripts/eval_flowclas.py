@@ -326,7 +326,7 @@ def _variant_ckpts(variant_key: str) -> dict[str, Path]:
 
 def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse.Namespace, out_json: Path,
                           live_run: Any = None, session_s: float | None = None, live_run_id: str | None = None,
-                          prov_fn: Any = None) -> str | None:
+                          prov_fn: Any = None, forge_init_s: float | None = None) -> str | None:
     """Finalize one variant. ``live_run`` = the ForgeRun already open live around the GPU worker (DEC-009)."""
     from roadobs.tracking import ForgeRun, collect_provenance
 
@@ -356,7 +356,11 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
     gv = data.get(gk)
     metrics["gflops_per_frame"] = float(gv) if isinstance(gv, (int, float)) else float("nan")
     metrics["forge_session_s"] = float(session_s) if session_s is not None else float("nan")
-    for k in ("gflops_per_frame", "forge_session_s"):
+    metrics["forge_init_s"] = float(forge_init_s) if forge_init_s is not None else float("nan")
+    ww = data.get("wall_s")
+    metrics["session_minus_worker_s"] = (float(session_s) - float(ww) if session_s is not None
+                                         and isinstance(ww, (int, float)) else float("nan"))
+    for k in ("gflops_per_frame", "forge_session_s", "forge_init_s", "session_minus_worker_s"):
         if math.isnan(metrics[k]):
             allow_nan.add(k)
     for k, v in metrics.items():
@@ -439,20 +443,45 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
 
 def drive_live(args: argparse.Namespace, out_json: Path, cmd: list[str], prov_fn: Any = None) -> int:
     """DEC-009: F-raw ForgeRun opened before the GPU worker starts and kept open live until it is finalized."""
-    from roadobs.governance import tier_tags
-    from roadobs.tracking import ForgeRun, collect_provenance
+    from roadobs.tracking import collect_provenance
 
     split = str(json.loads(_ws_path(args.manifest).read_text(encoding="utf-8"))["split"])
     prov = (prov_fn or collect_provenance)(ckpt_paths=_variant_ckpts("raw"), manifest_path=_ws_path(args.manifest))
     out_json.unlink(missing_ok=True)
-    t_session = time.time()
-    proc = subprocess.Popen(cmd, cwd=str(WS), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    # audit #63 corr. 3: the worker (pid -> stats_pid) blocks on stdin until the ForgeRun is initialised ('go');
+    # forge_session_s spans 'go' -> finalize, forge_init_s the spawn -> 'go' gap. A worker left blocked by a failed
+    # Forge init is killed.
+    t_proc = time.time()
+    proc = subprocess.Popen(cmd, cwd=str(WS), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    try:
+        return _drive_live_session(args, out_json, split, prov, proc, t_proc, prov_fn)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
+def _drive_live_session(args: argparse.Namespace, out_json: Path, split: str, prov: Any, proc: Any, t_proc: float,
+                        prov_fn: Any) -> int:
+    from roadobs.governance import tier_tags
+    from roadobs.tracking import ForgeRun
+
     with ForgeRun(stage=args.stage, task_id=f"{args.task_id}-raw", agent=args.agent, split=split,
                   prereg_id=args.prereg_id, provenance=prov,
                   config={"experiment_id": "E02", "forge_group": args.group, "model": "FlowCLAS (WACV 2026)",
                           "variant": "F-raw", "use_sam_in_worker": bool(args.use_sam)},
                   mode=args.mode, tags=(f"group:{args.group}", "forge:live", *tier_tags(split)),
                   stats_pid=proc.pid, stats_sampling_interval=5.0) as run:
+        forge_init_s = time.time() - t_proc
+        t_session = time.time()
+        assert proc.stdin is not None
+        try:
+            proc.stdin.write("go\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        print(f"[eval_flowclas] ForgeRun initialised in {forge_init_s:.1f} s; worker released ('go')", flush=True)
         if args.mode != "disabled":
             try:
                 run.run.define_metric("live/frames_done")
@@ -471,7 +500,8 @@ def drive_live(args: argparse.Namespace, out_json: Path, cmd: list[str], prov_fn
         if rc != 0 or not out_json.exists():
             raise RuntimeError(f"eval_flowclas worker exited with code {rc} (no result JSON)")
         data = json.loads(out_json.read_text(encoding="utf-8"))
-        raw_id = _log_variant_to_forge(data, "raw", args, out_json, live_run=run, session_s=time.time() - t_session)
+        raw_id = _log_variant_to_forge(data, "raw", args, out_json, live_run=run, session_s=time.time() - t_session,
+                                       forge_init_s=forge_init_s)
     if data.get("sam") is not None:
         _log_variant_to_forge(data, "sam", args, out_json, live_run_id=raw_id, prov_fn=prov_fn)
     return 0
@@ -573,7 +603,8 @@ def _self_test() -> int:
         src_json.write_text(json.dumps(live), encoding="utf-8")
         wj = Path(td) / "w.json"
         stub = Path(td) / "stub.py"
-        stub.write_text("for i in range(1, 4): print(f'[flowclas RA-classic] {i}/3 img{i} lat=1.25s sam_masks=7')\n"
+        stub.write_text("import sys\nassert sys.stdin.readline().strip() == 'go', 'started before ForgeRun init'\n"
+                        "for i in range(1, 4): print(f'[flowclas RA-classic] {i}/3 img{i} lat=1.25s sam_masks=7')\n"
                         f"open({str(wj)!r}, 'w').write(open({str(src_json)!r}).read())\n", encoding="utf-8")
         logged: list[dict[str, Any]] = []
         fins: list[dict[str, Any]] = []
@@ -583,7 +614,8 @@ def _self_test() -> int:
         def spy_fin(self: Any, **kw: Any) -> None:
             fins.append({"stats_pid": self.stats_pid, "interval": self.stats_sampling_interval,
                          "gflops": kw["metrics"].get("gflops_per_frame"),
-                         "session": kw["metrics"].get("forge_session_s")})
+                         "session": kw["metrics"].get("forge_session_s"),
+                         "init": kw["metrics"].get("forge_init_s")})
             return orig_fin(self, **kw)
 
         tr.ForgeRun.finalize = spy_fin  # type: ignore[method-assign]
@@ -597,6 +629,7 @@ def _self_test() -> int:
                                        and fins[0]["interval"] == 5.0)
         ok["gflops_logged"] = (fins[0]["gflops"] == 123.0 and math.isnan(fins[1]["gflops"])
                                and fins[0]["session"] > 0 and math.isnan(fins[1]["session"]))
+        ok["worker_released_after_forge_init"] = fins[0]["init"] >= 0 and math.isnan(fins[1]["init"])
     good = all(ok.values())
     print(json.dumps({"eval_flowclas_self_test": "PASS" if good else "FAIL", "variants_tested": ["raw", "sam"],
                       **ok}, indent=2))
@@ -630,6 +663,7 @@ def main() -> int:
     ap.add_argument("--group", default="V2-01-baselines")
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--worker-out", type=Path, default=None)
+    ap.add_argument("--wait-go", action="store_true", help="(internal) worker: block on stdin 'go' from the driver")
     ap.add_argument("--upload-only", action="store_true")
     ap.add_argument("--clean-wait-min", type=float, default=90.0,
                     help="stage=exp Forge upload waits up to N min for a clean git tree (the council dirties "
@@ -643,6 +677,10 @@ def main() -> int:
             ap.error(f"--{req.replace('_', '-')} is required")
 
     if args.worker_out is not None:
+        if args.wait_go:  # audit #63 corr. 3: no GPU work before the driver's ForgeRun is initialised
+            go = sys.stdin.readline().strip()
+            if go != "go":
+                raise SystemExit(f"worker: driver did not send 'go' (got {go!r}); no GPU work done")
         return _worker_run(args)
 
     out_json = _ws_path(args.out_json)
@@ -672,7 +710,7 @@ def main() -> int:
             return rc if (rc != 0 or out_json.exists()) else 1
         if args.stage == "exp":
             _wait_clean_tree(args.clean_wait_min)  # queue started us on a clean tree: normally returns at once
-        return drive_live(args, out_json, cmd)  # DEC-009: session live for the whole GPU execution
+        return drive_live(args, out_json, [*cmd, "--wait-go"])  # DEC-009: live for the whole GPU execution
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
     verify_upload_json(data, args)  # audit #62 corr. 3: before any wait / Forge session
