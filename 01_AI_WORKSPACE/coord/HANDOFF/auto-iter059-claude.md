@@ -48,3 +48,18 @@ FlowCLAS pe OT-30: raw 96.17 / 0.19 / 64.93 (`42uhobfj`); +SAM 97.78 / 0.10 / 65
 2. Variante 0-param EXPLORE pe DEV-synth (tie-break pe scorul brut, regula min-q) doar ca diagnostic al fuziunii; zero pe LaF.
 3. **Blocant pentru `V2_FUSION`:** TRAIN (Cityscapes train 2975 + COCO train2017) lipsește. Cityscapes cere contul lui Artur, deci e o sarcină pentru Gemini → `SARCINI_ARTUR.md`.
 4. Ce mai lipsește din fază: doar verdictul de paritate al modului rapid (joburile 2–3). Restul criteriilor S1 sunt îndeplinite.
+
+## 6. Addendum 01:02Z: primele moduri din profiler (5 cadre: 3 RA + 2 DEV-synth; referința = upstream fp32 pe aceleași cadre)
+| Mod | Accelerare | max \|Δllr\| |
+|---|---|---|
+| wb1 naive fp32 | 1.00× | **0.0** (bit-exact pe GPU ⇒ reimplementarea e validată) |
+| wb3 / wb9 naive fp32 | 1.11× / 1.13× | 2–4e-4 |
+| **wb9 naive TF32** | **2.11×** (RA 3.8 s, DEV-synth 18.3 s) | 0.02–0.08 |
+| wb9 naive bf16 | 1.72× | 0.40–2.05 |
+
+- Batching-ul singur nu ajută: pe acest vGPU calculul e limitat, nu lansările de kernel.
+- Câștigul vine din tensor cores (TF32). TF32 e de ~25× mai precis decât bf16 și mai rapid ⇒ **TF32 + wb9 e candidatul principal pentru modul rapid**.
+- Modurile SDPA încă rulează; rezultatul complet va fi în `results/debug/profile_uem_fast.json`.
+- `c2b087f`: `eval_uem_dd.py --precision tf32` (matmul TF32 setat după guard-ul de load).
+- Joburi noi în coadă: `V2-08-g` RA-60 tf32 wb9 și `V2-08-h` DEV-synth-60 tf32 wb9. Paritatea lor se verifică față de `jjtcfzdv` și `V2-08-d` cu `v2_parity_report.py`.
+- Ordinea în coadă: b, c, d, e, apoi f (FlowCLAS DEV-synth-484, ~80 min), apoi g, h.
