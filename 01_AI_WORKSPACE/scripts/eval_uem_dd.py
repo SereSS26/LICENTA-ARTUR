@@ -59,7 +59,8 @@ def load_label(path: Path, remap: dict[str, int]) -> Any:
 CACHE_CHANNELS = ("llr", "ood", "idd_max_logit", "idd_under_ood")  # fp16 in cache; + sem_argmax uint8
 
 
-def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: str, tag: str | None) -> Any:
+def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: str, tag: str | None,
+                      fast: dict[str, Any] | None = None) -> Any:
     """DEC-008 FP16 cache writer for UEM D-D z=1 (cache_io refuses HOLDOUT / SOS and enforces the 40 GiB cap)."""
     from roadobs.cache_io import ScoreCacheWriter, compute_cache_key, sha256_file as c_sha
     from roadobs.tracking import git_state
@@ -68,10 +69,14 @@ def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: s
     code_sha = {"uem_dd.py": c_sha(WS / "src/roadobs/inference/uem_dd.py"), "eval_uem_dd.py": c_sha(Path(__file__))}
     ckpt = {k: v["sha256"] for k, v in runner.provenance["assets"].items()}
     preproc = {"window": list(runner.window), "stride": list(runner.stride), "precision": precision, "z": 1}
+    if fast is not None:  # only non-default fast modes enter the key (legacy keys stay bit-exact)
+        preproc["fast"] = dict(fast)
+        code_sha["uem_fast.py"] = c_sha(WS / "src/roadobs/inference/uem_fast.py")
     key = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=ckpt, manifest_sha256=c_sha(manifest_path),
                             preproc_spec=preproc, runner_code_sha256=json.dumps(code_sha, sort_keys=True),
                             extra={"channels": list(CACHE_CHANNELS) + ["sem_argmax"]}, git_sha=git_sha)
-    return ScoreCacheWriter(split=split, tag=tag or f"uem_dd_z1_{precision}", cache_key=key,
+    default_tag = f"uem_dd_z1_{precision}" + (f"_wb{fast['window_batch']}_{fast['attn']}" if fast else "")
+    return ScoreCacheWriter(split=split, tag=tag or default_tag, cache_key=key,
                             manifest_path=str(manifest_path.relative_to(WS)), git_sha=git_sha, git_dirty=git_dirty,
                             meta={"model": "UEM-D-D", "preproc": preproc, "code_sha256": code_sha, "ckpt_sha256": ckpt,
                                   "queue_git_sha": os.environ.get("ROADOBS_GIT_SHA"),
@@ -89,6 +94,7 @@ def _cache_arrays(scores: Any, llr_np: Any) -> dict[str, Any]:
 def run_offline_worker(
     manifest_path: Path, track: str, worker_out: Path, max_frames: int | None, exact_pixel_metrics: bool = True,
     precision: str = "fp32", save_cache: bool = False, cache_tag: str | None = None, msda: str = "auto",
+    window_batch: int = 0, attn: str = "naive",
 ) -> int:
     os.environ["WANDB_MODE"] = "disabled"
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
@@ -116,8 +122,16 @@ def run_offline_worker(
     # audit #57 obs. 2: never let MSDeformAttn swap kernels silently. auto = count (fp32) / fp32-kernel guard (bf16)
     from roadobs.inference import msda_guard
     msda_mode = ("fp32" if precision == "bf16" else "count") if msda == "auto" else msda
-    msda_stats = msda_guard.install(msda_mode)
-    writer = _uem_cache_writer(runner, manifest_path, raw_manifest["split"], precision, cache_tag) if save_cache else None
+    msda_stats = msda_guard.install(msda_mode, model=runner.model)
+    # DEC-008 fast mode (iter #59): batched upstream windows and/or SDPA attention; 0 / naive = upstream path
+    from roadobs.inference import uem_fast
+    n_sdpa = uem_fast.install_sdpa(runner.model) if attn == "sdpa" else 0
+    if attn == "sdpa" and n_sdpa != 12:
+        raise RuntimeError(f"SDPA swap bound {n_sdpa} DINOv2 attention modules, expected 12 (ViT-B/14)")
+    score_fn = (lambda im: uem_fast.score_batched(runner, im, window_batch)) if window_batch > 0 else runner.score
+    fast = {"window_batch": window_batch, "attn": attn} if (window_batch > 0 or attn != "naive") else None
+    writer = (_uem_cache_writer(runner, manifest_path, raw_manifest["split"], precision, cache_tag, fast)
+              if save_cache else None)
     import contextlib
     amp = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if precision == "bf16" else contextlib.nullcontext
     spill = "/tmp" if len(manifest_entries) > 100 else None
@@ -143,7 +157,7 @@ def run_offline_worker(
         torch.cuda.synchronize()
         t0 = time.perf_counter()
         with amp():
-            scores = runner.score(img_rgb)
+            scores = score_fn(img_rgb)
         torch.cuda.synchronize()
         dt_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -155,6 +169,8 @@ def run_offline_worker(
         per_image_extra[entry.image_id] = {"n_windows": int(scores.n_windows), "lat_ms": round(dt_ms, 2)}
 
         ev.add(entry.image_id, llr_np, lbl_hw)
+        if idx == 0:
+            msda_stats.check_bound()  # fail fast (iter #58 lost 4 jobs x 60 frames to an end-of-run check)
         if writer is not None:
             writer.write_frame(entry.image_id, _cache_arrays(scores, llr_np),
                                extra={"lat_ms": round(dt_ms, 2), "n_windows": int(scores.n_windows)})
@@ -182,8 +198,7 @@ def run_offline_worker(
         "score_max": float(score_max),
         **msda_stats.as_metrics(),
     })
-    if msda_stats.cuda_calls == 0 and msda_stats.fallback_calls == 0:
-        raise RuntimeError("msda_guard saw no MSDeformAttn call: patch did not bind to the live model")
+    msda_stats.check_bound()  # iter #59: D-D contains 0 MSDeformAttn -> 0 calls is the correct outcome
 
     per_image = []
     for row in payload["per_image"]:
@@ -204,6 +219,9 @@ def run_offline_worker(
         "provenance_runner": runner.provenance,
         "precision": precision,
         "msda": msda_stats.as_dict(),
+        "window_batch": window_batch,
+        "attn": attn,
+        "n_sdpa_modules": n_sdpa,
         "max_frames": max_frames,
         "cache_meta": cache_meta,
         "git_sha": os.environ.get("ROADOBS_GIT_SHA"),
@@ -249,6 +267,10 @@ def main() -> int:
     ap.add_argument("--cache-tag", default=None)
     ap.add_argument("--msda", default="auto", choices=("auto", "count", "fp32"),
                     help="MSDeformAttn guard: auto = count (fp32 run) / fp32 CUDA kernel under bf16 autocast")
+    ap.add_argument("--window-batch", type=int, default=0,
+                    help="DEC-008 fast mode: feed k upstream windows per forward (0 = upstream sliding_window_inference)")
+    ap.add_argument("--attn", default="naive", choices=("naive", "sdpa"),
+                    help="sdpa = process-local F.scaled_dot_product_attention swap in DINOv2 (parity-gated)")
     ap.add_argument("--group", default=None, help="Forge group tag, e.g. V2-01-baselines")
     ap.add_argument("--clean-wait-min", type=float, default=90.0)
     args = ap.parse_args()
@@ -259,6 +281,7 @@ def main() -> int:
             manifest_path, args.track, args.worker_out, args.max_frames,
             exact_pixel_metrics=not args.no_exact_pixel_metrics,
             precision=args.precision, save_cache=args.save_cache, cache_tag=args.cache_tag, msda=args.msda,
+            window_batch=args.window_batch, attn=args.attn,
         )
 
     if args.upload_only is not None:
@@ -277,7 +300,8 @@ def main() -> int:
             cmd.extend(["--max-frames", str(args.max_frames)])
         if args.no_exact_pixel_metrics:
             cmd.append("--no-exact-pixel-metrics")
-        cmd += ["--precision", args.precision, "--msda", args.msda]
+        cmd += ["--precision", args.precision, "--msda", args.msda,
+                "--window-batch", str(args.window_batch), "--attn", args.attn]
         if args.save_cache:
             cmd.append("--save-cache")
         if args.cache_tag:
@@ -321,6 +345,8 @@ def main() -> int:
         # audit #57 non-blocking: a --max-frames subset logs n_manifest=N against the full manifest's sha -> parity-only
         "subset": f"first_{args.max_frames}_of_manifest" if args.max_frames is not None else "full",
         "msda": data.get("msda"),
+        "window_batch": data.get("window_batch", 0),
+        "attn": data.get("attn", "naive"),
     }
     with ForgeRun(
         stage=args.stage,
@@ -333,6 +359,7 @@ def main() -> int:
         mode=args.mode,
         tags=tuple(t for t in (f"group:{args.group}" if args.group else None,
                                f"precision:{data.get('precision', 'fp32')}", "model:uem_dd",
+                               f"window_batch:{data.get('window_batch', 0)}", f"attn:{data.get('attn', 'naive')}",
                                "parity-only" if args.max_frames is not None else None,
                                *tier_tags(data["split"])) if t),
     ) as run:

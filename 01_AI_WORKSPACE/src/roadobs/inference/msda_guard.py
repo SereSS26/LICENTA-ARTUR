@@ -36,10 +36,25 @@ class MSDAStats:
     fallback_calls: int = 0
     cuda_value_dtypes: list[str] = field(default_factory=list)
     fallback_value_dtypes: list[str] = field(default_factory=list)
+    # iter #59: instances of the upstream MSDeformAttn class inside the *live* model (-1 = model not given).
+    # UEM D-D is DINOv2 + linear seg/OoD heads (d_d.ckpt: 267 tensors, 0 `sampling_offsets`), so this is 0 there:
+    # the module is imported by `modeling/modules/maskformer.py` but never instantiated -> zero calls is correct.
+    n_in_model: int = -1
 
     def as_metrics(self) -> dict[str, float]:
         return {"msda_cuda_calls": float(self.cuda_calls), "msda_fallback_calls": float(self.fallback_calls),
-                "msda_mode_fp32": float(self.mode == "fp32")}
+                "msda_mode_fp32": float(self.mode == "fp32"), "msda_in_model": float(self.n_in_model)}
+
+    def check_bound(self) -> None:
+        """After inference: a model that contains MSDeformAttn must have routed calls through the guard; a model
+        without it must have none (iter-#58 jobs raised here on D-D, which has no MSDeformAttn at all)."""
+        calls = self.cuda_calls + self.fallback_calls
+        if self.n_in_model < 0:
+            raise RuntimeError("msda_guard: install(..., model=...) not given; cannot tell absent from unbound")
+        if self.n_in_model > 0 and calls == 0:
+            raise RuntimeError(f"msda_guard: {self.n_in_model} MSDeformAttn modules in the model but no call seen")
+        if self.n_in_model == 0 and calls > 0:
+            raise RuntimeError(f"msda_guard: {calls} MSDeformAttn calls but none in the model")
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -55,16 +70,21 @@ def _upstream_modules() -> list[Any]:
             and hasattr(m, "MSDeformAttnFunction") and hasattr(m, "ms_deform_attn_core_pytorch")]
 
 
-def install(mode: Mode) -> MSDAStats:
-    """Patch every imported upstream ``ms_deform_attn`` module once. Call after the UEM model is built."""
+def install(mode: Mode, model: Any = None) -> MSDAStats:
+    """Patch every imported upstream ``ms_deform_attn`` module once. Call after the UEM model is built; pass the
+    live ``model`` so the guard records how many MSDeformAttn instances it actually contains."""
     import torch
 
     if mode not in ("count", "fp32"):
         raise ValueError(f"msda guard mode {mode!r}")
-    mods = [m for m in _upstream_modules() if id(m) not in _PATCHED]
+    all_mods = _upstream_modules()
+    mods = [m for m in all_mods if id(m) not in _PATCHED]
     if not mods and not _PATCHED:
         raise RuntimeError("msda_guard: upstream ms_deform_attn module not imported (load the UEM runner first)")
     STATS.mode = mode
+    if model is not None:
+        classes = tuple(m.MSDeformAttn for m in all_mods)
+        STATS.n_in_model = sum(1 for sub in model.modules() if isinstance(sub, classes))
     for m in mods:
         orig_fn, orig_core, orig_forward = m.MSDeformAttnFunction, m.ms_deform_attn_core_pytorch, m.MSDeformAttn.forward
 
@@ -125,7 +145,7 @@ class MSDeformAttnFunction:
         return value * 2
 def ms_deform_attn_core_pytorch(value, *rest):
     return value * 2
-class MSDeformAttn:
+class MSDeformAttn(torch.nn.Module):
     def forward(self, value):
         try:
             return MSDeformAttnFunction.apply(value, None)
@@ -136,12 +156,15 @@ class MSDeformAttn:
     exec(compile(src, "<fake_msda>", "exec"), fake.__dict__)  # noqa: S102 - test fixture only
     sys.modules[fake.__name__] = fake
     try:
-        st = install("count")
         m = fake.MSDeformAttn()
+        with_msda = torch.nn.Sequential(torch.nn.Linear(2, 2), m)
+        st = install("count", model=with_msda)
+        n_with = st.n_in_model
         out32 = m.forward(torch.ones(3))
         out16 = m.forward(torch.ones(3, dtype=torch.bfloat16))
         checks = {
             "patched_one_module": st.n_modules_patched == 1,
+            "counts_instances_in_model": n_with == 1,
             "fp32_uses_cuda_path": st.cuda_calls == 1 and torch.equal(out32, torch.full((3,), 2.0)),
             "bf16_fallback_counted": st.fallback_calls == 1 and st.fallback_value_dtypes == ["torch.bfloat16"],
             "numerics_unchanged": torch.equal(out16.float(), torch.full((3,), 2.0)),
@@ -155,6 +178,30 @@ class MSDeformAttn:
             raised = True
         checks["fp32_mode_forbids_fallback"] = raised and STATS.fallback_calls == 1
         checks["fp32_mode_cuda_path_ok"] = torch.equal(m.forward(torch.ones(2)), torch.full((2,), 2.0))
+        # iter #59: UEM D-D has no MSDeformAttn -> zero calls must pass; a model with it but zero calls must fail
+        reset_counts()
+        install("count", model=torch.nn.Sequential(torch.nn.Linear(2, 2)))
+        STATS.check_bound()
+        checks["absent_zero_calls_ok"] = STATS.n_in_model == 0 and STATS.as_metrics()["msda_in_model"] == 0.0
+        STATS.n_in_model = 1
+        try:
+            STATS.check_bound()
+            checks["present_zero_calls_refused"] = False
+        except RuntimeError:
+            checks["present_zero_calls_refused"] = True
+        STATS.n_in_model = 0
+        m.forward(torch.ones(2))
+        try:
+            STATS.check_bound()
+            checks["absent_but_called_refused"] = False
+        except RuntimeError:
+            checks["absent_but_called_refused"] = True
+        STATS.n_in_model = -1
+        try:
+            STATS.check_bound()
+            checks["unknown_model_refused"] = False
+        except RuntimeError:
+            checks["unknown_model_refused"] = True
     finally:
         sys.modules.pop(fake.__name__, None)
     ok = all(checks.values())
