@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -156,6 +157,57 @@ def _validate_arrays(arrays: dict[str, np.ndarray], *, hw: tuple[int, int] | Non
     return out
 
 
+_SAFE_COMPONENT: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+_SLOT_FILES: Final = ("cache_meta.json", "frames.jsonl", ".cache_meta.tmp.json")
+
+
+def slot_dir(cache_root: Path, split: str, tag: str) -> Path:
+    """``cache_root/score_maps/<split>/<tag>`` for safe single path components only (audit #63 corr. 2: no
+    ``--cache-tag ../..`` / absolute / separator / symlink escape out of the cache directory)."""
+    for what, name in (("split", split), ("tag", tag)):
+        if not isinstance(name, str) or not _SAFE_COMPONENT.fullmatch(name) or ".." in name:
+            raise CachePolicyError(f"cache {what} {name!r} is not a safe path component ([A-Za-z0-9._+-], no '..')")
+    base = cache_root / "score_maps"
+    d = base / split / tag
+    for p in (base / split, d):
+        if p.is_symlink():
+            raise CachePolicyError(f"cache slot component {p} is a symlink (refused)")
+    try:
+        d.resolve().relative_to(base.resolve())
+    except ValueError as exc:
+        raise CachePolicyError(f"cache slot {d} resolves outside {base}") from exc
+    return d
+
+
+def _claim_slot(d: Path, split: str, tag: str, cache_key: str) -> str | None:
+    """One slot = one config (audit #63 corr. 2). An existing slot holding another ``cache_key`` (or frames of an
+    unknown config) is refused on any non-EXPLORE split (use a new ``--cache-tag``); on EXPLORE it is purged before
+    writing so two configs never share a slot. Returns the replaced key (EXPLORE) or None."""
+    from roadobs.governance import tier_of
+
+    meta = d / "cache_meta.json"
+    old: str | None = None
+    if meta.exists():
+        try:
+            old = str(json.loads(meta.read_text(encoding="utf-8")).get("cache_key"))
+        except (OSError, ValueError):
+            old = "<unreadable>"
+        if old == cache_key:
+            return None  # same config + same git sha: idempotent rewrite
+    stale = [p for p in d.iterdir() if p.is_file() and (p.suffix == ".npz" or p.name in _SLOT_FILES)]
+    if not stale:
+        return None
+    tier = tier_of(split)
+    if tier != "EXPLORE":
+        raise CachePolicyError(f"cache slot {split}/{tag} already holds {'cache_key ' + old[:12] if old else 'frames of an unknown config (no cache_meta.json)'}"
+                               f" != {cache_key[:12]}; a distinct config on a {tier} split needs a new --cache-tag")
+    for p in stale:
+        p.unlink()
+    print(f"[cache_io] EXPLORE slot {split}/{tag}: purged {len(stale)} stale file(s) of cache_key "
+          f"{(old or 'unknown')[:12]}", file=sys.stderr, flush=True)
+    return old or "unknown"
+
+
 class ScoreCacheWriter:
     """Writes per-frame compressed FP16 .npz files + JSONL sidecar + verified cache_meta.json."""
 
@@ -181,10 +233,11 @@ class ScoreCacheWriter:
         self.min_free_gib = min_free_gib
         self.max_cache_gib = max_cache_gib
         self.disk = check_disk_guards(cache_root, min_free_gib=min_free_gib, max_cache_gib=max_cache_gib)
-        self._used_bytes = dir_size_bytes(cache_root)  # exact running total (the guard dict is rounded)
         self.cache_root = cache_root
-        self.dir = cache_root / "score_maps" / split / tag
+        self.dir = slot_dir(cache_root, split, tag)
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.replaced_cache_key = _claim_slot(self.dir, split, tag, cache_key)
+        self._used_bytes = dir_size_bytes(cache_root)  # exact running total (the guard dict is rounded)
         self.split = split
         self.tag = tag
         self.cache_key = cache_key
@@ -201,6 +254,7 @@ class ScoreCacheWriter:
             "git_sha": git_sha,
             "git_dirty": False,
             "cache_key_binds_git_sha": True,
+            **({"replaced_cache_key": self.replaced_cache_key} if self.replaced_cache_key else {}),
         }
         self._records: dict[str, dict[str, Any]] = {}
 
@@ -451,6 +505,40 @@ def _self_test() -> int:
         except CachePolicyError:
             tamper_caught = True
         chk("tamper_detected", tamper_caught)
+
+        # audit #63 corr. 2: --cache-tag / split escape + one slot = one config
+        def wr(split: str, tag: str, key: str) -> ScoreCacheWriter:
+            return ScoreCacheWriter(split=split, tag=tag, cache_key=key, manifest_path="manifests/dev.json",
+                                    meta={}, git_sha=g1, git_dirty=False, cache_root=root, min_free_gib=0.1)
+
+        def pol_refused(fn: Any) -> bool:
+            try:
+                fn()
+            except CachePolicyError:
+                return True
+            return False
+
+        for bad_tag in ("../../escape", "..", "a/b", "/abs", "", "x..y", ".hidden", "t\n0"):
+            chk(f"unsafe_tag_refused_{bad_tag!r}", pol_refused(lambda t=bad_tag: wr("DEV-test", t, kg1)))
+        chk("unsafe_split_refused", pol_refused(lambda: wr("../score_maps2", "t9", kg1)))
+        chk("no_escape_dir_created", not (root / "escape").exists() and not (root.parent / "escape").exists())
+        outside = Path(td) / "outside"
+        outside.mkdir()
+        (root / "score_maps" / "DEV-test" / "lnk").symlink_to(outside, target_is_directory=True)
+        chk("symlink_slot_refused", pol_refused(lambda: wr("DEV-test", "lnk", kg1)))
+        laf = "LaF-train-G2-stride5-229"
+        wl = wr(laf, "flowclas_official_sam", kg1)
+        wl.write_frame("img_001", {"score": s})
+        wl.finalize()
+        chk("confirm_same_key_rewrite_ok", not pol_refused(lambda: wr(laf, "flowclas_official_sam", kg1)))
+        chk("confirm_distinct_config_same_slot_refused", pol_refused(lambda: wr(laf, "flowclas_official_sam", kg2)))
+        chk("confirm_distinct_config_new_tag_ok", not pol_refused(lambda: wr(laf, "flowclas_official_sam_pps32", kg2)))
+        wu = wr(laf, "unfinalized", kg1)
+        wu.write_frame("img_001", {"score": s})  # crash before finalize: frames of an unknown config
+        chk("confirm_unfinalized_slot_refused", pol_refused(lambda: wr(laf, "unfinalized", kg2)))
+        we = wr("DEV-test", "t0", kg2)  # EXPLORE slot t0 holds k1: purged, replacement recorded
+        chk("explore_slot_purged", we.replaced_cache_key == k1 and not any(we.dir.glob("*.npz"))
+            and not (we.dir / "cache_meta.json").exists() and we.meta.get("replaced_cache_key") == k1)
 
     print(json.dumps({"self_test": "PASS", "passed": len(checks), "total": len(checks)}, indent=2))
     return 0

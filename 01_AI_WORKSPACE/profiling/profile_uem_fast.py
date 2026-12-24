@@ -44,12 +44,16 @@ MODES: list[dict[str, Any]] = [
 
 def _frames(manifest: Path, n: int) -> tuple[str, list[tuple[str, Any]]]:
     from eval_uem_dd import sha256_file
-    from roadobs.governance import tier_of
+    from roadobs.governance import GovernanceError, check_manifest_identity
     from roadobs.inference.uem_dd import read_image_rgb
 
     m = json.loads(manifest.read_text(encoding="utf-8"))
-    if tier_of(m["split"]) != "EXPLORE":
-        raise SystemExit(f"profiler is EXPLORE-only; {m['split']} is {tier_of(m['split'])}")
+    try:  # audit #63 corr. 2: frame-level identity (renamed / copied CONFIRM or FINAL frames), not only the label
+        ident = check_manifest_identity(manifest, m["split"])
+    except GovernanceError as exc:
+        raise SystemExit(f"profiler: manifest identity refused: {exc}") from exc
+    if ident["manifest_tier"] != "EXPLORE":
+        raise SystemExit(f"profiler is EXPLORE-only; {m['split']} is {ident['manifest_tier']}")
     out = []
     for it in m["items"][:n]:
         p = WS / it["image"]

@@ -116,11 +116,15 @@ def _worker(args: argparse.Namespace) -> dict[str, Any]:
     from roadobs.profiling import abab_compare, device_info
 
     man = json.loads(args.manifest.read_text(encoding="utf-8"))
-    if tier_of(man["split"]) != "EXPLORE":
-        raise SystemExit(f"ABAB latency job is EXPLORE-only; {man['split']} is {tier_of(man['split'])}")
+    identity_explore(args.manifest, man["split"])
+    assert tier_of(man["split"]) == "EXPLORE"
     items = man["items"][:N_FRAMES]
     if len(items) < N_FRAMES:
         raise SystemExit(f"{man['split']} has {len(items)} < {N_FRAMES} frames")
+    if args.wait_go:  # audit #63 corr. 3: no GPU work before the driver's ForgeRun is initialised
+        go = sys.stdin.readline().strip()
+        if go != "go":
+            raise SystemExit(f"worker: driver did not send 'go' (got {go!r}); no GPU work done")
     t_worker = time.time()
     _phase("load")
     runner = UEMDDRunner.load("cuda", apply_budget=True)
@@ -172,20 +176,70 @@ def _worker(args: argparse.Namespace) -> dict[str, Any]:
             "worker_wall_s": time.time() - t_worker}
 
 
+def identity_explore(manifest: Path, split: str | None = None) -> dict[str, Any]:
+    """Audit #63 corr. 2: frame-level identity (``governance.check_manifest_identity``), not only the split label."""
+    from roadobs.governance import GovernanceError, check_manifest_identity
+
+    try:
+        ident = check_manifest_identity(manifest, split)
+    except GovernanceError as exc:
+        raise SystemExit(f"manifest identity refused: {exc}") from exc
+    if ident["manifest_tier"] != "EXPLORE":
+        raise SystemExit(f"ABAB latency job is EXPLORE-only; {ident['manifest_split']} is {ident['manifest_tier']}")
+    return ident
+
+
+def _samples(v: Any, key: str) -> list[float]:
+    """abab_compare stores timed samples per repeat: exactly ``[1][N_FRAMES]`` finite positive ms (audit #63 corr. 1)."""
+    if not (isinstance(v, list) and len(v) == 1 and isinstance(v[0], list)):
+        shape = f"len={len(v)}" if isinstance(v, list) else type(v).__name__
+        raise SystemExit(f"{key}: expected per-repeat samples [1][{N_FRAMES}], got {shape}: refusing upload")
+    s = v[0]
+    if len(s) != N_FRAMES or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+                                     and x > 0 for x in s):
+        raise SystemExit(f"{key}: {len(s)} samples (need {N_FRAMES} finite > 0 ms): refusing upload")
+    return [float(x) for x in s]
+
+
+def _close(x: Any, y: float) -> bool:
+    return isinstance(x, (int, float)) and math.isfinite(x) and abs(float(x) - y) <= 1e-6 + 1e-9 * abs(y)
+
+
 def verify_json(data: dict[str, Any]) -> None:
-    """Refuse a saved/worker JSON that does not describe the current manifest file or a full 200-pair ABAB run."""
+    """Refuse a saved/worker JSON that does not describe the current manifest (identity + SHA), its first 200 frame
+    ids, 200 finite timed pairs per arm, and percentiles / ratios recomputed from those samples."""
+    import numpy as np
+
     mp = WS / data["manifest"]
-    cur = sha256_path(mp)
-    if data.get("manifest_sha256") != cur:
+    ident = identity_explore(mp, data.get("split"))
+    if data.get("manifest_sha256") != ident["manifest_sha256"]:
         raise SystemExit(f"manifest SHA-256 in JSON {str(data.get('manifest_sha256'))[:12]} != current {mp.name} "
-                         f"{cur[:12]} (audit #62 corr. 3): refusing upload")
-    n_a, n_b = len(data.get("samples_a_ms") or []), len(data.get("samples_b_ms") or [])
-    if data.get("n_frames") != N_FRAMES or len(data.get("frame_ids") or []) != N_FRAMES or {n_a, n_b} != {N_FRAMES}:
-        raise SystemExit(f"JSON holds n_frames={data.get('n_frames')}, frame_ids={len(data.get('frame_ids') or [])}, "
-                         f"samples {n_a}/{n_b}; {N_FRAMES} timed pairs required: refusing upload")
+                         f"{ident['manifest_sha256'][:12]} (audit #62 corr. 3): refusing upload")
+    proto = data.get("protocol") or {}
+    want_proto = {"order": "ABAB", "n_warmup": N_WARMUP, "n_frames": N_FRAMES, "n_repeats": 1}
+    if {k: proto.get(k) for k in want_proto} != want_proto or data.get("n_frames", N_FRAMES) != N_FRAMES:
+        raise SystemExit(f"JSON protocol {proto} / n_frames={data.get('n_frames')} != {want_proto}; refusing upload")
+    ids = data.get("frame_ids") or []
+    want = [it["image_id"] for it in json.loads(mp.read_text(encoding="utf-8"))["items"][:N_FRAMES]]
+    if ids != want or len(set(ids)) != N_FRAMES:
+        raise SystemExit(f"JSON holds {len(ids)} frame_ids ({len(set(ids))} unique), match manifest first "
+                         f"{N_FRAMES}: {ids == want}; refusing upload")
+    a, b = _samples(data.get("samples_a_ms"), "samples_a_ms"), _samples(data.get("samples_b_ms"), "samples_b_ms")
+    s = data.get("summary") or {}
+    exp = {"baseline_lat_p50_ms": float(np.percentile(a, 50)), "baseline_lat_p95_ms": float(np.percentile(a, 95)),
+           "lat_p50_ms": float(np.percentile(b, 50)), "lat_p95_ms": float(np.percentile(b, 95))}
+    exp.update({"lat_ratio_p50": exp["lat_p50_ms"] / exp["baseline_lat_p50_ms"],
+                "lat_ratio_p95": exp["lat_p95_ms"] / exp["baseline_lat_p95_ms"]})
+    bad = {k: (s.get(k), round(v, 6)) for k, v in exp.items() if not _close(s.get(k), v)}
+    for k, r in (("speedup_p50", "lat_ratio_p50"), ("speedup_p95", "lat_ratio_p95")):
+        if not _close(data.get(k), 1.0 / exp[r]):
+            bad[k] = (data.get(k), round(1.0 / exp[r], 6))
+    if bad:
+        raise SystemExit(f"summary inconsistent with the raw samples (got, recomputed): {bad}; refusing upload")
 
 
-def _metrics(data: dict[str, Any], session_s: float | None) -> tuple[dict[str, Any], list[str]]:
+def _metrics(data: dict[str, Any], session_s: float | None,
+             timing: dict[str, float] | None = None) -> tuple[dict[str, Any], list[str]]:
     metrics = {k: (float(v) if isinstance(v, (int, float)) else v) for k, v in data["summary"].items()}
     metrics.update({"speedup_p50": data["speedup_p50"], "speedup_p95": data["speedup_p95"],
                     "sanity_max_abs_dllr": max(s["max_abs_dllr"] for s in data["sanity_first2"])})
@@ -194,6 +248,8 @@ def _metrics(data: dict[str, Any], session_s: float | None) -> tuple[dict[str, A
         v = data.get(k)
         metrics[k] = float(v) if isinstance(v, (int, float)) else float("nan")
     metrics["forge_session_s"] = float(session_s) if session_s is not None else float("nan")
+    for k in ("forge_init_s", "worker_proc_wall_s", "session_minus_worker_s"):
+        metrics[k] = float((timing or {}).get(k, float("nan")))
     nan_ok = [k for k, v in metrics.items() if isinstance(v, float) and math.isnan(v)]
     return metrics, nan_ok
 
@@ -208,7 +264,8 @@ def _cfg(manifest_rel: str, split: str, live: bool) -> dict[str, Any]:
             else "upload-only re-upload of a saved JSON (no live telemetry)"}
 
 
-def _finish(run: Any, data: dict[str, Any], out_json: Path, session_s: float | None) -> str | None:
+def _finish(run: Any, data: dict[str, Any], out_json: Path, session_s: float | None,
+            timing: dict[str, float] | None = None) -> str | None:
     verify_json(data)
     try:
         run.run.config.update({"worker_git_sha": data["git_sha"], "worker_git_dirty": data["git_dirty"],
@@ -216,7 +273,7 @@ def _finish(run: Any, data: dict[str, Any], out_json: Path, session_s: float | N
                                "gflops_errors": data.get("gflops_errors")}, allow_val_change=True)
     except Exception:  # noqa: BLE001 - disabled mode / config already holds the key
         pass
-    metrics, nan_ok = _metrics(data, session_s)
+    metrics, nan_ok = _metrics(data, session_s, timing)
     run.log_artifact_file(out_json, name="V2-08-k-abab-uem-tf32-wb9-json", artifact_type="profiling")
     run.finalize(n_evaluated=N_FRAMES, n_manifest=N_FRAMES, metrics=metrics, allow_nan_keys=nan_ok)
     print(f"[abab_uem_fast] Forge: run_id={run.run_id} url={run.url}", flush=True)
@@ -253,19 +310,37 @@ def upload_only(out_json: Path, mode: str, clean_wait_min: float, run_dir: Path 
 def drive(args: argparse.Namespace, worker_cmd: list[str] | None = None, run_dir: Path | None = None) -> str | None:
     """DEC-009 driver: ForgeRun opened before the GPU worker starts, kept open live until its JSON is finalized."""
     from diag_v2_01 import _wait_clean_tree
-    from roadobs.governance import tier_of
 
-    split = str(json.loads(args.manifest.read_text(encoding="utf-8"))["split"])
-    if tier_of(split) != "EXPLORE":
-        raise SystemExit(f"ABAB latency job is EXPLORE-only; {split} is {tier_of(split)}")
+    split = str(identity_explore(args.manifest)["manifest_split"])
     if args.mode == "online":
         _wait_clean_tree(args.clean_wait_min)  # the queue started us on a clean tree: normally returns at once
     args.out_json.unlink(missing_ok=True)
     cmd = worker_cmd or [sys.executable, "-B", str(Path(__file__).resolve()), "--manifest", str(args.manifest),
-                         "--worker-out", str(args.out_json)]
-    t_session = time.time()
-    proc = subprocess.Popen(cmd, cwd=str(WS), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                         "--worker-out", str(args.out_json), "--wait-go"]
+    # audit #63 corr. 3: the worker is spawned (its pid feeds stats_pid) but blocks on stdin until the ForgeRun is
+    # initialised; forge_session_s then spans 'go' -> finalize and is compared with the worker's own wall time
+    t_proc = time.time()
+    proc = subprocess.Popen(cmd, cwd=str(WS), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    try:
+        return _drive_session(args, split, run_dir, proc, t_proc)
+    finally:
+        if proc.poll() is None:  # Forge init / parsing failed: never leave a (blocked) GPU worker behind
+            proc.kill()
+
+
+def _drive_session(args: argparse.Namespace, split: str, run_dir: Path | None, proc: Any,
+                   t_proc: float) -> str | None:
     with _open(args.manifest, split, args.mode, run_dir, True, proc.pid) as run:
+        timing = {"forge_init_s": time.time() - t_proc}
+        t_session = time.time()
+        assert proc.stdin is not None
+        try:
+            proc.stdin.write("go\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
         live = args.mode != "disabled"
         if live:
             try:
@@ -292,10 +367,14 @@ def drive(args: argparse.Namespace, worker_cmd: list[str] | None = None, run_dir
                 continue
             run.log(rec)  # no-op in disabled mode
         rc = proc.wait()
+        timing["worker_proc_wall_s"] = time.time() - t_session
         if rc != 0 or not args.out_json.exists():
             raise RuntimeError(f"abab worker exited with code {rc} (no validated JSON)")
         data = json.loads(args.out_json.read_text(encoding="utf-8"))
-        return _finish(run, data, args.out_json, time.time() - t_session)
+        session_s = time.time() - t_session  # finalize itself (artifact + summary upload) is a few s more
+        ww = data.get("worker_wall_s")
+        timing["session_minus_worker_s"] = session_s - float(ww) if isinstance(ww, (int, float)) else float("nan")
+        return _finish(run, data, args.out_json, session_s, timing)
 
 
 def _self_test() -> int:
@@ -335,15 +414,18 @@ def _self_test() -> int:
             oj = Path(td) / "o.json"
             oj.write_text("{}", encoding="utf-8")
             data = {"split": "DEV-synth-v1", "manifest": "manifests/dev_synth_v1.json", "git_sha": "f" * 40,
-                    "git_dirty": "0", "queue_job": "t", "arm_a": "a", "arm_b": "b", "protocol": {"order": "ABAB"},
+                    "git_dirty": "0", "queue_job": "t", "arm_a": "a", "arm_b": "b",
+                    "protocol": {"order": "ABAB", "n_warmup": N_WARMUP, "n_frames": N_FRAMES, "n_repeats": 1},
                     "cudnn_allow_tf32": True, "sanity_first2": [{"max_abs_dllr": 0.01}],
-                    "summary": {"lat_p50_ms": 1.0, "lat_p95_ms": 2.0, "baseline_lat_p50_ms": 2.0,
-                                "baseline_lat_p95_ms": 4.0, "lat_ratio_p50": 0.5, "lat_ratio_p95": 0.5,
+                    "summary": {"lat_p50_ms": 1.0, "lat_p95_ms": 1.0, "baseline_lat_p50_ms": 2.0,
+                                "baseline_lat_p95_ms": 2.0, "lat_ratio_p50": 0.5, "lat_ratio_p95": 0.5,
                                 "abab_mandatory": False},
                     "speedup_p50": 2.0, "speedup_p95": 2.0}
+            ds_ids = [it["image_id"] for it in
+                      json.loads((WS / "manifests/dev_synth_v1.json").read_text())["items"][:N_FRAMES]]
             data.update({"manifest_sha256": sha256_path(WS / "manifests/dev_synth_v1.json"), "n_frames": N_FRAMES,
-                         "frame_ids": [f"f{i}" for i in range(N_FRAMES)], "samples_a_ms": [2.0] * N_FRAMES,
-                         "samples_b_ms": [1.0] * N_FRAMES, "gflops_per_frame_a": 10.0,
+                         "frame_ids": ds_ids, "samples_a_ms": [[2.0] * N_FRAMES],
+                         "samples_b_ms": [[1.0] * N_FRAMES], "gflops_per_frame_a": 10.0,
                          "gflops_per_frame_b": float("nan"), "windows_per_frame_a": 45, "windows_per_frame_b": 45,
                          "window_calls_per_frame_b": 5, "worker_wall_s": 3.0, "gflops_note": GFLOPS_NOTE})
             oj.write_text(json.dumps(data), encoding="utf-8")
@@ -362,12 +444,40 @@ def _self_test() -> int:
                 return False
 
             ok["upload_only_sha_refused"] = refused(dict(data, manifest_sha256="0" * 64))
-            ok["upload_only_short_refused"] = refused(dict(data, samples_b_ms=[1.0] * 150))
+            ok["upload_only_short_refused"] = refused(dict(data, samples_b_ms=[[1.0] * 150]))
+            ok["flat_samples_refused"] = refused(dict(data, samples_b_ms=[1.0] * N_FRAMES))
+            ok["two_repeats_refused"] = refused(dict(data, samples_b_ms=[[1.0] * N_FRAMES] * 2))
+            ok["nan_sample_refused"] = refused(dict(data, samples_a_ms=[[2.0] * (N_FRAMES - 1) + [float("nan")]]))
+            ok["nonpos_sample_refused"] = refused(dict(data, samples_a_ms=[[2.0] * (N_FRAMES - 1) + [0.0]]))
+            ok["dup_ids_refused"] = refused(dict(data, frame_ids=ds_ids[:-1] + ds_ids[:1]))
+            ok["foreign_ids_refused"] = refused(dict(data, frame_ids=[f"f{i}" for i in range(N_FRAMES)]))
+            ok["bad_p95_refused"] = refused(dict(data, summary=dict(data["summary"], lat_p95_ms=0.9)))
+            ok["bad_speedup_refused"] = refused(dict(data, speedup_p50=2.2))
+            ok["bad_protocol_refused"] = refused(dict(data, protocol={"order": "AABB", "n_warmup": N_WARMUP,
+                                                                      "n_frames": N_FRAMES, "n_repeats": 1}))
+            ok["confirm_manifest_refused"] = refused(dict(data, manifest="manifests/laf_train_g2_stride5_229.json",
+                                                          split="LaF-train-G2-stride5-229"))
+            # the real r2 result (usa48px5, [1][200] per-repeat samples) must pass the validator unchanged
+            # (r2 predates the manifest_sha256 field: it is taken from git at r2's own worker commit, not from the
+            # current file, so a manifest edited since r2 would still be refused)
+            r2 = WS / "results/v2/abab_uem_tf32_wb9_devsynth200.json"
+            if r2.exists():
+                try:
+                    r2d = json.loads(r2.read_text(encoding="utf-8"))
+                    ok["real_r2_without_sha_refused"] = refused(r2d)
+                    blob = subprocess.run(["git", "-C", str(WS), "show", f"{r2d['git_sha']}:./{r2d['manifest']}"],
+                                          capture_output=True, check=True).stdout
+                    verify_json(dict(r2d, manifest_sha256=hashlib.sha256(blob).hexdigest()))
+                    ok["real_r2_json_passes"] = True
+                except SystemExit as exc:
+                    print(f"real r2 refused: {exc}")
+                    ok["real_r2_json_passes"] = False
             # driver/worker split: a stub worker prints phase + progress lines and writes the JSON; the driver must
             # parse them while the (disabled) ForgeRun is open and finalize from the worker JSON
             wj = Path(td) / "w.json"
             stub = Path(td) / "stub_worker.py"
             stub.write_text("import json,sys\n"
+                            "assert sys.stdin.readline().strip() == 'go', 'started before ForgeRun init'\n"
                             "for ph in ('load','sanity','gflops','abab_start'): print(f'[abab_uem_fast] phase={ph}')\n"
                             f"for i in range(5,{N_WARMUP}+1,5): print(f'[abab_uem_fast] pair {{i}}/{N_WARMUP} warmup a_ms=2.0 b_ms=1.0')\n"
                             f"for i in range(5,{N_FRAMES}+1,5): print(f'[abab_uem_fast] pair {{i}}/{N_FRAMES} timed a_ms=2.0 b_ms=1.0')\n"
@@ -400,6 +510,7 @@ def main() -> int:
     ap.add_argument("--mode", default="online", choices=("online", "offline", "disabled"))
     ap.add_argument("--clean-wait-min", type=float, default=90.0)
     ap.add_argument("--worker-out", type=Path, default=None, help="(internal) GPU worker: write the ABAB JSON here")
+    ap.add_argument("--wait-go", action="store_true", help="(internal) worker: block on stdin 'go' from the driver")
     ap.add_argument("--upload-only", action="store_true", help="re-upload --out-json (manifest SHA + 200 pairs checked)")
     args = ap.parse_args()
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
