@@ -117,8 +117,10 @@ def run_offline_worker(
 
     # Load model with full provenance & PEP 578 offline guard
     runner = UEMDDRunner.load("cuda", apply_budget=True)
-    if precision not in ("fp32", "bf16"):
+    if precision not in ("fp32", "bf16", "tf32"):
         raise ValueError(f"precision {precision!r}")
+    if precision == "tf32":  # iter #59 profiler: wb9+tf32 = 2.1x, |dllr| <= 0.08 (bf16: 1.7x, |dllr| <= 2.05)
+        torch.backends.cuda.matmul.allow_tf32 = True  # set AFTER the load guard (which pins torch defaults)
     # audit #57 obs. 2: never let MSDeformAttn swap kernels silently. auto = count (fp32) / fp32-kernel guard (bf16)
     from roadobs.inference import msda_guard
     msda_mode = ("fp32" if precision == "bf16" else "count") if msda == "auto" else msda
@@ -261,7 +263,7 @@ def main() -> int:
     ap.add_argument("--no-exact-pixel-metrics", action="store_true", help="Skip exact RAM-heavy pixel metrics for >100 large frames")
     ap.add_argument("--worker-out", type=Path, default=None, help="Internal offline worker mode")
     ap.add_argument("--upload-only", type=Path, default=None, help="Upload an already-computed offline worker JSON to Forge")
-    ap.add_argument("--precision", default="fp32", choices=("fp32", "bf16"),
+    ap.add_argument("--precision", default="fp32", choices=("fp32", "bf16", "tf32"),
                     help="bf16 = torch.autocast around the unchanged runner (DEC-008 fast mode; parity-tested)")
     ap.add_argument("--save-cache", action="store_true", help="DEC-008 FP16 cache of llr/ood/idd_max_logit/idd_under_ood + sem_argmax")
     ap.add_argument("--cache-tag", default=None)
