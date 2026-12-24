@@ -16,7 +16,8 @@ Per frame (LaF-229 = DEV-real, CONFIRM tier, diagnostic: consumes no LaF config 
                     hole-filled UEM road ``R`` (E05's reference); multimask (3 masks / prompt).
    * ``flowclas`` - same on FlowCLAS ``neg_log_p`` (unbounded; ``score_raw`` saturates at 1 in fp16).
    * ``fisher``   - same on the E05 Fisher score (0 parameters).
-2. Ranking (0 parameters): mean E05 Fisher score inside the mask (ROI pixels); greedy mask-IoU NMS 0.7 in rank order.
+2. Ranking (0 parameters): mean E05 Fisher score inside the mask over the FULL frame; greedy full-frame mask-IoU NMS
+   0.7 in rank order (audit #59: no annotation/ROI dependence before selection; ROI used only for GT IoU).
 3. GT components = the frozen evaluator's instancer (8-connected ``label == 1``, instances < thresh_instsize voided,
    ``comp_idx`` = ascending instance id inside the ROI); areas are asserted equal to the pinned D0 parent.
 4. Coverage@K = share of GT comps with a top-K proposal at IoU >= 0.5 (primary; 0.25 secondary), K in {16, 32, 64}
@@ -71,7 +72,8 @@ def coverage_config() -> dict[str, Any]:
                         "flowclas": "neg_log_p peaks in R", "fisher": "E05 Fisher peaks in R"},
             "peaks": {"n": N_PEAKS, "suppress_radius_px": PEAK_R, "region": "E05 road reference R",
                       "multimask_output": True},
-            "ranking": "mean E05 Fisher score inside mask (ROI)", "nms_mask_iou": NMS_IOU,
+            "ranking": "mean E05 Fisher score inside mask (full frame, annotation-free)", "nms_mask_iou": NMS_IOU,
+            "nms_domain": "full frame", "gt_iou_domain": "frozen-evaluator ROI", "revision": "audit59-no-roi-before-selection",
             "K": list(KS), "iou_thresholds": list(IOU_THRS),
             "gate": {"K": GATE_K, "iou": GATE_IOU, "bin": "50_256", "threshold": GATE_THR,
                      "rule": "coverage < threshold -> Tiny RGB detector P0 (Week 2), else P1"}}
@@ -128,18 +130,32 @@ def first_hit_rank(gt_iou: np.ndarray, ranked: list[int], thr: float) -> int:
     return 0
 
 
-def frame_stats(masks: Any, roi_idx: Any, fisher_flat: Any, gts: list[np.ndarray]) -> dict[str, Any]:
-    """masks: (N, HW) bool torch tensor; everything is computed on ROI pixels only (fp32: counts exact < 2^24).
-    Returns per-proposal mean-Fisher score, NxN mask IoU and NxG IoU with the GT comps (numpy)."""
+def frame_stats(masks: Any, roi_idx: Any, fisher_flat: Any, gts: list[np.ndarray],
+                chunk: int = 1 << 18) -> dict[str, Any]:
+    """masks: (N, HW) bool torch tensor. Audit #59 fix: ranking (mean Fisher) and the NMS mask-IoU use the FULL frame,
+    so nothing before selection depends on the annotation (the GT-derived ROI / void mask). Only the evaluation
+    (IoU with the GT comps) is on ROI pixels, as in the frozen evaluator (fp32: counts exact < 2^24)."""
     import torch
 
-    m = masks[:, roi_idx].float()
+    n, hw = masks.shape
+    area_full = torch.zeros(n, dtype=torch.float32, device=masks.device)
+    ssum = torch.zeros(n, dtype=torch.float32, device=masks.device)
+    inter = torch.zeros((n, n), dtype=torch.float32, device=masks.device)
+    ff = fisher_flat.float()
+    for a in range(0, hw, chunk):  # pixel chunks bound VRAM (full frame ~2x the ROI); per-chunk fp32 counts exact
+        mf = masks[:, a:a + chunk].float()
+        area_full += mf.sum(1)
+        ssum += mf @ ff[a:a + chunk]
+        inter += mf @ mf.T
+        del mf
+    score = ssum / area_full.clamp(min=1.0)
+    iou = inter / (area_full[:, None] + area_full[None, :] - inter).clamp(min=1.0)
+    score = torch.where(area_full > 0, score, torch.full_like(score, -1e9))
+    del inter
+    m = masks[:, roi_idx].float()  # evaluation only
     pos = torch.full((masks.shape[1],), -1, dtype=torch.long, device=m.device)
     pos[roi_idx] = torch.arange(roi_idx.numel(), device=m.device)
     area = m.sum(1)
-    score = (m @ fisher_flat[roi_idx].float()) / area.clamp(min=1.0)
-    inter = m @ m.T
-    iou = inter / (area[:, None] + area[None, :] - inter).clamp(min=1.0)
     g_iou = torch.zeros((m.shape[0], len(gts)), dtype=torch.float32, device=m.device)
     for j, g in enumerate(gts):
         gi = pos[torch.as_tensor(g, device=m.device, dtype=torch.long)]
@@ -147,9 +163,8 @@ def frame_stats(masks: Any, roi_idx: Any, fisher_flat: Any, gts: list[np.ndarray
             raise ValueError("GT component pixel outside the ROI")
         it = m[:, gi].sum(1)
         g_iou[:, j] = it / (area + float(g.size) - it).clamp(min=1.0)
-    score = torch.where(area > 0, score, torch.full_like(score, -1e9))
     return {"score": score.cpu().numpy(), "iou": iou.cpu().numpy(), "g_iou": g_iou.cpu().numpy(),
-            "area": area.cpu().numpy()}
+            "area": area_full.cpu().numpy(), "area_roi": area.cpu().numpy()}
 
 
 def coverage_table(comp_rows: list[dict[str, Any]], key: str, k: int | None, pop: Any) -> float:
@@ -389,6 +404,16 @@ def _self_test() -> int:
     rk = rank_and_nms(st["score"], st["iou"])
     ok["nms_dedup"] = rk == [0, 2]
     ok["first_hit"] = first_hit_rank(st["g_iou"][:, 0], rk, 0.5) == 1
+    # audit #59: ranking + NMS must not change when the annotation ROI changes (only g_iou may)
+    m2 = torch.zeros((2, H * W), dtype=torch.bool)
+    m2[0, :] = True; m2[1, g] = True  # whole-frame vs GT-sized mask; Fisher high only outside a shrunken ROI
+    fis2 = torch.zeros(H * W); fis2[g] = 1.0; fis2[np.arange(H * W) % W >= 25] = 50.0
+    roi_small = torch.as_tensor(np.flatnonzero(np.arange(H * W) % W < 10))
+    sa, sb = frame_stats(m2, torch.arange(H * W), fis2, [g]), frame_stats(m2, roi_small, fis2, [g])
+    sc = frame_stats(m2, roi_small, fis2, [g], chunk=7)
+    ok["chunked_equal"] = all(np.allclose(sc[k], sb[k], rtol=0, atol=1e-6) for k in ("score", "iou", "g_iou"))
+    ok["ranking_roi_independent"] = (np.array_equal(sa["score"], sb["score"]) and np.array_equal(sa["iou"], sb["iou"])
+                                     and rank_and_nms(sa["score"], sa["iou"]) == rank_and_nms(sb["score"], sb["iou"]))
     rows = [{"area_bin": "50_256", "in_d0_zero92": True, "rank_all_iou50": 1},
             {"area_bin": "50_256", "in_d0_zero92": False, "rank_all_iou50": 40},
             {"area_bin": "256_1024", "in_d0_zero92": True, "rank_all_iou50": 0}]

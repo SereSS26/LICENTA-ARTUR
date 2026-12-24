@@ -30,6 +30,15 @@ def _ws_path(p: Path) -> Path:
     return p if p.is_absolute() else WS / p
 
 
+def governance_config(split: str, args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical config hashed by governance.require_registered."""
+    return {"experiment_id": "FlowCLAS-eval", "model": "flowclas_city_v1", "split": split, "track": args.track,
+            "subset": f"first_{args.limit}_of_manifest" if args.limit is not None else "full",
+            "use_sam": bool(args.use_sam),
+            "sam_points_per_side": args.sam_points_per_side if args.use_sam else None,
+            "exact_pixel": bool(args.exact_pixel)}
+
+
 def _worker_run(args: argparse.Namespace) -> int:
     os.environ["WANDB_MODE"] = "disabled"
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
@@ -41,7 +50,7 @@ def _worker_run(args: argparse.Namespace) -> int:
     from roadobs.cache_io import ScoreCacheWriter, compute_cache_key
     from roadobs.inference.flowclas import CKPT_SHA256, FlowCLASRunner
     from roadobs.inference.uem_dd import read_image_rgb
-    from roadobs.governance import tier_of
+    from roadobs.governance import require_registered, tier_of
     from roadobs.tracking import git_state
 
     manifest_path = _ws_path(args.manifest)
@@ -52,6 +61,9 @@ def _worker_run(args: argparse.Namespace) -> int:
     remap = raw.get("label_remap", {})
     split_name = raw["split"]
     manifest_sha = sha256_file(manifest_path)
+    # audit #59: FINAL refused, CONFIRM (LaF / SMIYC) only with a prospective registry entry committed at HEAD
+    gov = require_registered(split_name, governance_config(split_name, args))
+    print(f"[eval_flowclas] governance: {json.dumps(gov, sort_keys=True)}", flush=True)
 
     git_sha, git_dirty = git_state(WS)
     runner = FlowCLASRunner.load(
@@ -192,6 +204,7 @@ def _worker_run(args: argparse.Namespace) -> int:
         "queue_job": os.environ.get("ROADOBS_JOB_ID"),
         "wall_s": round(time.time() - t_start, 2),
         "tier": tier_of(split_name),
+        "governance": gov,
         "lat_p50_ms": round(float(np.percentile(lat_arr, 50)), 2),
         "lat_p95_ms": round(float(np.percentile(lat_arr, 95)), 2),
         "vram_peak_alloc_gib": round(peak_alloc / 2**30, 3),

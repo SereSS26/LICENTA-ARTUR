@@ -60,7 +60,7 @@ CACHE_CHANNELS = ("llr", "ood", "idd_max_logit", "idd_under_ood")  # fp16 in cac
 
 
 def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: str, tag: str | None,
-                      fast: dict[str, Any] | None = None) -> Any:
+                      fast: dict[str, Any] | None = None, max_frames: int | None = None) -> Any:
     """DEC-008 FP16 cache writer for UEM D-D z=1 (cache_io refuses HOLDOUT / SOS and enforces the 40 GiB cap)."""
     from roadobs.cache_io import ScoreCacheWriter, compute_cache_key, sha256_file as c_sha
     from roadobs.tracking import git_state
@@ -72,6 +72,8 @@ def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: s
     if fast is not None:  # only non-default fast modes enter the key (legacy keys stay bit-exact)
         preproc["fast"] = dict(fast)
         code_sha["uem_fast.py"] = c_sha(WS / "src/roadobs/inference/uem_fast.py")
+    if max_frames is not None:  # audit #59: a first-N subset must never share a key with the full split
+        preproc["max_frames"] = int(max_frames)
     key = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=ckpt, manifest_sha256=c_sha(manifest_path),
                             preproc_spec=preproc, runner_code_sha256=json.dumps(code_sha, sort_keys=True),
                             extra={"channels": list(CACHE_CHANNELS) + ["sem_argmax"]}, git_sha=git_sha)
@@ -81,6 +83,14 @@ def _uem_cache_writer(runner: Any, manifest_path: Path, split: str, precision: s
                             meta={"model": "UEM-D-D", "preproc": preproc, "code_sha256": code_sha, "ckpt_sha256": ckpt,
                                   "queue_git_sha": os.environ.get("ROADOBS_GIT_SHA"),
                                   "channels": list(CACHE_CHANNELS) + ["sem_argmax"]})
+
+
+def governance_config(split: str, track: str, max_frames: int | None, precision: str, msda: str,
+                      window_batch: int, attn: str) -> dict[str, Any]:
+    """Canonical config hashed by governance.require_registered (audit #59: CONFIRM splits gated in this evaluator)."""
+    return {"experiment_id": "UEM-DD-eval", "model": "UEM-D-D", "split": split, "track": track,
+            "subset": f"first_{max_frames}_of_manifest" if max_frames is not None else "full",
+            "precision": precision, "msda": msda, "window_batch": int(window_batch), "attn": attn}
 
 
 def _cache_arrays(scores: Any, llr_np: Any) -> dict[str, Any]:
@@ -115,6 +125,11 @@ def run_offline_worker(
     if max_frames is not None:
         manifest_entries = manifest_entries[:max_frames]
 
+    from roadobs.governance import require_registered  # FINAL refused; CONFIRM needs a prospective entry at HEAD
+    gov = require_registered(raw_manifest["split"], governance_config(raw_manifest["split"], track, max_frames,
+                                                                      precision, msda, window_batch, attn))
+    print(f"[eval_uem_dd] governance: {json.dumps(gov, sort_keys=True)}", flush=True)
+
     # Load model with full provenance & PEP 578 offline guard
     runner = UEMDDRunner.load("cuda", apply_budget=True)
     if precision not in ("fp32", "bf16", "tf32"):
@@ -132,7 +147,8 @@ def run_offline_worker(
         raise RuntimeError(f"SDPA swap bound {n_sdpa} DINOv2 attention modules, expected 12 (ViT-B/14)")
     score_fn = (lambda im: uem_fast.score_batched(runner, im, window_batch)) if window_batch > 0 else runner.score
     fast = {"window_batch": window_batch, "attn": attn} if (window_batch > 0 or attn != "naive") else None
-    writer = (_uem_cache_writer(runner, manifest_path, raw_manifest["split"], precision, cache_tag, fast)
+    writer = (_uem_cache_writer(runner, manifest_path, raw_manifest["split"], precision, cache_tag, fast,
+                                max_frames)
               if save_cache else None)
     import contextlib
     amp = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if precision == "bf16" else contextlib.nullcontext
@@ -225,6 +241,7 @@ def run_offline_worker(
         "attn": attn,
         "n_sdpa_modules": n_sdpa,
         "max_frames": max_frames,
+        "governance": gov,
         "cache_meta": cache_meta,
         "git_sha": os.environ.get("ROADOBS_GIT_SHA"),
         "git_dirty": os.environ.get("ROADOBS_GIT_DIRTY"),

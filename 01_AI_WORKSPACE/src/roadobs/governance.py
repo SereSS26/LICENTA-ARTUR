@@ -22,7 +22,8 @@ SCHEMA: Final[str] = "roadobs.v2_confirm_registry/v1"
 
 LAF_229: Final[str] = "LaF-train-G2-stride5-229"
 SELECT_SPLITS: Final[frozenset[str]] = frozenset({"SMIYC-OT-val-30", "SMIYC-AT-val-10"})
-DEV_REAL_SPLITS: Final[frozenset[str]] = frozenset({LAF_229, "LaF-train-valid-1030"})
+LAF_1030: Final[str] = "LaF-trainValid-1030"  # = manifests/laf_train_valid_1030.json "split" (audit #59: was misnamed)
+DEV_REAL_SPLITS: Final[frozenset[str]] = frozenset({LAF_229, LAF_1030})
 MAX_LAF_NEW_CONFIGS: Final[int] = 9
 MAX_SELECT_DECISIONS: Final[int] = 2
 FINAL_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "noknown", "fishyscapes")
@@ -37,6 +38,8 @@ def tier_of(split: str) -> str:
     if any(t in s for t in FINAL_TOKENS):
         return "FINAL"
     if split in DEV_REAL_SPLITS or split in SELECT_SPLITS:
+        return "CONFIRM"
+    if "laf" in s or "smiyc" in s or "lostandfound" in s:  # default-deny: any other LaF / SMIYC split is CONFIRM
         return "CONFIRM"
     return "EXPLORE"
 
@@ -116,6 +119,15 @@ def _self_test() -> int:
                    and tier_of(LAF_229) == "CONFIRM" and tier_of("SMIYC-OT-val-30") == "CONFIRM"
                    and tier_of("SMIYC-AT-val-10") == "CONFIRM" and tier_of("LaF-NoKnown") == "FINAL"
                    and tier_of("SOS-test") == "FINAL")
+    import json as _json
+    for _m in sorted((WS / "manifests").glob("*.json")):  # every real manifest split name (audit #59)
+        try:
+            _sp = _json.loads(_m.read_text(encoding="utf-8")).get("split")
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(_sp, str) and "laf" in _sp.lower() and tier_of(_sp) == "EXPLORE":
+            ok[f"manifest_laf_not_explore:{_m.name}"] = False
+    ok["laf1030_confirm"] = tier_of("LaF-trainValid-1030") == "CONFIRM" and tier_of("LaF-train-valid-1030") == "CONFIRM"
     cfg = {"experiment_id": "E05", "x": 1}
     h = config_sha256(cfg)
     ok["hash_order_invariant"] = h == config_sha256({"x": 1, "experiment_id": "E05"})

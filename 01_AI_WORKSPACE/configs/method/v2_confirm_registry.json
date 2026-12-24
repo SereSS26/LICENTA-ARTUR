@@ -5,7 +5,7 @@
     "CONFIRM_splits": {
       "DEV-real": [
         "LaF-train-G2-stride5-229",
-        "LaF-train-valid-1030"
+        "LaF-trainValid-1030"
       ],
       "SELECT": [
         "SMIYC-OT-val-30",
@@ -609,6 +609,108 @@
         }
       },
       "note": "PREREG \u00a72.4 diagnostic gate; consumes no LaF config slot"
+    },
+    {
+      "id": "UEM-parity-LaF60-tf32-wb9",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": null,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "fe8b1489ab753aeb2bc877f085eecebe5034a0964c5b275de162b6213c245f6f",
+      "config": {
+        "experiment_id": "UEM-DD-eval",
+        "model": "UEM-D-D",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "subset": "first_60_of_manifest",
+        "precision": "tf32",
+        "msda": "auto",
+        "window_batch": 9,
+        "attn": "naive"
+      },
+      "reference": "UEM-parity-LaF60-fp32 (results/exp/V2-03-uem-laf60-fp32.json, Forge 3579psq1)",
+      "note": "DEC-008 fast-mode parity on the pre-registered LaF subset (audit #59 corr. 2): |dAP|<=0.1 pp, |df1_mean|<=0.5 pp vs fp32; parity-only, never cite as LaF metrics; registered 2026-12-24 before the run"
+    },
+    {
+      "id": "GATE-COV-LaF229-v2",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": null,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "98f9a82a0debce6a5186eff4e31cae7f81455f2072d4df561733297b1cf9c7a4",
+      "config": {
+        "diagnostic": "GATE-COVERAGE@K",
+        "prereg": "PREREG_V2 \u00a72.4",
+        "split": "LaF-train-G2-stride5-229",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "uem_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/uem_dd_z1_fp32",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9",
+          "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+          "frames_jsonl_sha256": "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c",
+          "n_frames": 229
+        },
+        "flowclas_cache": {
+          "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+          "schema": "roadobs.score_cache.fp16/v1",
+          "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+          "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+          "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+          "n_frames": 229
+        },
+        "d0_parent_sha256": "9d6cfbf46ffb13a486f2ea2b4bb404b00300934f43a4e994813cf9bfb82d21d4",
+        "sam": {
+          "config": "configs/sam2.1/sam2.1_hiera_l.yaml",
+          "ckpt_sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318",
+          "package": "sam2 (pip, official)",
+          "amg": {
+            "points_per_side": 32,
+            "points_per_batch": 64,
+            "pred_iou_thresh": 0.8,
+            "stability_score_thresh": 0.95,
+            "box_nms_thresh": 0.7,
+            "crop_n_layers": 0,
+            "min_mask_region_area": 0,
+            "multimask_output": true
+          }
+        },
+        "sources": {
+          "amg": "SAM2AutomaticMaskGenerator grid",
+          "uem": "llr peaks in R",
+          "flowclas": "neg_log_p peaks in R",
+          "fisher": "E05 Fisher peaks in R"
+        },
+        "peaks": {
+          "n": 32,
+          "suppress_radius_px": 16,
+          "region": "E05 road reference R",
+          "multimask_output": true
+        },
+        "ranking": "mean E05 Fisher score inside mask (full frame, annotation-free)",
+        "nms_mask_iou": 0.7,
+        "nms_domain": "full frame",
+        "gt_iou_domain": "frozen-evaluator ROI",
+        "revision": "audit59-no-roi-before-selection",
+        "K": [
+          16,
+          32,
+          64
+        ],
+        "iou_thresholds": [
+          0.5,
+          0.25
+        ],
+        "gate": {
+          "K": 32,
+          "iou": 0.5,
+          "bin": "50_256",
+          "threshold": 0.5,
+          "rule": "coverage < threshold -> Tiny RGB detector P0 (Week 2), else P1"
+        }
+      },
+      "supersedes": "GATE-COV-LaF229 (ranking/NMS used the GT-derived ROI: audit #59 corr. 1)",
+      "note": "PREREG \u00a72.4 diagnostic gate; full-frame annotation-free ranking + NMS, ROI only for GT IoU; consumes no LaF config slot"
     }
   ]
 }
