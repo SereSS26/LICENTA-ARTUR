@@ -118,6 +118,7 @@ class Provenance:
     hashes_verified: bool                 # eval/ + manifests/ match manifests/immutable_hashes.json
     ckpt_sha256_by_name: dict[str, str] = field(default_factory=dict)
     hash_problems: tuple[str, ...] = ()
+    manifest_n_items: int | None = None   # items in the manifest file (audit #61 corr. 3: subset detection)
 
     def as_config(self) -> dict[str, Any]:
         cfg = asdict(self)
@@ -153,7 +154,19 @@ def collect_provenance(
         hashes_verified=bool(ok),
         ckpt_sha256_by_name=by_name,
         hash_problems=tuple(problems),
+        manifest_n_items=_manifest_n_items(manifest_path),
     )
+
+
+def _manifest_n_items(manifest_path: str | os.PathLike[str] | None) -> int | None:
+    if manifest_path is None:
+        return None
+    try:
+        mj = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    items = mj.get("items") if isinstance(mj, dict) else mj
+    return len(items) if isinstance(items, list) else None
 
 
 def auth_source() -> Literal["env", "netrc", "none"]:
@@ -557,8 +570,18 @@ class ForgeRun:
         if self._finalized:
             raise ContractError("finalize() called twice")
         nan_ok = set(allow_nan_keys)
+        # audit #61 corr. 3: a first-N / shard subset of a manifest is never reported as a complete evaluation. The
+        # manifest's own item count (provenance) decides, so a caller that forgets to declare the subset is still
+        # labelled: eval_complete=0, n_manifest_full, tags subset + incomplete-eval; refused outright at stage=final.
+        full = self.provenance.manifest_n_items
+        subset = full is not None and n_manifest != full
+        scope = {"eval_complete": int(not subset), "n_manifest_full": int(full if full is not None else n_manifest)}
         try:
             self.check_counts(n_evaluated, n_manifest)
+            if full is not None and n_manifest > full:
+                raise ContractError(f"n_manifest ({n_manifest}) > manifest items ({full})")
+            if subset and self.stage == "final":
+                raise ContractError(f"stage final on a subset ({n_manifest}/{full} manifest items)")
             if per_image is not None and len(per_image) != n_manifest:
                 raise ContractError(f"per_image table has {len(per_image)} rows, n_manifest={n_manifest}")
             clean = {k: _to_scalar(k, v, allow_nan=k in nan_ok) for k, v in metrics.items()}
@@ -579,7 +602,14 @@ class ForgeRun:
                 self._log_rich_eval_charts(clean, per_image, per_component)
             except Exception as exc:  # noqa: BLE001 - charts are additive; never fail a valid run
                 print(f"[roadobs.tracking] Warning: rich chart logging skipped: {exc}", file=sys.stderr, flush=True)
-        self.run.summary.update({**clean, "n_evaluated": n_evaluated, "n_manifest": n_manifest})
+        if subset:
+            self._tags += ["subset", "incomplete-eval"]
+            try:
+                self.run.tags = tuple(dict.fromkeys((*(self.run.tags or ()), "subset", "incomplete-eval")))
+                self.run.config.update({"eval_scope": f"subset_{n_manifest}_of_{full}"}, allow_val_change=True)
+            except Exception as exc:  # noqa: BLE001 - the summary keys below still carry the subset label
+                print(f"[roadobs.tracking] Warning: subset tag/config not set: {exc}", file=sys.stderr, flush=True)
+        self.run.summary.update({**clean, **scope, "n_evaluated": n_evaluated, "n_manifest": n_manifest})
         self._finalized = True
 
 
@@ -639,9 +669,45 @@ def run_smoke_test(
     return out
 
 
+def subset_contract_self_test() -> dict[str, bool]:
+    """Audit #61 corr. 3: finalize() labels / refuses a subset of the provenance manifest (mode=disabled, tmp dirs)."""
+    import dataclasses
+
+    from roadobs.governance import check_manifest_identity  # noqa: F401 - import check only
+
+    ok: dict[str, bool] = {}
+    with tempfile.TemporaryDirectory() as td:
+        man = Path(td) / "m.json"
+        man.write_text(json.dumps({"split": "X-explore", "items": [{"image_id": f"i{k}"} for k in range(5)]}))
+        prov = dataclasses.replace(collect_provenance(manifest_path=man), git_dirty=False, hashes_verified=True,
+                                   ckpt_sha256="0" * 64)
+        ok["n_items_recorded"] = prov.manifest_n_items == 5
+        met = {k: 0.5 for k in REQUIRED_EVAL_SUMMARY_KEYS}
+
+        def fin(stage: str, n: int) -> tuple[dict[str, Any], set[str]]:
+            with ForgeRun(stage=stage, task_id="subset-selftest", agent="claude", split="X-explore",  # type: ignore[arg-type]
+                          prereg_id="PREREG_V2", provenance=prov, mode="disabled", run_dir=Path(td) / stage) as r:
+                r.finalize(n_evaluated=n, n_manifest=n, metrics=met)
+                return {k: r.run.summary[k] for k in ("eval_complete", "n_manifest_full")}, set(r._tags)
+
+        summ, tags = fin("exp", 5)
+        ok["full_complete"] = summ == {"eval_complete": 1, "n_manifest_full": 5} and "subset" not in tags
+        summ, tags = fin("exp", 3)
+        ok["subset_labelled"] = (summ == {"eval_complete": 0, "n_manifest_full": 5}
+                                 and {"subset", "incomplete-eval"} <= tags)
+        for name, stage, n in (("subset_final_refused", "final", 3), ("over_count_refused", "exp", 6)):
+            try:
+                fin(stage, n)
+                ok[name] = False
+            except ContractError:
+                ok[name] = True
+    return ok
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="roadobs.tracking", description="CoreWeave Forge tracking helpers")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("subset-self-test", help="audit #61: subset scope contract (mode=disabled)")
     s = sub.add_parser("smoke", help="G0-06 Forge smoke test (scalar + artifact + tables)")
     s.add_argument("--mode", choices=("online", "offline", "disabled"), default=None)
     s.add_argument("--entity", default=None)
@@ -653,6 +719,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--manifest", default=None)
     args = ap.parse_args(argv)
 
+    if args.cmd == "subset-self-test":
+        res = subset_contract_self_test()
+        print(json.dumps({"subset_contract_self_test": "PASS" if all(res.values()) else "FAIL", **res}))
+        return 0 if all(res.values()) else 1
     if args.cmd == "smoke":
         res = run_smoke_test(mode=args.mode, entity=args.entity, project=args.project,
                              negative_probe=args.negative_probe, run_dir=args.run_dir)

@@ -31,12 +31,34 @@ FINAL_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "noknown", "fishyscape
 # audit #60 corr. 2: HOLDOUT = LaF-NoKnown + FS-LaF val (PREREG_V2 §1). Every FS-LaF alias is FINAL. Matched on the
 # separator-free form so "FS-LaF", "FS_LaF", "fs laf", "FSLaF", "FS-LostAndFound", "Fishyscapes-LaF" all collapse.
 FINAL_COMPACT: Final[tuple[str, ...]] = ("holdout", "noknown", "fishyscape", "fslaf", "fslostandfound", "fsval",
-                                         "fsstatic", "hold0ut")
+                                         "fsstatic", "hold0ut",
+                                         # audit #61 corr. 2: SOS spelled out ("Street Obstacle Sequences", any case /
+                                         # separator, singular or plural, "StreetObstacleSeq")
+                                         "streetobstacle", "obstaclesequence")
 FINAL_WORDS: Final[frozenset[str]] = frozenset({"fs", "sos"})  # whole tokens only (too short for substring match)
+REGISTERED_MANIFEST_DIR: Final[str] = "manifests"
+HASHES_REL: Final[str] = "manifests/immutable_hashes.json"
 
 
 class GovernanceError(RuntimeError):
     pass
+
+
+def _words(s: str) -> list[str]:
+    """Lower-case alnum tokens; runs of single-character tokens are joined ("S.O.S." / "s o s" / "S_O_S" -> "sos")."""
+    out: list[str] = []
+    run = ""
+    for w in (w for w in re.split(r"[^a-z0-9]+", s.lower()) if w):
+        if len(w) == 1:
+            run += w
+            continue
+        if run:
+            out.append(run)
+            run = ""
+        out.append(w)
+    if run:
+        out.append(run)
+    return out
 
 
 def is_final_text(text: str) -> bool:
@@ -44,9 +66,87 @@ def is_final_text(text: str) -> bool:
     s = str(text).lower()
     if any(t in s for t in FINAL_TOKENS):
         return True
-    words = [w for w in re.split(r"[^a-z0-9]+", s) if w]
+    words = _words(s)
     compact = "".join(words)
     return any(t in compact for t in FINAL_COMPACT) or any(w in FINAL_WORDS for w in words)
+
+
+def _final_paths_in(obj: Any, ws: Path) -> list[str]:
+    """Every string field of a manifest item that names (or, via symlinks, resolves into) a FINAL location."""
+    hits: list[str] = []
+    if isinstance(obj, dict):
+        for v in obj.values():
+            hits += _final_paths_in(v, ws)
+    elif isinstance(obj, list):
+        for v in obj:
+            hits += _final_paths_in(v, ws)
+    elif isinstance(obj, str):
+        if is_final_text(obj):
+            hits.append(obj)
+        elif "/" in obj:
+            p = Path(obj) if Path(obj).is_absolute() else ws / obj
+            try:
+                if p.exists() and is_final_text(str(p.resolve())):
+                    hits.append(f"{obj} -> {p.resolve()}")
+            except OSError:
+                pass
+    return hits
+
+
+def _registered_manifests(ws: Path) -> dict[str, str]:
+    d = json.loads((ws / HASHES_REL).read_text(encoding="utf-8"))
+    return {rel: sha for rel, sha in d["roots"]["manifests"]["files"].items()
+            if rel != HASHES_REL and rel.endswith(".json")}
+
+
+def check_manifest_identity(manifest_path: str | Path, split: str | None = None, ws: Path = WS) -> dict[str, Any]:
+    """Audit #61 corr. 2: verify WHAT is evaluated before the evaluation, not only the split label it claims.
+
+    Refuses (GovernanceError) when: the manifest path, its ``split`` / ``name`` / ``dataset`` or ANY item string
+    (image / label / base paths, incl. symlink targets) is FINAL under any alias; a manifest under ``manifests/`` whose
+    SHA-256 differs from ``manifests/immutable_hashes.json``; a split name owned by a registered manifest that is
+    claimed by another file (spoofed identity); a CONFIRM split whose manifest is not registered; ``split`` given but
+    different from the manifest's own ``split``.
+    """
+    import hashlib as _h
+
+    mp = Path(manifest_path)
+    mp = mp if mp.is_absolute() else ws / mp
+    raw = mp.read_bytes()
+    sha = _h.sha256(raw).hexdigest()
+    mj = json.loads(raw)
+    if not isinstance(mj, dict) or not isinstance(mj.get("items"), list):
+        raise GovernanceError(f"{mp}: not a roadobs manifest (dict with 'items')")
+    msplit = str(mj.get("split", ""))
+    if split is not None and split != msplit:
+        raise GovernanceError(f"split {split!r} != manifest split {msplit!r} ({mp.name})")
+    named = [str(mp), str(mp.resolve()), msplit, *(str(mj[k]) for k in ("name", "dataset") if mj.get(k))]
+    bad = [t for t in named if is_final_text(t)] + _final_paths_in(mj["items"], ws)[:5]
+    if bad:
+        raise GovernanceError(f"{mp.name}: FINAL (HOLDOUT/SOS) content refused: {bad[:5]}")
+    try:
+        rel = mp.resolve().relative_to(ws.resolve()).as_posix()
+    except ValueError:
+        rel = str(mp)
+    reg = _registered_manifests(ws)
+    by_split: dict[str, str] = {}
+    for r in reg:
+        try:
+            by_split[str(json.loads((ws / r).read_text(encoding="utf-8")).get("split"))] = r
+        except (OSError, ValueError):
+            continue
+    registered = rel in reg
+    if rel.startswith(f"{REGISTERED_MANIFEST_DIR}/") and not registered:
+        raise GovernanceError(f"{rel}: manifest under manifests/ is not in {HASHES_REL} (unregistered identity)")
+    if registered and reg[rel] != sha:
+        raise GovernanceError(f"{rel}: SHA-256 {sha[:12]} != registered {reg[rel][:12]} (manifest modified)")
+    if msplit in by_split and by_split[msplit] != rel:
+        raise GovernanceError(f"split {msplit!r} belongs to {by_split[msplit]}; {rel} claims it (spoofed identity)")
+    tier = tier_of(msplit)
+    if tier == "CONFIRM" and not registered:
+        raise GovernanceError(f"{msplit} is CONFIRM but {rel} is not a registered manifest")
+    return {"manifest": rel, "manifest_sha256": sha, "manifest_registered": registered,
+            "manifest_n_items": len(mj["items"]), "manifest_split": msplit, "manifest_tier": tier}
 
 
 def tier_of(split: str) -> str:
@@ -106,14 +206,20 @@ def check_budgets(reg: dict[str, Any]) -> dict[str, int]:
             "select_decisions_used": n_sel, "select_decisions_max": MAX_SELECT_DECISIONS}
 
 
-def require_registered(split: str, config: dict[str, Any], ws: Path = WS) -> dict[str, Any]:
-    """EXPLORE -> no-op record; CONFIRM -> the committed registry must contain this exact (split, config hash)."""
+def require_registered(split: str, config: dict[str, Any], ws: Path = WS,
+                       manifest_path: str | Path | None = None) -> dict[str, Any]:
+    """EXPLORE -> no-op record; CONFIRM -> the committed registry must contain this exact (split, config hash).
+
+    With ``manifest_path`` the manifest identity (SHA-256 vs ``immutable_hashes.json``, FINAL item paths, split-name
+    ownership) is verified first (audit #61 corr. 2) and recorded in the returned governance record.
+    """
     tier = tier_of(split)
     h = config_sha256(config)
     if tier == "FINAL":
         raise GovernanceError(f"{split}: FINAL tier (HOLDOUT/SOS) is sealed until V2_FINAL_FREEZE")
+    ident = check_manifest_identity(manifest_path, split, ws) if manifest_path is not None else {}
     if tier == "EXPLORE":
-        return {"tier": tier, "config_sha256": h, "registered": False}
+        return {"tier": tier, "config_sha256": h, "registered": False, **ident}
     reg, commit = load_registry_at_head(ws)
     budgets = check_budgets(reg)
     hits = [e for e in reg["entries"] if e["split"] == split and e["config_sha256"] == h]
@@ -124,7 +230,7 @@ def require_registered(split: str, config: dict[str, Any], ws: Path = WS) -> dic
     if not e.get("prospective", False):
         raise GovernanceError(f"registry entry {e['id']} is retro-registered (prospective=false): cannot be re-run")
     return {"tier": tier, "config_sha256": h, "registered": True, "registry_entry": e["id"],
-            "registry_commit": commit, **budgets}
+            "registry_commit": commit, **budgets, **ident}
 
 
 def _self_test() -> int:
@@ -158,6 +264,86 @@ def _self_test() -> int:
         if isinstance(_sp, str) and "laf" in _sp.lower() and tier_of(_sp) == "EXPLORE":
             ok[f"manifest_laf_not_explore:{_m.name}"] = False
     ok["laf1030_confirm"] = tier_of("LaF-trainValid-1030") == "CONFIRM" and tier_of("LaF-train-valid-1030") == "CONFIRM"
+    # audit #61 corr. 2: SOS spelled out / dotted / spaced (both were EXPLORE before)
+    sos_aliases = ("Street Obstacle Sequences", "street_obstacle_sequences", "StreetObstacleSequences",
+                   "street-obstacle-seq", "Street Obstacle Sequence", "S.O.S.", "S.O.S", "s o s", "S-O-S", "S_O_S",
+                   "data/S.O.S/frame.png", "SOS", "sos_test", "data/SOS_SEALED.tar.age")
+    ok["sos_aliases_final"] = all(tier_of(a) == "FINAL" for a in sos_aliases)
+    ok["sos_cache_refused"] = True
+    try:
+        from roadobs.cache_io import CachePolicyError, check_split_allowed
+        for a in sos_aliases:
+            try:
+                check_split_allowed(a)
+                ok["sos_cache_refused"] = False
+            except CachePolicyError:
+                pass
+    except ImportError:
+        ok["sos_cache_refused"] = False
+    ok["no_false_final"] = not any(is_final_text(t) for t in (
+        "RA-classic-60", "DEV-synth-v1", "TRAIN-CAL-v1", "LaF-train-G2-stride5-229", "SMIYC-OT-val-30",
+        "frankfurt_000000_000294_dsv1", "data/Cityscapes/leftImg8bit/train/strasbourg/x.png", "a_b", "x/y"))
+    # manifest identity on the real workspace: every registered manifest + the TRAIN-CAL manifest pass
+    real = [*sorted(_registered_manifests(WS)), "results/v2/train_cal_v1.manifest.json"]
+    for rel in real:
+        if not (WS / rel).is_file() or not isinstance(json.loads((WS / rel).read_text(encoding="utf-8")).get("items"),
+                                                      list):
+            continue  # local_archives / third_party_pins: registered, but not evaluation manifests
+        try:
+            idn = check_manifest_identity(rel)
+            ok[f"identity_ok:{Path(rel).name}"] = idn["manifest_registered"] == rel.startswith("manifests/")
+        except GovernanceError as e:
+            print(f"identity FAIL {rel}: {e}")
+            ok[f"identity_ok:{Path(rel).name}"] = False
+    with tempfile.TemporaryDirectory() as td:
+        tw = Path(td)
+        (tw / "manifests").mkdir()
+        (tw / "data/ok").mkdir(parents=True)
+        (tw / "data/SOS_x").mkdir(parents=True)
+        (tw / "data/ok/a.png").write_bytes(b"a")
+        (tw / "data/SOS_x/b.png").write_bytes(b"b")
+        (tw / "data/ok/link.png").symlink_to(tw / "data/SOS_x/b.png")
+
+        def man(rel: str, split: str, img: str) -> str:
+            (tw / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tw / rel).write_text(json.dumps({"split": split, "items": [{"image": img, "image_id": "a"}]}))
+            return rel
+
+        reg_rel = man("manifests/dev.json", "DEV-synth-v1", "data/ok/a.png")
+        laf_rel = man("manifests/laf.json", LAF_229, "data/ok/a.png")
+        (tw / HASHES_REL).write_text(json.dumps({"roots": {"manifests": {"files": {
+            reg_rel: hashlib.sha256((tw / reg_rel).read_bytes()).hexdigest(),
+            laf_rel: hashlib.sha256((tw / laf_rel).read_bytes()).hexdigest()}}}}))
+
+        def refused_id(rel: str, split: str | None = None) -> bool:
+            try:
+                check_manifest_identity(rel, split, tw)
+            except GovernanceError:
+                return True
+            return False
+
+        ok["id_registered_ok"] = check_manifest_identity(reg_rel, "DEV-synth-v1", tw)["manifest_registered"]
+        ok["id_confirm_registered_ok"] = check_manifest_identity(laf_rel, ws=tw)["manifest_tier"] == "CONFIRM"
+        ok["id_split_mismatch_refused"] = refused_id(reg_rel, "RA-classic-60")
+        ok["id_final_item_refused"] = refused_id(man("tmp/m1.json", "X-explore", "data/SOS_x/b.png"))
+        try:  # the score cache refuses the same manifest by its item paths (innocent split name)
+            from roadobs.cache_io import CachePolicyError as _CPE, check_split_allowed as _csa
+            try:
+                _csa("X-explore", tw / "tmp/m1.json")
+                ok["cache_final_item_refused"] = False
+            except _CPE:
+                ok["cache_final_item_refused"] = True
+        except ImportError:
+            ok["cache_final_item_refused"] = False
+        ok["id_symlink_final_refused"] = refused_id(man("tmp/m2.json", "X-explore", "data/ok/link.png"))
+        ok["id_sos_split_refused"] = refused_id(man("tmp/m3.json", "Street Obstacle Sequences", "data/ok/a.png"))
+        ok["id_spoofed_split_refused"] = refused_id(man("tmp/m4.json", "DEV-synth-v1", "data/ok/a.png"))
+        ok["id_confirm_unregistered_refused"] = refused_id(man("tmp/m5.json", "LaF-other-12", "data/ok/a.png"))
+        ok["id_unregistered_in_manifests_refused"] = refused_id(man("manifests/new.json", "X-new", "data/ok/a.png"))
+        ok["id_explore_tmp_ok"] = not check_manifest_identity(man("tmp/m6.json", "X-explore", "data/ok/a.png"),
+                                                              ws=tw)["manifest_registered"]
+        (tw / reg_rel).write_text(json.dumps({"split": "DEV-synth-v1", "items": []}) + " ")
+        ok["id_modified_refused"] = refused_id(reg_rel)
     cfg = {"experiment_id": "E05", "x": 1}
     h = config_sha256(cfg)
     ok["hash_order_invariant"] = h == config_sha256({"x": 1, "experiment_id": "E05"})

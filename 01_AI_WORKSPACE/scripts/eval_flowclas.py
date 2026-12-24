@@ -63,7 +63,8 @@ def _worker_run(args: argparse.Namespace) -> int:
     split_name = raw["split"]
     manifest_sha = sha256_file(manifest_path)
     # audit #59: FINAL refused, CONFIRM (LaF / SMIYC) only with a prospective registry entry committed at HEAD
-    gov = require_registered(split_name, governance_config(split_name, args))
+    gov = require_registered(split_name, governance_config(split_name, args),
+                             manifest_path=manifest_path)  # audit #61 corr. 2: manifest SHA + FINAL items first
     print(f"[eval_flowclas] governance: {json.dumps(gov, sort_keys=True)}", flush=True)
 
     git_sha, git_dirty = git_state(WS)
@@ -199,6 +200,7 @@ def _worker_run(args: argparse.Namespace) -> int:
         "manifest_sha256": manifest_sha,
         "n_evaluated": p_raw["n_evaluated"],
         "n_manifest": p_raw["n_manifest"],
+        "n_manifest_full": len(raw["items"]),  # audit #61 corr. 3: subset scope travels with the JSON
         "limit": args.limit,
         "use_sam": args.use_sam,
         "git_sha": git_sha,
@@ -266,6 +268,8 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
 
     block = data[variant_key]
     assert block is not None
+    if "manifest" in data and _ws_path(Path(data["manifest"])).resolve() != _ws_path(args.manifest).resolve():
+        raise SystemExit(f"--manifest {args.manifest} != worker manifest {data['manifest']} (audit #61 corr. 3)")
     metrics = dict(block["metrics"])
     allow_nan = set(block.get("allow_nan_keys", ()))
     if variant_key == "raw" and "raw_lat_p50_ms" in data:
@@ -321,6 +325,8 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         f"variant:{variant_key}",
         "v2:plan",
         *tier_tags(data["split"]),
+        *(("subset", "parity-only") if data.get("limit") is not None
+          and data["n_manifest"] != data.get("n_manifest_full", data["n_manifest"]) else ()),
         *(("latency-includes-sam",) if lat_scope == "end_to_end_incl_sam" and variant_key == "raw" else ()),
     )
     with ForgeRun(

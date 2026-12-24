@@ -127,7 +127,8 @@ def run_offline_worker(
 
     from roadobs.governance import require_registered  # FINAL refused; CONFIRM needs a prospective entry at HEAD
     gov = require_registered(raw_manifest["split"], governance_config(raw_manifest["split"], track, max_frames,
-                                                                      precision, msda, window_batch, attn))
+                                                                      precision, msda, window_batch, attn),
+                             manifest_path=manifest_path)  # audit #61 corr. 2: manifest SHA + FINAL items first
     print(f"[eval_uem_dd] governance: {json.dumps(gov, sort_keys=True)}", flush=True)
 
     # Load model with full provenance & PEP 578 offline guard
@@ -230,6 +231,7 @@ def run_offline_worker(
         "manifest": str(manifest_path.relative_to(WS)),
         "n_evaluated": payload["n_evaluated"],
         "n_manifest": payload["n_manifest"],
+        "n_manifest_full": len(raw_manifest["items"]),  # audit #61 corr. 3: subset scope travels with the JSON
         "metrics": metrics,
         "per_image": per_image,
         "per_component": payload["per_component"],
@@ -328,6 +330,12 @@ def main() -> int:
     if args.upload_only is not None:
         out_json = args.upload_only if args.upload_only.is_absolute() else (WS / args.upload_only)
         data = json.loads(out_json.read_text(encoding="utf-8"))
+        # audit #61 corr. 3: the subset scope comes from the worker JSON, never from (forgettable) CLI flags
+        if args.max_frames is not None and args.max_frames != data.get("max_frames"):
+            raise SystemExit(f"--max-frames {args.max_frames} != worker max_frames {data.get('max_frames')}")
+        args.max_frames = data.get("max_frames")
+        if (WS / data["manifest"]).resolve() != manifest_path.resolve():
+            raise SystemExit(f"--manifest {manifest_path} != worker manifest {data['manifest']}")
         if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
             _wait_clean_tree(args.clean_wait_min)
         prov = _collect_prov()
@@ -360,6 +368,8 @@ def main() -> int:
                                    f"precision:{data.get('precision', 'fp32')}", "model:uem_dd",
                                    f"window_batch:{data.get('window_batch', 0)}", f"attn:{data.get('attn', 'naive')}",
                                    "parity-only" if args.max_frames is not None else None,
+                                   "subset" if data["n_manifest"] != data.get("n_manifest_full", data["n_manifest"])
+                                   else None,
                                    *tier_tags(data["split"])) if t),
         ) as run:
             run.finalize(

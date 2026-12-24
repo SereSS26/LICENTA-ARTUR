@@ -69,6 +69,9 @@ def check_split_allowed(split: str, manifest_path: str | Path | None = None) -> 
             except (OSError, ValueError):
                 mj = {}
             targets += [str(mj.get(k)) for k in ("split", "name", "dataset") if isinstance(mj, dict) and mj.get(k)]
+            if isinstance(mj, dict) and isinstance(mj.get("items"), list):  # audit #61 corr. 2: item paths too
+                from roadobs.governance import WS as _WS, _final_paths_in
+                targets += _final_paths_in(mj["items"], _WS)[:5]
     for text in targets:
         low = text.lower()
         hit = next((tok for tok in FORBIDDEN_TOKENS if tok in low), None)
