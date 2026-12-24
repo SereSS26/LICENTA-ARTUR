@@ -42,6 +42,16 @@ PROVENANCE_V3: frozenset[str] = frozenset({"NEG-V2-03-uem-devsynth60-bf16-msdaco
                                            "NEG-V2-08-k-abab-uem-tf32-wb9-devsynth200"})
 ABAB_TIMEOUT_GLOB = "P0-20261224T073423Z-claude-V2-08-k-abab-uem-tf32-wb9-devsynth200.result.json"
 ABAB_RETRY_RUN = "usa48px5"  # r2 (timeout 300 min) finished: 2.115x p50 / 2.112x p95
+# audit #62 corr. 4: the 200 frames were PLANNED, not proven processed. The pre-DEC-009 worker printed no per-pair
+# progress, so how many pairs ran before SIGTERM is unknown (-1); upper-bound estimate only, never a scored count.
+ABAB_TIMEOUT_SCOPE: dict[str, Any] = {
+    "failed_n_frames_scored": -1, "failed_n_frames_planned": 200, "failed_n_frames_proven": 0,
+    "failed_n_timed_pairs_upper_estimate": 94,
+    "failed_frames_scope": ("ABAB protocol PLANNED over the first 200 of 484 DEV-synth frames (first 30 = warm-up); "
+                            "killed by the 90-min queue timeout before the summary; the worker logged no per-pair "
+                            "progress, so the number of pairs processed is unknown (no frame result kept). Upper "
+                            "estimate <= ~94 timed pairs = 5402 s / (29.6 + 14.0) s per pair - 30 warm-up, ignoring "
+                            "model load")}
 
 
 def _cmd_arg(cmd: list[str], flag: str) -> str | None:
@@ -148,8 +158,7 @@ def records(ws: Path = WS) -> list[dict[str, Any]]:
                            "failed_evidence": str(log.relative_to(ws)), "failed_evidence_sha256": _sha(log),
                            "failed_retry_run": ABAB_RETRY_RUN, "failed_supersedes_run": None,
                            **frame_scope(ws, "manifests/dev_synth_v1.json", 200),
-                           "failed_frames_scope": "ABAB protocol over the first 200 of 484 DEV-synth frames (first 30 "
-                                                  "= warm-up); killed before the summary, no frame result kept"}})
+                           **ABAB_TIMEOUT_SCOPE}})
     return out
 
 
@@ -200,7 +209,9 @@ def _self_test() -> int:
           "ra60_scope_full": by["NEG-V2-03-uem-ra60-bf16-msda32"]["config"]["failed_n_frames_scored"] == 60
           and by["NEG-V2-03-uem-ra60-bf16-msda32"]["config"]["failed_n_manifest_full"] == 60,
           "no_whole_manifest_claim": all("all manifest frames" not in str(r["config"]) for r in recs),
-          "abab_timeout": abab["config"]["failed_timeout_min"] == 90.0 and abab["config"]["failed_n_frames_scored"] == 200,
+          "abab_timeout": abab["config"]["failed_timeout_min"] == 90.0 and (abab["config"]["failed_n_frames_planned"] == 200
+                           and abab["config"]["failed_n_frames_scored"] == -1
+                           and abab["config"]["failed_n_frames_proven"] == 0),
           "ckpts_exist": all(p.is_file() for p in uem_ckpts().values())}
     with tempfile.TemporaryDirectory() as td:
         ok["upload_path_disabled"] = all(report(r, "disabled", Path(td)) is not None for r in (oom, abab, dsv[0]))

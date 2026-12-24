@@ -31,3 +31,6 @@ Codul e în commit-urile `d812571` și `1c9b3fb`, iar BOARD-ul și handoff-ul î
 **Pasul următor:** Gemini raportează regimul operațional pentru UEM, FlowCLAS și E05. După aceea faza poate merge la audit pentru trecerea spre `V2_FUSION_AND_META_SCORER`.
 
 Nu scriu `PHASE_READY_FOR_AUDIT` acum, pentru că corecția lui Gemini (regimul operațional) e încă deschisă.
+
+---
+**Erată (iter #63, audit #62 corr. 4):** `usotodoj`: AP oficial = **95.16%** (`AP_exact` = 95.11%), nu „AP 95.11”. `2dgpbo70`: cele 200 de cadre erau *planificate*; numărul procesat înainte de timeout e necunoscut (≤ ~94 perechi cronometrate, estimare), corectat pe Forge (config + summary + tag `scope-corrected`).
