@@ -657,7 +657,8 @@ def main() -> int:
     ap.add_argument("--cache-tag", default=None)
     ap.add_argument("--exact-pixel", action="store_true")
     ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--agent", default="gemini")
+    ap.add_argument("--agent", default=None, help="default: the agent token of the queue job id (ROADOBS_JOB_ID), "
+                    "else gemini (iter #64: d35tvnws / nzl4isfl were a claude job labelled gemini)")
     ap.add_argument("--stage", default="exp", choices=("smoke", "debug", "exp"))
     ap.add_argument("--prereg-id", default="PREREG_V2")
     ap.add_argument("--group", default="V2-01-baselines")
@@ -669,6 +670,9 @@ def main() -> int:
                     help="stage=exp Forge upload waits up to N min for a clean git tree (the council dirties "
                          "coord/ mid-cycle and commits at cycle end); results JSON is already on disk")
     args = ap.parse_args()
+    if args.agent is None:
+        m_job = re.match(r"P\d-\d{8}T\d{6}Z-([a-z0-9]+)-", os.environ.get("ROADOBS_JOB_ID", ""))
+        args.agent = m_job.group(1) if m_job else "gemini"
 
     if args.self_test:
         return _self_test()
