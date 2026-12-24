@@ -303,92 +303,180 @@ def main() -> int:
             window_batch=args.window_batch, attn=args.attn,
         )
 
-    if args.upload_only is not None:
-        out_json = args.upload_only if args.upload_only.is_absolute() else (WS / args.upload_only)
-    else:
-        # Driver mode: run offline inference child, then upload online to CoreWeave Forge
-        out_json = WS / "results" / args.stage / f"{args.task_id}.json"
-        cmd = [
-            sys.executable, "-B", str(Path(__file__).resolve()),
-            "--manifest", str(manifest_path),
-            "--track", args.track,
-            "--task-id", args.task_id,
-            "--worker-out", str(out_json),
-        ]
-        if args.max_frames is not None:
-            cmd.extend(["--max-frames", str(args.max_frames)])
-        if args.no_exact_pixel_metrics:
-            cmd.append("--no-exact-pixel-metrics")
-        cmd += ["--precision", args.precision, "--msda", args.msda,
-                "--window-batch", str(args.window_batch), "--attn", args.attn]
-        if args.save_cache:
-            cmd.append("--save-cache")
-        if args.cache_tag:
-            cmd += ["--cache-tag", args.cache_tag]
-        print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
-        proc = subprocess.run(cmd, cwd=str(WS))
-        if proc.returncode != 0:
-            raise SystemExit(proc.returncode)
-
-    data = json.loads(out_json.read_text(encoding="utf-8"))
-    if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
-        _wait_clean_tree(args.clean_wait_min)
-    allow_nan = set(data.get("allow_nan_keys", ()))
-    # Derive undefined recall_bin_* keys for empty bins (n_comp_bin_* == 0) if absent
-    for k, v in data["metrics"].items():
-        if k.startswith("n_comp_bin_") and v == 0:
-            allow_nan.add("recall_bin_" + k[len("n_comp_bin_"):])
+    import re
     from roadobs.governance import tier_tags
     from roadobs.inference.uem_dd import CKPT_DIR, DINO_PTH
     from roadobs.tracking import ForgeRun, collect_provenance
 
-    prov = collect_provenance(
-        ckpt_paths={
-            "d_d": CKPT_DIR / "d_d.ckpt",
-            "linear_segmentor": CKPT_DIR / "linear-segmentor.ckpt",
-            "dinov2_vitb14_reg4": DINO_PTH,
-        },
-        manifest_path=manifest_path,
+    def _collect_prov() -> Any:
+        return collect_provenance(
+            ckpt_paths={
+                "d_d": CKPT_DIR / "d_d.ckpt",
+                "linear_segmentor": CKPT_DIR / "linear-segmentor.ckpt",
+                "dinov2_vitb14_reg4": DINO_PTH,
+            },
+            manifest_path=manifest_path,
+        )
+
+    def _derive_allow_nan(data_obj: dict[str, Any]) -> set[str]:
+        allow = set(data_obj.get("allow_nan_keys", ()))
+        for k, v in data_obj["metrics"].items():
+            if k.startswith("n_comp_bin_") and v == 0:
+                allow.add("recall_bin_" + k[len("n_comp_bin_"):])
+        return allow
+
+    if args.upload_only is not None:
+        out_json = args.upload_only if args.upload_only.is_absolute() else (WS / args.upload_only)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
+            _wait_clean_tree(args.clean_wait_min)
+        prov = _collect_prov()
+        cfg = {
+            "model": "UEM-D-D",
+            "precision": data.get("precision", "fp32"),
+            "cache_meta": data.get("cache_meta"),
+            "worker_git_sha": data.get("git_sha"),
+            "worker_git_dirty": data.get("git_dirty"),
+            "queue_job": data.get("queue_job"),
+            "track": args.track,
+            "window": [518, 1036],
+            "stride": [140, 140],
+            "max_frames": args.max_frames,
+            "subset": f"first_{args.max_frames}_of_manifest" if args.max_frames is not None else "full",
+            "msda": data.get("msda"),
+            "window_batch": data.get("window_batch", 0),
+            "attn": data.get("attn", "naive"),
+        }
+        with ForgeRun(
+            stage=args.stage,
+            task_id=args.task_id,
+            agent=args.agent,
+            split=data["split"],
+            prereg_id=args.prereg_id,
+            provenance=prov,
+            config=cfg,
+            mode=args.mode,
+            tags=tuple(t for t in (f"group:{args.group}" if args.group else None,
+                                   f"precision:{data.get('precision', 'fp32')}", "model:uem_dd",
+                                   f"window_batch:{data.get('window_batch', 0)}", f"attn:{data.get('attn', 'naive')}",
+                                   "parity-only" if args.max_frames is not None else None,
+                                   *tier_tags(data["split"])) if t),
+        ) as run:
+            run.finalize(
+                n_evaluated=data["n_evaluated"],
+                n_manifest=data["n_manifest"],
+                metrics=data["metrics"],
+                per_image=data["per_image"],
+                per_component=data["per_component"],
+                allow_nan_keys=_derive_allow_nan(data),
+            )
+            print(f"[eval_uem_dd] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
+        return 0
+
+    # Driver mode (DEC-009): open ForgeRun live while air-gapped GPU worker runs so W&B captures
+    # real-time System GPU telemetry (Process GPU Memory/Util via stats_pid=proc.pid) + live progress curves.
+    if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
+        _wait_clean_tree(args.clean_wait_min)
+    manifest_meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+    split_name = str(manifest_meta["split"])
+    prov = _collect_prov()
+
+    out_json = WS / "results" / args.stage / f"{args.task_id}.json"
+    cmd = [
+        sys.executable, "-B", str(Path(__file__).resolve()),
+        "--manifest", str(manifest_path),
+        "--track", args.track,
+        "--task-id", args.task_id,
+        "--worker-out", str(out_json),
+    ]
+    if args.max_frames is not None:
+        cmd.extend(["--max-frames", str(args.max_frames)])
+    if args.no_exact_pixel_metrics:
+        cmd.append("--no-exact-pixel-metrics")
+    cmd += ["--precision", args.precision, "--msda", args.msda,
+            "--window-batch", str(args.window_batch), "--attn", args.attn]
+    if args.save_cache:
+        cmd.append("--save-cache")
+    if args.cache_tag:
+        cmd += ["--cache-tag", args.cache_tag]
+
+    print(f"[eval_uem_dd] Running air-gapped GPU worker -> {out_json}", flush=True)
+    proc = subprocess.Popen(
+        cmd, cwd=str(WS), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
     )
     cfg = {
         "model": "UEM-D-D",
-        "precision": data.get("precision", "fp32"),
-        "cache_meta": data.get("cache_meta"),
-        "worker_git_sha": data.get("git_sha"),
-        "worker_git_dirty": data.get("git_dirty"),
-        "queue_job": data.get("queue_job"),
+        "precision": args.precision,
+        "save_cache": bool(args.save_cache),
+        "cache_tag": args.cache_tag,
         "track": args.track,
         "window": [518, 1036],
         "stride": [140, 140],
         "max_frames": args.max_frames,
-        # audit #57 non-blocking: a --max-frames subset logs n_manifest=N against the full manifest's sha -> parity-only
         "subset": f"first_{args.max_frames}_of_manifest" if args.max_frames is not None else "full",
-        "msda": data.get("msda"),
-        "window_batch": data.get("window_batch", 0),
-        "attn": data.get("attn", "naive"),
+        "msda": args.msda,
+        "window_batch": args.window_batch,
+        "attn": args.attn,
     }
+    prog_re = re.compile(r"\[eval_uem_dd\]\s+(\d+)/(\d+)\s+done\s+\(last=([0-9.]+)\s+ms,\s+wins=(\d+)\)")
+
     with ForgeRun(
         stage=args.stage,
         task_id=args.task_id,
         agent=args.agent,
-        split=data["split"],
+        split=split_name,
         prereg_id=args.prereg_id,
         provenance=prov,
         config=cfg,
         mode=args.mode,
         tags=tuple(t for t in (f"group:{args.group}" if args.group else None,
-                               f"precision:{data.get('precision', 'fp32')}", "model:uem_dd",
-                               f"window_batch:{data.get('window_batch', 0)}", f"attn:{data.get('attn', 'naive')}",
+                               f"precision:{args.precision}", "model:uem_dd",
+                               f"window_batch:{args.window_batch}", f"attn:{args.attn}",
                                "parity-only" if args.max_frames is not None else None,
-                               *tier_tags(data["split"])) if t),
+                               *tier_tags(split_name)) if t),
+        stats_pid=proc.pid,
+        stats_sampling_interval=5.0,
     ) as run:
+        if args.mode != "disabled":
+            try:
+                run.run.define_metric("live/frames_done")
+                run.run.define_metric("live/*", step_metric="live/frames_done")
+            except Exception:
+                pass
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            m = prog_re.search(line)
+            if m and args.mode != "disabled":
+                done_i, total_i = int(m.group(1)), int(m.group(2))
+                last_ms_f, wins_i = float(m.group(3)), int(m.group(4))
+                run.log({
+                    "live/frames_done": done_i,
+                    "live/progress_pct": round(100.0 * done_i / max(total_i, 1), 2),
+                    "live/last_ms": last_ms_f,
+                    "live/n_windows": wins_i,
+                })
+        rc = proc.wait()
+        if rc != 0:
+            raise RuntimeError(f"eval_uem_dd worker exited with code {rc}")
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        try:
+            run.run.config.update({
+                "cache_meta": data.get("cache_meta"),
+                "worker_git_sha": data.get("git_sha"),
+                "worker_git_dirty": data.get("git_dirty"),
+                "queue_job": data.get("queue_job"),
+                "msda": data.get("msda"),
+            }, allow_val_change=True)
+        except Exception:
+            pass
         run.finalize(
             n_evaluated=data["n_evaluated"],
             n_manifest=data["n_manifest"],
             metrics=data["metrics"],
             per_image=data["per_image"],
             per_component=data["per_component"],
-            allow_nan_keys=allow_nan,
+            allow_nan_keys=_derive_allow_nan(data),
         )
         print(f"[eval_uem_dd] Logged to Forge: run_id={run.run_id} url={run.url}", flush=True)
     return 0

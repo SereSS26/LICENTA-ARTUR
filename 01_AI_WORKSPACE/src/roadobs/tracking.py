@@ -239,6 +239,8 @@ class ForgeRun:
         project: str | None = None,
         mode: Literal["online", "offline", "disabled"] | None = None,
         run_dir: str | os.PathLike[str] | None = None,
+        stats_pid: int | None = None,
+        stats_sampling_interval: float | None = 5.0,
     ) -> None:
         if stage not in STAGES:
             raise ContractError(f"unknown stage {stage!r}; expected one of {sorted(STAGES)}")
@@ -267,6 +269,8 @@ class ForgeRun:
         self.run_dir = Path(run_dir) if run_dir is not None else WORKSPACE_ROOT / "results"
         self._user_config = dict(config or {})
         self._tags = [f"agent:{agent}", f"split:{split}", f"stage:{stage}", f"prereg:{prereg_id}", *tags]
+        self.stats_pid = stats_pid
+        self.stats_sampling_interval = stats_sampling_interval
         self._run: Any = None
         self._finalized = False
         self._negative = False
@@ -290,10 +294,18 @@ class ForgeRun:
         if clash:
             raise ContractError(f"user config may not override contract keys: {sorted(clash)}")
         config.update(self._user_config)
+        settings_kwargs: dict[str, Any] = {}
+        if self.mode != "disabled":
+            if self.stats_sampling_interval is not None:
+                settings_kwargs["x_stats_sampling_interval"] = float(self.stats_sampling_interval)
+            if self.stats_pid is not None:
+                settings_kwargs["x_stats_pid"] = int(self.stats_pid)
+        settings = wandb.Settings(**settings_kwargs) if settings_kwargs else None
         self._run = wandb.init(
             entity=self.entity, project=self.project, job_type=self.stage, group=self.prereg_id,
             name=f"{self.agent}-{self.task_id}-{self.provenance.git_sha[:7]}-s{self.seed}",
             tags=self._tags, config=config, mode=self.mode, dir=str(self.run_dir),
+            settings=settings,
         )
         return self
 
@@ -380,6 +392,156 @@ class ForgeRun:
         if n_evaluated != n_manifest:
             raise ContractError(f"n_evaluated ({n_evaluated}) != n_manifest ({n_manifest}): skipped images")
 
+    def _log_rich_eval_charts(
+        self,
+        clean: Mapping[str, Any],
+        per_image: Sequence[Mapping[str, Any]] | None,
+        per_component: Sequence[Mapping[str, Any]] | None,
+    ) -> None:
+        """Emit rich W&B charts (scalars, bar charts, frame curves, scatters, histograms) safely (DEC-009)."""
+        if self.mode == "disabled":
+            return
+        import wandb
+
+        def _is_finite(val: Any) -> bool:
+            return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+        # 1. Log all finite scalar metrics so W&B populates comparison chart cards
+        finite_scalars = {f"metrics/{k}": float(v) for k, v in clean.items() if _is_finite(v)}
+        top_scalars = {k: float(v) for k, v in clean.items() if _is_finite(v)}
+        if top_scalars:
+            self.run.log({**top_scalars, **finite_scalars})
+
+        # 2. Custom bar charts for obstacle size bins & IoU thresholds
+        bin_order = [
+            ("lt50", "<50 px"),
+            ("50_256", "50-256 px"),
+            ("256_1024", "256-1024 px"),
+            ("1024_4096", "1024-4096 px"),
+            ("4096_inf", "4096+ px"),
+        ]
+        recall_rows = [
+            [label, float(clean[f"recall_bin_{key}"])]
+            for key, label in bin_order
+            if f"recall_bin_{key}" in clean and _is_finite(clean[f"recall_bin_{key}"])
+        ]
+        if recall_rows:
+            tbl = wandb.Table(columns=["size_bin", "recall"], data=recall_rows)
+            self.run.log({"charts/recall_by_size_bin": wandb.plot.bar(tbl, "size_bin", "recall", title="Recall by Obstacle Size Bin")})
+
+        count_rows = [
+            [label, int(clean[f"n_comp_bin_{key}"])]
+            for key, label in bin_order
+            if f"n_comp_bin_{key}" in clean and _is_finite(clean[f"n_comp_bin_{key}"])
+        ]
+        if count_rows:
+            tbl = wandb.Table(columns=["size_bin", "n_components"], data=count_rows)
+            self.run.log({"charts/components_by_size_bin": wandb.plot.bar(tbl, "size_bin", "n_components", title="GT Obstacles by Size Bin")})
+
+        f1_rows = [
+            [label, float(clean[k])]
+            for k, label in (("f1_25", "F1@25"), ("f1_50", "F1@50"), ("f1_75", "F1@75"), ("f1_mean", "F1_mean"))
+            if k in clean and _is_finite(clean[k])
+        ]
+        if f1_rows:
+            tbl = wandb.Table(columns=["threshold", "f1"], data=f1_rows)
+            self.run.log({"charts/f1_by_iou_threshold": wandb.plot.bar(tbl, "threshold", "f1", title="Component F1 by IoU Threshold")})
+
+        det_rows = [
+            [label, float(clean[k])]
+            for k, label in (("tp_50", "TP@50"), ("fp_50", "FP@50"), ("fn_50", "FN@50"))
+            if k in clean and _is_finite(clean[k])
+        ]
+        if det_rows:
+            tbl = wandb.Table(columns=["category", "count"], data=det_rows)
+            self.run.log({"charts/detections_iou50": wandb.plot.bar(tbl, "category", "count", title="Detections at IoU=0.50")})
+
+        # 3. Per-image progression curves + distributions
+        if per_image:
+            try:
+                self.run.define_metric("eval_frame/idx")
+                self.run.define_metric("eval_frame/*", step_metric="eval_frame/idx")
+            except Exception:
+                pass
+            n_imgs = len(per_image)
+            step_stride = max(1, (n_imgs + 499) // 500)
+            ap_vals: list[float] = []
+            lat_vals: list[float] = []
+            fp_vals: list[float] = []
+            ap_sum, ap_cnt = 0.0, 0
+            lat_sum, lat_cnt = 0.0, 0
+            for idx, row in enumerate(per_image):
+                ap_v = row.get("ap_image")
+                lat_v = row.get("lat_ms")
+                fp_v = row.get("fp_50")
+                if _is_finite(ap_v):
+                    ap_f = float(ap_v)
+                    ap_vals.append(ap_f)
+                    ap_sum += ap_f
+                    ap_cnt += 1
+                if _is_finite(lat_v):
+                    lat_f = float(lat_v)
+                    lat_vals.append(lat_f)
+                    lat_sum += lat_f
+                    lat_cnt += 1
+                if _is_finite(fp_v):
+                    fp_vals.append(float(fp_v))
+                if idx % step_stride != 0 and idx != n_imgs - 1:
+                    continue
+                frame_log: dict[str, Any] = {"eval_frame/idx": idx}
+                for key in ("ap_image", "lat_ms", "fp_50", "tp_50", "n_gt_comp", "n_pred_comp", "prevalence", "n_windows"):
+                    val = row.get(key)
+                    if _is_finite(val):
+                        frame_log[f"eval_frame/{key}"] = float(val)
+                if ap_cnt > 0:
+                    frame_log["eval_frame/ap_cummean"] = ap_sum / ap_cnt
+                if lat_cnt > 0:
+                    frame_log["eval_frame/lat_cummean_ms"] = lat_sum / lat_cnt
+                self.run.log(frame_log)
+
+            hist_payload: dict[str, Any] = {}
+            if len(ap_vals) >= 2:
+                hist_payload["dist/ap_image"] = wandb.Histogram(ap_vals)
+            if len(lat_vals) >= 2:
+                hist_payload["dist/lat_ms"] = wandb.Histogram(lat_vals)
+            if len(fp_vals) >= 2:
+                hist_payload["dist/fp_50_per_image"] = wandb.Histogram(fp_vals)
+            if hist_payload:
+                self.run.log(hist_payload)
+
+        # 4. Per-component scatter plots + distributions
+        if per_component:
+            siou_rows = [
+                [float(r["area_px"]), float(r["sIoU"])]
+                for r in per_component
+                if _is_finite(r.get("area_px")) and _is_finite(r.get("sIoU"))
+            ]
+            if len(siou_rows) >= 2:
+                tbl = wandb.Table(columns=["area_px", "sIoU"], data=siou_rows[:2000])
+                self.run.log({"charts/component_siou_vs_area": wandb.plot.scatter(tbl, "area_px", "sIoU", title="Component sIoU vs Obstacle Area (px)")})
+
+            hit_rows = [
+                [float(r["area_px"]), float(r["hit_frac"])]
+                for r in per_component
+                if _is_finite(r.get("area_px")) and _is_finite(r.get("hit_frac"))
+            ]
+            if len(hit_rows) >= 2:
+                tbl = wandb.Table(columns=["area_px", "hit_frac"], data=hit_rows[:2000])
+                self.run.log({"charts/component_hitfrac_vs_area": wandb.plot.scatter(tbl, "area_px", "hit_frac", title="Component Hit Fraction vs Obstacle Area (px)")})
+
+            comp_hist: dict[str, Any] = {}
+            siou_vals = [float(r["sIoU"]) for r in per_component if _is_finite(r.get("sIoU"))]
+            area_vals = [float(r["area_px"]) for r in per_component if _is_finite(r.get("area_px"))]
+            hit_vals = [float(r["hit_frac"]) for r in per_component if _is_finite(r.get("hit_frac"))]
+            if len(siou_vals) >= 2:
+                comp_hist["dist/component_siou"] = wandb.Histogram(siou_vals)
+            if len(area_vals) >= 2:
+                comp_hist["dist/component_area_px"] = wandb.Histogram(area_vals)
+            if len(hit_vals) >= 2:
+                comp_hist["dist/component_hit_frac"] = wandb.Histogram(hit_vals)
+            if comp_hist:
+                self.run.log(comp_hist)
+
     def finalize(
         self,
         *,
@@ -389,6 +551,7 @@ class ForgeRun:
         per_image: Sequence[Mapping[str, Any]] | None = None,
         per_component: Sequence[Mapping[str, Any]] | None = None,
         allow_nan_keys: Iterable[str] = (),
+        log_rich_charts: bool = True,
     ) -> None:
         """Validate and write the run summary. Any violation tags the run ``negative`` and raises."""
         if self._finalized:
@@ -411,6 +574,11 @@ class ForgeRun:
             self.log_table("per_image", per_image)
         if per_component:
             self.log_table("per_component", per_component)
+        if log_rich_charts:
+            try:
+                self._log_rich_eval_charts(clean, per_image, per_component)
+            except Exception as exc:  # noqa: BLE001 - charts are additive; never fail a valid run
+                print(f"[roadobs.tracking] Warning: rich chart logging skipped: {exc}", file=sys.stderr, flush=True)
         self.run.summary.update({**clean, "n_evaluated": n_evaluated, "n_manifest": n_manifest})
         self._finalized = True
 
