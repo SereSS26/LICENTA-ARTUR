@@ -284,8 +284,13 @@ def abab_compare(
     order: Literal["ABAB", "ABBA"] = "ABAB",
     inference_mode: bool = True,
     budget_gib: float = SAFE_VRAM_GIB,
+    progress: Callable[[int, int, float, float, bool], None] | None = None,
 ) -> ABABResult:
-    """Interleaved A/B latency on identical frames. A = baseline (UEM D-D), B = candidate."""
+    """Interleaved A/B latency on identical frames. A = baseline (UEM D-D), B = candidate.
+
+    ``progress(i, n, ta_ms, tb_ms, warmup)`` (optional, DEC-009 live telemetry) is called after every pair, outside
+    the timed calls.
+    """
     if not inputs:
         raise ValueError("empty inputs")
     if n_frames < 1 or n_repeats < 1:
@@ -312,12 +317,16 @@ def abab_compare(
 
     with ctx:
         for i in range(n_warmup):
-            pair(i, track=False)
+            ta, tb = pair(i, track=False)
+            if progress is not None:
+                progress(i + 1, n_warmup, ta, tb, True)
         for _ in range(n_repeats):
             sa: list[float] = []
             sb: list[float] = []
             for i in range(n_frames):
                 ta, tb = pair(i, track=True)
+                if progress is not None:
+                    progress(i + 1, n_frames, ta, tb, False)
                 sa.append(ta)
                 sb.append(tb)
                 diffs.append(tb - ta)

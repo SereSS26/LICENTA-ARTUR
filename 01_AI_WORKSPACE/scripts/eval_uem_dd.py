@@ -232,6 +232,7 @@ def run_offline_worker(
         "n_evaluated": payload["n_evaluated"],
         "n_manifest": payload["n_manifest"],
         "n_manifest_full": len(raw_manifest["items"]),  # audit #61 corr. 3: subset scope travels with the JSON
+        "manifest_sha256": sha256_file(manifest_path),  # audit #62 corr. 2: verified again at (--upload-only) upload
         "metrics": metrics,
         "per_image": per_image,
         "per_component": payload["per_component"],
@@ -308,7 +309,7 @@ def main() -> int:
     import re
     from roadobs.governance import tier_tags
     from roadobs.inference.uem_dd import CKPT_DIR, DINO_PTH
-    from roadobs.tracking import ForgeRun, collect_provenance
+    from roadobs.tracking import ForgeRun, collect_provenance, verify_worker_manifest_sha
 
     def _collect_prov() -> Any:
         return collect_provenance(
@@ -339,6 +340,10 @@ def main() -> int:
         if args.mode != "disabled" and args.stage not in ("smoke", "debug"):
             _wait_clean_tree(args.clean_wait_min)
         prov = _collect_prov()
+        # audit #62 corr. 2: the worker's manifest SHA-256 (or, for pre-#62 JSONs, the one its governance record
+        # verified) must equal the current manifest file and the provenance; otherwise refuse the upload.
+        verify_worker_manifest_sha(data.get("manifest_sha256") or (data.get("governance") or {}).get("manifest_sha256"),
+                                   manifest_path, prov)
         cfg = {
             "model": "UEM-D-D",
             "precision": data.get("precision", "fp32"),
@@ -470,6 +475,7 @@ def main() -> int:
         if rc != 0:
             raise RuntimeError(f"eval_uem_dd worker exited with code {rc}")
         data = json.loads(out_json.read_text(encoding="utf-8"))
+        verify_worker_manifest_sha(data.get("manifest_sha256"), manifest_path, prov)  # audit #62 corr. 2
         try:
             run.run.config.update({
                 "cache_meta": data.get("cache_meta"),

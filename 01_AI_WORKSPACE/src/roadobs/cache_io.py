@@ -70,8 +70,15 @@ def check_split_allowed(split: str, manifest_path: str | Path | None = None) -> 
                 mj = {}
             targets += [str(mj.get(k)) for k in ("split", "name", "dataset") if isinstance(mj, dict) and mj.get(k)]
             if isinstance(mj, dict) and isinstance(mj.get("items"), list):  # audit #61 corr. 2: item paths too
-                from roadobs.governance import WS as _WS, _final_paths_in
+                from roadobs.governance import WS as _WS, _final_paths_in, confirm_frames_in, tier_of
                 targets += _final_paths_in(mj["items"], _WS)[:5]
+                # audit #62 corr. 1: a CONFIRM frame cached under a non-CONFIRM split label = laundering; refuse
+                claimed = str(mj.get("split", split))
+                if tier_of(claimed) != "CONFIRM" or tier_of(split) != "CONFIRM":
+                    hits = confirm_frames_in(mj["items"], _WS)
+                    if hits:
+                        raise CachePolicyError(f"DEC-008/PREREG_V2: {mp.name} (split {claimed!r}) holds {len(hits)} "
+                                               f"CONFIRM frame(s) under another identity: {hits[:3]}")
     for text in targets:
         low = text.lower()
         hit = next((tok for tok in FORBIDDEN_TOKENS if tok in low), None)

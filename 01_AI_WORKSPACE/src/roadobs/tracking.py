@@ -573,13 +573,18 @@ class ForgeRun:
         # audit #61 corr. 3: a first-N / shard subset of a manifest is never reported as a complete evaluation. The
         # manifest's own item count (provenance) decides, so a caller that forgets to declare the subset is still
         # labelled: eval_complete=0, n_manifest_full, tags subset + incomplete-eval; refused outright at stage=final.
+        # audit #62 corr. 2: an UNKNOWN manifest size (no / unreadable provenance manifest) is never "complete":
+        # eval_complete=0, n_manifest_full=-1 (sentinel), tags scope-unknown + incomplete-eval; refused at stage=final.
         full = self.provenance.manifest_n_items
-        subset = full is not None and n_manifest != full
-        scope = {"eval_complete": int(not subset), "n_manifest_full": int(full if full is not None else n_manifest)}
+        unknown = full is None
+        subset = unknown or n_manifest != full
+        scope = {"eval_complete": int(not subset), "n_manifest_full": int(full) if full is not None else -1}
         try:
             self.check_counts(n_evaluated, n_manifest)
             if full is not None and n_manifest > full:
                 raise ContractError(f"n_manifest ({n_manifest}) > manifest items ({full})")
+            if unknown and self.stage == "final":
+                raise ContractError("stage final with an unknown manifest size (provenance manifest_n_items=None)")
             if subset and self.stage == "final":
                 raise ContractError(f"stage final on a subset ({n_manifest}/{full} manifest items)")
             if per_image is not None and len(per_image) != n_manifest:
@@ -603,14 +608,31 @@ class ForgeRun:
             except Exception as exc:  # noqa: BLE001 - charts are additive; never fail a valid run
                 print(f"[roadobs.tracking] Warning: rich chart logging skipped: {exc}", file=sys.stderr, flush=True)
         if subset:
-            self._tags += ["subset", "incomplete-eval"]
+            new_tags = ("scope-unknown", "incomplete-eval") if unknown else ("subset", "incomplete-eval")
+            self._tags += list(new_tags)
             try:
-                self.run.tags = tuple(dict.fromkeys((*(self.run.tags or ()), "subset", "incomplete-eval")))
-                self.run.config.update({"eval_scope": f"subset_{n_manifest}_of_{full}"}, allow_val_change=True)
+                self.run.tags = tuple(dict.fromkeys((*(self.run.tags or ()), *new_tags)))
+                self.run.config.update({"eval_scope": "unknown_manifest_size" if unknown
+                                        else f"subset_{n_manifest}_of_{full}"}, allow_val_change=True)
             except Exception as exc:  # noqa: BLE001 - the summary keys below still carry the subset label
                 print(f"[roadobs.tracking] Warning: subset tag/config not set: {exc}", file=sys.stderr, flush=True)
         self.run.summary.update({**clean, **scope, "n_evaluated": n_evaluated, "n_manifest": n_manifest})
         self._finalized = True
+
+
+def verify_worker_manifest_sha(recorded: str | None, manifest_path: str | os.PathLike[str], prov: Any = None) -> str:
+    """Audit #62 corr. 2 (``--upload-only`` / driver upload): the manifest SHA-256 recorded by the GPU worker must equal
+    the SHA-256 of the manifest file being uploaded against AND the provenance ``manifest_sha256``. A worker JSON
+    without a recorded SHA cannot be verified and is refused (never uploaded as an evaluation)."""
+    if not recorded or not isinstance(recorded, str) or len(recorded) != 64:
+        raise ContractError(f"worker JSON records no manifest SHA-256 ({recorded!r}): upload refused (unverifiable)")
+    h = hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest()
+    if recorded != h:
+        raise ContractError(f"worker manifest SHA-256 {recorded[:12]} != current {Path(manifest_path).name} {h[:12]}")
+    psha = getattr(prov, "manifest_sha256", None) if prov is not None else None
+    if prov is not None and psha != h:
+        raise ContractError(f"provenance manifest_sha256 {str(psha)[:12]} != {Path(manifest_path).name} {h[:12]}")
+    return h
 
 
 def _is_oom(exc: BaseException) -> bool:
@@ -698,6 +720,32 @@ def subset_contract_self_test() -> dict[str, bool]:
         for name, stage, n in (("subset_final_refused", "final", 3), ("over_count_refused", "exp", 6)):
             try:
                 fin(stage, n)
+                ok[name] = False
+            except ContractError:
+                ok[name] = True
+        # audit #62 corr. 2: unknown manifest size -> never eval_complete=1; refused at stage=final
+        prov_unknown = dataclasses.replace(prov, manifest_n_items=None)
+
+        def fin_u(stage: str) -> tuple[dict[str, Any], set[str]]:
+            with ForgeRun(stage=stage, task_id="scope-selftest", agent="claude", split="X-explore",  # type: ignore[arg-type]
+                          prereg_id="PREREG_V2", provenance=prov_unknown, mode="disabled",
+                          run_dir=Path(td) / f"u-{stage}") as r:
+                r.finalize(n_evaluated=5, n_manifest=5, metrics=met)
+                return {k: r.run.summary[k] for k in ("eval_complete", "n_manifest_full")}, set(r._tags)
+
+        summ, tags = fin_u("exp")
+        ok["unknown_size_not_complete"] = (summ == {"eval_complete": 0, "n_manifest_full": -1}
+                                           and {"scope-unknown", "incomplete-eval"} <= tags)
+        try:
+            fin_u("final")
+            ok["unknown_size_final_refused"] = False
+        except ContractError:
+            ok["unknown_size_final_refused"] = True
+        good_sha = hashlib.sha256(man.read_bytes()).hexdigest()
+        ok["upload_sha_ok"] = verify_worker_manifest_sha(good_sha, man, prov) == good_sha
+        for name, rec in (("upload_sha_missing_refused", None), ("upload_sha_mismatch_refused", "0" * 64)):
+            try:
+                verify_worker_manifest_sha(rec, man, prov)
                 ok[name] = False
             except ContractError:
                 ok[name] = True

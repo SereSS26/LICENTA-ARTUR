@@ -62,13 +62,25 @@ def _words(s: str) -> list[str]:
 
 
 def is_final_text(text: str) -> bool:
-    """True if a split name / path / tag names a FINAL (HOLDOUT / SOS) set under any spelling (default-deny)."""
+    """True if a split name / path / tag names a FINAL (HOLDOUT / SOS) set under any spelling (default-deny).
+
+    Audit #62 corr. 1: also checked per path component, so a dotted / spaced alias next to a digit-only component
+    ("S.O.S./0/frame.png" used to join into "sos0") is still FINAL.
+    """
     s = str(text).lower()
     if any(t in s for t in FINAL_TOKENS):
         return True
-    words = _words(s)
-    compact = "".join(words)
-    return any(t in compact for t in FINAL_COMPACT) or any(w in FINAL_WORDS for w in words)
+    for part in (s, *(c for c in re.split(r"[/\\]+", s) if c)):
+        words = _words(part)
+        compact = "".join(words)
+        if any(t in compact for t in FINAL_COMPACT) or any(w in FINAL_WORDS for w in words):
+            return True
+        run = ""  # consecutive single-letter tokens, digits ignored: "s.o.s.0" / "s0o0s" -> "sos"
+        for w in (w for w in re.split(r"[^a-z]+", part) if w):
+            run = run + w if len(w) == 1 else ""
+            if "sos" in run:
+                return True
+    return False
 
 
 def _final_paths_in(obj: Any, ws: Path) -> list[str]:
@@ -97,6 +109,101 @@ def _registered_manifests(ws: Path) -> dict[str, str]:
     d = json.loads((ws / HASHES_REL).read_text(encoding="utf-8"))
     return {rel: sha for rel, sha in d["roots"]["manifests"]["files"].items()
             if rel != HASHES_REL and rel.endswith(".json")}
+
+
+_ID_MIN_SUBSTR: Final[int] = 8  # protected image_ids shorter than this match exactly, never as substrings
+_PROTECTED_MEMO: dict[tuple[str, str], dict[str, dict[str, str]]] = {}
+_FILE_SHA_MEMO: dict[tuple[str, int, int], str] = {}
+
+
+def _file_sha256(p: Path) -> str:
+    st = p.stat()
+    key = (str(p), st.st_size, st.st_mtime_ns)
+    if key not in _FILE_SHA_MEMO:
+        h = hashlib.sha256()
+        with p.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        _FILE_SHA_MEMO[key] = h.hexdigest()
+    return _FILE_SHA_MEMO[key]
+
+
+def _resolve(v: str, ws: Path) -> Path:
+    p = Path(v)
+    return (p if p.is_absolute() else ws / p).resolve()
+
+
+def protected_frames(ws: Path = WS) -> dict[str, dict[str, str]]:
+    """Audit #62 corr. 1: identity index of every frame of every registered CONFIRM manifest (LaF-229, LaF-1030,
+    SMIYC OT-30 / AT-10), keyed independently of split names: resolved image / label paths, declared image / label
+    content SHA-256 and image_ids (lower-case). Values = owning split. Built from ``immutable_hashes.json``-verified
+    manifests only (a modified manifest is refused before it can shrink the index)."""
+    reg = _registered_manifests(ws)
+    memo_key = (str(ws.resolve()), hashlib.sha256(json.dumps(reg, sort_keys=True).encode()).hexdigest())
+    if memo_key in _PROTECTED_MEMO:
+        return _PROTECTED_MEMO[memo_key]
+    idx: dict[str, dict[str, str]] = {"path": {}, "sha256": {}, "image_id": {}}
+    for rel, want in reg.items():
+        raw = (ws / rel).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != want:
+            raise GovernanceError(f"{rel}: SHA-256 != registered (manifest modified; protected-frame index refused)")
+        mj = json.loads(raw)
+        if not isinstance(mj, dict) or not isinstance(mj.get("items"), list):
+            continue
+        sp = str(mj.get("split", ""))
+        if tier_of(sp) != "CONFIRM":
+            continue
+        for it in mj["items"]:
+            for k in ("image", "label"):
+                if isinstance(it.get(k), str):
+                    idx["path"][str(_resolve(it[k], ws))] = sp
+            for k in ("sha256", "label_sha256"):
+                if isinstance(it.get(k), str) and len(it[k]) == 64:
+                    idx["sha256"][it[k].lower()] = sp
+            if it.get("image_id"):
+                idx["image_id"][str(it["image_id"]).lower()] = sp
+    _PROTECTED_MEMO[memo_key] = idx
+    return idx
+
+
+def confirm_frames_in(items: list[Any], ws: Path = WS, *, hash_files: bool = True) -> list[str]:
+    """Every item that IS a protected CONFIRM frame under another name: same resolved path (incl. symlinks / hard
+    renames of the manifest), same declared or actual image content SHA-256 (copies under any file name), same
+    image_id, or a file stem containing a protected image_id (renamed copies keeping the LaF sequence id)."""
+    idx = protected_frames(ws)
+    long_ids = [i for i in idx["image_id"] if len(i) >= _ID_MIN_SUBSTR]
+    hits: list[str] = []
+    for n, it in enumerate(items):
+        if not isinstance(it, dict):
+            continue
+        why = None
+        iid = str(it.get("image_id", "")).lower()
+        if iid and iid in idx["image_id"]:
+            why = f"image_id {iid} of {idx['image_id'][iid]}"
+        for k in ("sha256", "label_sha256", "base_image_sha256", "base_label_sha256"):
+            v = it.get(k)
+            if why is None and isinstance(v, str) and v.lower() in idx["sha256"]:
+                why = f"{k} of {idx['sha256'][v.lower()]}"
+        for k, v in it.items():
+            if why is not None or not isinstance(v, str) or "/" not in v:
+                continue
+            rp = _resolve(v, ws)
+            if str(rp) in idx["path"]:
+                why = f"{k} path of {idx['path'][str(rp)]}"
+                break
+            stem = Path(v).name.lower()
+            sub = next((i for i in long_ids if i in stem), None)
+            if sub is not None:
+                why = f"{k} file name contains image_id {sub} of {idx['image_id'][sub]}"
+                break
+            if hash_files and k in ("image", "label", "base_image", "base_label") and rp.is_file():
+                fs = _file_sha256(rp)
+                if fs in idx["sha256"]:
+                    why = f"{k} content SHA-256 of {idx['sha256'][fs]}"
+                    break
+        if why is not None:
+            hits.append(f"item {n}: {why}")
+    return hits
 
 
 def check_manifest_identity(manifest_path: str | Path, split: str | None = None, ws: Path = WS) -> dict[str, Any]:
@@ -145,6 +252,11 @@ def check_manifest_identity(manifest_path: str | Path, split: str | None = None,
     tier = tier_of(msplit)
     if tier == "CONFIRM" and not registered:
         raise GovernanceError(f"{msplit} is CONFIRM but {rel} is not a registered manifest")
+    if not (tier == "CONFIRM" and registered):  # audit #62 corr. 1: identity by frame, not by name
+        hits = confirm_frames_in(mj["items"], ws)
+        if hits:
+            raise GovernanceError(f"{rel} (split {msplit!r}, tier {tier}) contains {len(hits)} CONFIRM frame(s) under "
+                                  f"another identity (renamed / copied CONFIRM manifest refused): {hits[:3]}")
     return {"manifest": rel, "manifest_sha256": sha, "manifest_registered": registered,
             "manifest_n_items": len(mj["items"]), "manifest_split": msplit, "manifest_tier": tier}
 
@@ -304,13 +416,15 @@ def _self_test() -> int:
         (tw / "data/SOS_x/b.png").write_bytes(b"b")
         (tw / "data/ok/link.png").symlink_to(tw / "data/SOS_x/b.png")
 
-        def man(rel: str, split: str, img: str) -> str:
+        (tw / "data/ok/l.png").write_bytes(b"l")
+
+        def man(rel: str, split: str, img: str, iid: str = "a") -> str:
             (tw / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tw / rel).write_text(json.dumps({"split": split, "items": [{"image": img, "image_id": "a"}]}))
+            (tw / rel).write_text(json.dumps({"split": split, "items": [{"image": img, "image_id": iid}]}))
             return rel
 
         reg_rel = man("manifests/dev.json", "DEV-synth-v1", "data/ok/a.png")
-        laf_rel = man("manifests/laf.json", LAF_229, "data/ok/a.png")
+        laf_rel = man("manifests/laf.json", LAF_229, "data/ok/l.png", "l")
         (tw / HASHES_REL).write_text(json.dumps({"roots": {"manifests": {"files": {
             reg_rel: hashlib.sha256((tw / reg_rel).read_bytes()).hexdigest(),
             laf_rel: hashlib.sha256((tw / laf_rel).read_bytes()).hexdigest()}}}}))
@@ -342,8 +456,65 @@ def _self_test() -> int:
         ok["id_unregistered_in_manifests_refused"] = refused_id(man("manifests/new.json", "X-new", "data/ok/a.png"))
         ok["id_explore_tmp_ok"] = not check_manifest_identity(man("tmp/m6.json", "X-explore", "data/ok/a.png"),
                                                               ws=tw)["manifest_registered"]
+        ok["id_tmp_confirm_frame_refused"] = refused_id(man("tmp/m7.json", "X-explore", "data/ok/l.png", "zz"))
         (tw / reg_rel).write_text(json.dumps({"split": "DEV-synth-v1", "items": []}) + " ")
         ok["id_modified_refused"] = refused_id(reg_rel)
+    # audit #62 corr. 1: renamed / copied CONFIRM manifests are refused on the REAL workspace, whatever they are called
+    ok["sos_dotted_dir_final"] = all(is_final_text(t) for t in ("S.O.S./0/frame.png", "data/s.o.s/0/x.png",
+                                                                "S0O0S/a.png", "x/S.O.S.0/y.png"))
+    try:
+        from roadobs.cache_io import CachePolicyError as _CPE2, check_split_allowed as _csa2
+    except ImportError:
+        _CPE2, _csa2 = None, None  # type: ignore[assignment]
+    with tempfile.TemporaryDirectory(dir=WS / "results") as td:
+        tdp = Path(td)
+        if _csa2 is not None:
+            mfin = tdp / "m_final.json"
+            mfin.write_text(json.dumps({"split": "X-explore", "items": [{"image": "S.O.S./0/frame.png"}]}))
+            try:
+                _csa2("X-explore", mfin)
+                ok["cache_sos_dotted_refused"] = False
+            except _CPE2:
+                ok["cache_sos_dotted_refused"] = True
+        reg_real = _registered_manifests(WS)
+        for rel in sorted(reg_real):
+            mj = json.loads((WS / rel).read_text(encoding="utf-8"))
+            if not isinstance(mj, dict) or tier_of(str(mj.get("split", ""))) != "CONFIRM":
+                continue
+            stem = Path(rel).stem
+            variants = {
+                "renamed": dict(mj, split="X-explore-renamed"),
+                "renamed_no_ids": dict(mj, split="RA-copy", items=[{"image": it["image"]} for it in mj["items"]]),
+                "id_only": dict(mj, split="X-ids", items=[{"image_id": it["image_id"], "image": "data/none.png"}
+                                                          for it in mj["items"][:3]]),
+            }
+            for vn, vj in variants.items():
+                mp_ = tdp / f"{stem}_{vn}.json"
+                mp_.write_text(json.dumps(vj))
+                ok[f"renamed_refused:{stem}:{vn}"] = refused_explore = False
+                try:
+                    check_manifest_identity(mp_)
+                except GovernanceError:
+                    refused_explore = True
+                ok[f"renamed_refused:{stem}:{vn}"] = refused_explore
+            if _csa2 is not None:
+                try:
+                    _csa2("X-explore-renamed", tdp / f"{stem}_renamed.json")
+                    ok[f"cache_renamed_refused:{stem}"] = False
+                except _CPE2:
+                    ok[f"cache_renamed_refused:{stem}"] = True
+            # a byte-identical copy of one CONFIRM image under an innocent name -> content SHA-256 hit
+            src_img = _resolve(mj["items"][0]["image"], WS)
+            if src_img.is_file():
+                cp = tdp / f"innocent_{stem}{src_img.suffix}"
+                cp.write_bytes(src_img.read_bytes())
+                mc = tdp / f"{stem}_copied.json"
+                mc.write_text(json.dumps({"split": "X-explore-copy", "items": [{"image": str(cp)}]}))
+                ok[f"copied_image_refused:{stem}"] = False
+                try:
+                    check_manifest_identity(mc)
+                except GovernanceError:
+                    ok[f"copied_image_refused:{stem}"] = True
     cfg = {"experiment_id": "E05", "x": 1}
     h = config_sha256(cfg)
     ok["hash_order_invariant"] = h == config_sha256({"x": 1, "experiment_id": "E05"})

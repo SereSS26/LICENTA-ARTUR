@@ -367,6 +367,9 @@ def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path) -> s
     allow_nan = {k for k, v in metrics.items() if isinstance(v, float) and math.isnan(v)}
     prov = collect_provenance(ckpt_paths={**uem_ckpts(), **flowclas_ckpts(with_sam=True)},
                               manifest_path=WS / "manifests/laf_train_g2_stride5_229.json")
+    from roadobs.tracking import verify_worker_manifest_sha  # audit #62 corr. 2 (also on --upload-only)
+    verify_worker_manifest_sha(data["config"].get("manifest_sha256"), WS / "manifests/laf_train_g2_stride5_229.json",
+                               prov)
     reserved = set(prov.as_config()) | {"split"}
     cfg = {(f"cfg_{k}" if k in reserved else k): v for k, v in data["config"].items()}
     cfg.update({"worker_git_sha": data["git_sha"], "worker_git_dirty": data["git_dirty"], "queue_job": data["queue_job"],
@@ -455,7 +458,9 @@ def _self_test() -> int:
             oj = Path(td) / "o.json"; oj.write_text("{}", encoding="utf-8")
             comp = [dict(r, image_id="a", seq_id="s", comp_idx=0, area_px=60, uem_sIoU=0.0, best_iou_any=0.9,
                          **{f"rank_{s}_iou{t}": 1 for s in ("all", *SOURCES) for t in (50, 25)}) for r in rows]
-            data = {"split": SPLIT, "config": {"split": SPLIT, "manifest_sha256": "x"}, "governance": {},
+            import hashlib
+            _msha = hashlib.sha256((WS / "manifests/laf_train_g2_stride5_229.json").read_bytes()).hexdigest()
+            data = {"split": SPLIT, "config": {"split": SPLIT, "manifest_sha256": _msha}, "governance": {},
                     "git_sha": "f" * 40, "git_dirty": False, "queue_job": "t", "n_evaluated": 2, "n_manifest": 2,
                     "limit": None, "metrics": summarize(comp), "gate": {"coverage_at32_iou50_bin50_256": 1.0, "decision": "n/a"},
                     "lat_p50_ms": 1.0, "lat_p95_ms": 2.0, "vram_peak_alloc_gib": 1.0, "vram_peak_reserved_gib": 1.5,
@@ -479,6 +484,11 @@ def _self_test() -> int:
                 _upload(sub, argparse.Namespace(stage="smoke", mode="disabled", task_id="COV-selftest-subset",
                                                 clean_wait_min=0.0), oj)
                 ok["subset_smoke_tagged"] = True
+                try:  # audit #62 corr. 2: a worker JSON whose manifest SHA differs is never uploaded
+                    _upload(dict(data, config=dict(data["config"], manifest_sha256="0" * 64)), ns, oj)
+                    ok["upload_sha_mismatch_refused"] = False
+                except Exception as exc:  # noqa: BLE001
+                    ok["upload_sha_mismatch_refused"] = type(exc).__name__ == "ContractError"
                 ok["precision_not_bf16"] = "bf16" not in sam_precision_desc(data) and "fp32" in sam_precision_desc(data)
             finally:
                 dv.uem_ckpts, dv.flowclas_ckpts = ou, of

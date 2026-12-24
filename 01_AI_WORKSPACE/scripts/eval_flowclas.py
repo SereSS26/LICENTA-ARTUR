@@ -4,6 +4,11 @@
 Run inside ``.venv-flowclas/bin/python`` through ``scripts/gpu_queue_runner.py`` (single GPU process).
 Air-gapped worker subprocess (``install_network_guard`` on, ``WANDB_MODE=disabled``) computes inference, official
 SMIYC metrics, and optional compressed FP16 ROI score cache; online parent logs clean summary + tables to CoreWeave Forge.
+
+DEC-009 (audit #62 corr. 3): the parent opens the F-raw ForgeRun *before* the worker starts and keeps it open live for
+the whole GPU execution (``stats_pid=worker.pid``, ``stats_sampling_interval=5.0``, ``live/*`` per-frame curves);
+the F-official (+SAM) run records ``live_session_run_id``. GFLOPs/frame (FlopCounterMode on frame 0, outside the timed
+loop) are logged. ``--upload-only`` refuses a JSON whose ``manifest_sha256`` differs from the current manifest file.
 """
 
 from __future__ import annotations
@@ -12,6 +17,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -28,6 +34,41 @@ sys.path.insert(0, str(WS / "scripts"))
 
 def _ws_path(p: Path) -> Path:
     return p if p.is_absolute() else WS / p
+
+
+GFLOPS_NOTE = ("torch.utils.flop_counter.FlopCounterMode on frame 0 (one extra call, outside the timed loop); aten "
+               "matmul/conv/attention FLOPs only - custom CUDA/C++ ops and elementwise ops are not counted")
+PROG_RE = re.compile(r"\[flowclas [^\]]*\] (\d+)/(\d+) \S+ lat=([0-9.]+)s sam_masks=(-?\d+)")
+
+
+def measure_gflops(fn: Any) -> tuple[float, str | None]:
+    try:
+        from torch.utils.flop_counter import FlopCounterMode
+
+        fc = FlopCounterMode(display=False)
+        with fc:
+            fn()
+        return float(fc.get_total_flops()) / 1e9, None
+    except Exception as exc:  # noqa: BLE001 - never abort the evaluation for a FLOP count
+        return float("nan"), f"{type(exc).__name__}: {exc}"[:300]
+
+
+def _sha256(p: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def verify_upload_json(data: dict[str, Any], args: argparse.Namespace) -> None:
+    """Audit #62 corr. 3: a worker / saved JSON is uploaded only for the manifest file it was computed on."""
+    cur = _sha256(_ws_path(args.manifest))
+    if data.get("manifest_sha256") != cur:
+        raise SystemExit(f"manifest SHA-256 in JSON {str(data.get('manifest_sha256'))[:12]} != current "
+                         f"{args.manifest} {cur[:12]}: refusing Forge upload")
 
 
 def governance_config(split: str, args: argparse.Namespace) -> dict[str, Any]:
@@ -125,6 +166,12 @@ def _worker_run(args: argparse.Namespace) -> int:
     if runner.mask_generator is not None:
         sam_weights_bytes = float(sum(p.numel() * p.element_size() for p in runner.mask_generator.predictor.model.parameters()))
     per_image_extra: list[dict[str, Any]] = []
+    img0 = read_image_rgb(WS / items[0]["image"])
+    with torch.inference_mode():
+        gf_raw, gf_raw_err = measure_gflops(lambda: runner.score(img0, run_sam=False))
+        gf_sam, gf_sam_err = (measure_gflops(lambda: runner.score(img0, run_sam=True)) if args.use_sam
+                              else (float("nan"), "no SAM in this run"))
+    print(f"[eval_flowclas] gflops/frame raw={gf_raw:.1f} e2e_sam={gf_sam:.1f}", flush=True)
     t_start = time.time()
 
     for idx, it in enumerate(items, 1):
@@ -241,6 +288,10 @@ def _worker_run(args: argparse.Namespace) -> int:
             else None
         ),
         "per_image_extra": per_image_extra,
+        "gflops_per_frame_raw": gf_raw,
+        "gflops_per_frame_sam": gf_sam,
+        "gflops_errors": {"raw": gf_raw_err, "sam": gf_sam_err},
+        "gflops_note": GFLOPS_NOTE,
     }
     args.worker_out.parent.mkdir(parents=True, exist_ok=True)
     args.worker_out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -260,11 +311,28 @@ def _worker_run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse.Namespace, out_json: Path) -> None:
+def _variant_ckpts(variant_key: str) -> dict[str, Path]:
     from roadobs.inference.flowclas import CKPT_DIR
+
+    ckpts = {
+        "best_cityscapes": CKPT_DIR / "best_cityscapes.ckpt",
+        "rein_dinov2l_city": CKPT_DIR / "rein_dinov2l_city.pth",
+        "dinov2_vitl14": CKPT_DIR / "dinov2_vitl14_pretrain.pth",
+    }
+    if variant_key == "sam":
+        ckpts["sam2_1_hiera_l"] = CKPT_DIR / "sam2.1_hiera_large.pt"
+    return ckpts
+
+
+def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse.Namespace, out_json: Path,
+                          live_run: Any = None, session_s: float | None = None, live_run_id: str | None = None,
+                          prov_fn: Any = None) -> str | None:
+    """Finalize one variant. ``live_run`` = the ForgeRun already open live around the GPU worker (DEC-009)."""
     from roadobs.tracking import ForgeRun, collect_provenance
 
     from roadobs.governance import tier_tags
+
+    verify_upload_json(data, args)
 
     block = data[variant_key]
     assert block is not None
@@ -284,19 +352,18 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         for k in ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib"):
             metrics[k] = data[k]
     metrics["wall_s"] = data["wall_s"]
+    gk = "gflops_per_frame_sam" if variant_key == "sam" else "gflops_per_frame_raw"
+    gv = data.get(gk)
+    metrics["gflops_per_frame"] = float(gv) if isinstance(gv, (int, float)) else float("nan")
+    metrics["forge_session_s"] = float(session_s) if session_s is not None else float("nan")
+    for k in ("gflops_per_frame", "forge_session_s"):
+        if math.isnan(metrics[k]):
+            allow_nan.add(k)
     for k, v in metrics.items():
         if k.startswith("n_comp_bin_") and v == 0:
             allow_nan.add("recall_bin_" + k[len("n_comp_bin_"):])
 
-    ckpts = {
-        "best_cityscapes": CKPT_DIR / "best_cityscapes.ckpt",
-        "rein_dinov2l_city": CKPT_DIR / "rein_dinov2l_city.pth",
-        "dinov2_vitl14": CKPT_DIR / "dinov2_vitl14_pretrain.pth",
-    }
-    if variant_key == "sam":
-        ckpts["sam2_1_hiera_l"] = CKPT_DIR / "sam2.1_hiera_large.pt"
-
-    prov = collect_provenance(ckpt_paths=ckpts, manifest_path=_ws_path(args.manifest))
+    ckpts = _variant_ckpts(variant_key)
     exp_id = "E03" if variant_key == "sam" else "E02"
     task_id = f"{args.task_id}-{variant_key}"
     cfg = {
@@ -317,6 +384,12 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         "sam_weights_gib": data.get("sam_weights_gib"),
         "trainable_params": 0,
         "best_cityscapes_meta": data["provenance_runner"].get("best_cityscapes_meta"),
+        "gflops_note": data.get("gflops_note"),
+        "gflops_errors": data.get("gflops_errors"),
+        "forge_session": ("live for the whole GPU worker (DEC-009, stats_pid=worker.pid)" if live_run is not None
+                          else (f"post-worker upload; live telemetry in run {live_run_id}" if live_run_id
+                                else "upload-only re-upload of a saved JSON (no live telemetry)")),
+        "live_session_run_id": live_run_id,
     }
     tags = (
         f"group:{args.group}",
@@ -329,6 +402,27 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
           and data["n_manifest"] != data.get("n_manifest_full", data["n_manifest"]) else ()),
         *(("latency-includes-sam",) if lat_scope == "end_to_end_incl_sam" and variant_key == "raw" else ()),
     )
+    def fin(run: Any) -> str | None:
+        run.log_artifact_file(out_json, name=f"{task_id}-json", artifact_type="eval-result")
+        run.finalize(
+            n_evaluated=data["n_evaluated"],
+            n_manifest=data["n_manifest"],
+            metrics=metrics,
+            per_image=block["per_image"],
+            per_component=block["per_component"],
+            allow_nan_keys=sorted(allow_nan),
+        )
+        print(f"[eval_flowclas] Logged {variant_key} to Forge: run_id={run.run_id} url={run.url}", flush=True)
+        return run.run_id
+
+    if live_run is not None:
+        try:
+            live_run.run.config.update({k: v for k, v in cfg.items()}, allow_val_change=True)
+            live_run.run.tags = tuple(dict.fromkeys((*(live_run.run.tags or ()), *tags)))
+        except Exception as exc:  # noqa: BLE001 - disabled mode; summary + tables below still carry the result
+            print(f"[eval_flowclas] live config update skipped: {exc}", flush=True)
+        return fin(live_run)
+    prov = (prov_fn or collect_provenance)(ckpt_paths=ckpts, manifest_path=_ws_path(args.manifest))
     with ForgeRun(
         stage=args.stage,
         task_id=task_id,
@@ -340,16 +434,47 @@ def _log_variant_to_forge(data: dict[str, Any], variant_key: str, args: argparse
         mode=args.mode,
         tags=tags,
     ) as run:
-        run.log_artifact_file(out_json, name=f"{task_id}-json", artifact_type="eval-result")
-        run.finalize(
-            n_evaluated=data["n_evaluated"],
-            n_manifest=data["n_manifest"],
-            metrics=metrics,
-            per_image=block["per_image"],
-            per_component=block["per_component"],
-            allow_nan_keys=sorted(allow_nan),
-        )
-        print(f"[eval_flowclas] Logged {variant_key} to Forge: run_id={run.run_id} url={run.url}", flush=True)
+        return fin(run)
+
+
+def drive_live(args: argparse.Namespace, out_json: Path, cmd: list[str], prov_fn: Any = None) -> int:
+    """DEC-009: F-raw ForgeRun opened before the GPU worker starts and kept open live until it is finalized."""
+    from roadobs.governance import tier_tags
+    from roadobs.tracking import ForgeRun, collect_provenance
+
+    split = str(json.loads(_ws_path(args.manifest).read_text(encoding="utf-8"))["split"])
+    prov = (prov_fn or collect_provenance)(ckpt_paths=_variant_ckpts("raw"), manifest_path=_ws_path(args.manifest))
+    out_json.unlink(missing_ok=True)
+    t_session = time.time()
+    proc = subprocess.Popen(cmd, cwd=str(WS), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    with ForgeRun(stage=args.stage, task_id=f"{args.task_id}-raw", agent=args.agent, split=split,
+                  prereg_id=args.prereg_id, provenance=prov,
+                  config={"experiment_id": "E02", "forge_group": args.group, "model": "FlowCLAS (WACV 2026)",
+                          "variant": "F-raw", "use_sam_in_worker": bool(args.use_sam)},
+                  mode=args.mode, tags=(f"group:{args.group}", "forge:live", *tier_tags(split)),
+                  stats_pid=proc.pid, stats_sampling_interval=5.0) as run:
+        if args.mode != "disabled":
+            try:
+                run.run.define_metric("live/frames_done")
+                run.run.define_metric("live/*", step_metric="live/frames_done")
+            except Exception:  # noqa: BLE001
+                pass
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            m = PROG_RE.search(line)
+            if m:
+                i, n = int(m.group(1)), int(m.group(2))
+                run.log({"live/frames_done": i, "live/progress_pct": round(100.0 * i / max(n, 1), 2),
+                         "live/last_lat_s": float(m.group(3)), "live/sam_masks": int(m.group(4))})
+        rc = proc.wait()
+        if rc != 0 or not out_json.exists():
+            raise RuntimeError(f"eval_flowclas worker exited with code {rc} (no result JSON)")
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        raw_id = _log_variant_to_forge(data, "raw", args, out_json, live_run=run, session_s=time.time() - t_session)
+    if data.get("sam") is not None:
+        _log_variant_to_forge(data, "sam", args, out_json, live_run_id=raw_id, prov_fn=prov_fn)
+    return 0
 
 
 def _git_dirty_paths() -> list[str]:
@@ -409,7 +534,9 @@ def _self_test() -> int:
         "provenance_runner": {"best_cityscapes_meta": {"epoch": 284}},
         "raw": fake_block,
         "sam": fake_block,
+        "manifest_sha256": _sha256(WS / "manifests/road_anomaly_60.json"),
     }
+    ok: dict[str, bool] = {}
     with tempfile.TemporaryDirectory() as td:
         out_p = Path(td) / "selftest.json"
         out_p.write_text(json.dumps(fake_data), encoding="utf-8")
@@ -427,8 +554,60 @@ def _self_test() -> int:
         new = dict(fake_data, use_sam=True, raw_lat_p50_ms=50.0, raw_lat_p95_ms=60.0, raw_vram_peak_alloc_gib=2.0,
                    raw_vram_peak_reserved_gib=float("nan"), raw_vram_scope="sam2_weights_resident", sam_weights_gib=0.9)
         _log_variant_to_forge(new, "raw", ns, out_p)  # NaN reserved must be allowed, not refused
-    print(json.dumps({"eval_flowclas_self_test": "PASS", "variants_tested": ["raw", "sam"]}, indent=2))
-    return 0
+        try:  # audit #62 corr. 3: a JSON computed on another manifest file is refused before any Forge session
+            _log_variant_to_forge(dict(fake_data, manifest_sha256="0" * 64), "raw", ns, out_p)
+            ok["upload_sha_refused"] = False
+        except SystemExit:
+            ok["upload_sha_refused"] = True
+        try:
+            verify_upload_json({k: v for k, v in fake_data.items() if k != "manifest_sha256"}, ns)
+            ok["upload_missing_sha_refused"] = False
+        except SystemExit:
+            ok["upload_missing_sha_refused"] = True
+        # DEC-009 driver: stub worker prints progress lines + writes the JSON while the raw ForgeRun is open live
+        import roadobs.tracking as tr
+
+        stub_prov = lambda ckpt_paths, manifest_path: _stub_prov(manifest_path)  # noqa: E731
+        live = dict(new, gflops_per_frame_raw=123.0, gflops_per_frame_sam=float("nan"))
+        src_json = Path(td) / "src.json"
+        src_json.write_text(json.dumps(live), encoding="utf-8")
+        wj = Path(td) / "w.json"
+        stub = Path(td) / "stub.py"
+        stub.write_text("for i in range(1, 4): print(f'[flowclas RA-classic] {i}/3 img{i} lat=1.25s sam_masks=7')\n"
+                        f"open({str(wj)!r}, 'w').write(open({str(src_json)!r}).read())\n", encoding="utf-8")
+        logged: list[dict[str, Any]] = []
+        fins: list[dict[str, Any]] = []
+        orig_log, orig_fin = tr.ForgeRun.log, tr.ForgeRun.finalize
+        tr.ForgeRun.log = lambda self, m, step=None: logged.append(dict(m))  # type: ignore[method-assign]
+
+        def spy_fin(self: Any, **kw: Any) -> None:
+            fins.append({"stats_pid": self.stats_pid, "interval": self.stats_sampling_interval,
+                         "gflops": kw["metrics"].get("gflops_per_frame"),
+                         "session": kw["metrics"].get("forge_session_s")})
+            return orig_fin(self, **kw)
+
+        tr.ForgeRun.finalize = spy_fin  # type: ignore[method-assign]
+        try:
+            ns2 = argparse.Namespace(**vars(ns), use_sam=True)
+            rc = drive_live(ns2, wj, [sys.executable, str(stub)], prov_fn=stub_prov)
+        finally:
+            tr.ForgeRun.log, tr.ForgeRun.finalize = orig_log, orig_fin  # type: ignore[method-assign]
+        ok["driver_live_progress"] = rc == 0 and [r["live/frames_done"] for r in logged] == [1, 2, 3]
+        ok["driver_live_stats_pid"] = (len(fins) == 2 and fins[0]["stats_pid"] is not None
+                                       and fins[0]["interval"] == 5.0)
+        ok["gflops_logged"] = (fins[0]["gflops"] == 123.0 and math.isnan(fins[1]["gflops"])
+                               and fins[0]["session"] > 0 and math.isnan(fins[1]["session"]))
+    good = all(ok.values())
+    print(json.dumps({"eval_flowclas_self_test": "PASS" if good else "FAIL", "variants_tested": ["raw", "sam"],
+                      **ok}, indent=2))
+    return 0 if good else 1
+
+
+def _stub_prov(manifest_path: Path) -> Any:
+    """Self-test provenance with the real eval/manifests hash state but no 3 GiB checkpoint hashing."""
+    from roadobs.tracking import collect_provenance
+
+    return collect_provenance(ckpt_paths={}, manifest_path=manifest_path)
 
 
 def main() -> int:
@@ -488,11 +667,15 @@ def main() -> int:
             cmd.append("--exact-pixel")
         if args.limit is not None:
             cmd += ["--limit", str(args.limit)]
-        rc = subprocess.run(cmd, cwd=str(WS)).returncode
-        if rc != 0 or not out_json.exists():
-            return rc or 1
+        if args.mode == "disabled":
+            rc = subprocess.run(cmd, cwd=str(WS)).returncode
+            return rc if (rc != 0 or out_json.exists()) else 1
+        if args.stage == "exp":
+            _wait_clean_tree(args.clean_wait_min)  # queue started us on a clean tree: normally returns at once
+        return drive_live(args, out_json, cmd)  # DEC-009: session live for the whole GPU execution
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
+    verify_upload_json(data, args)  # audit #62 corr. 3: before any wait / Forge session
     if args.mode != "disabled" and args.stage == "exp":
         _wait_clean_tree(args.clean_wait_min)
     if args.mode != "disabled":
