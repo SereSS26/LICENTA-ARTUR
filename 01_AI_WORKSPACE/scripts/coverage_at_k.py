@@ -327,6 +327,9 @@ def _worker(args: argparse.Namespace) -> int:
            "lat_p50_ms": float(np.percentile(lat, 50)), "lat_p95_ms": float(np.percentile(lat, 95)),
            "vram_peak_alloc_gib": peak_alloc / 2**30, "vram_peak_reserved_gib": peak_reserved / 2**30,
            "vram_fraction": vram_frac, "network_attempts_blocked": blocked_attempts(), "wall_s": time.time() - t_start,
+           "sam_precision": {"dtype": str(next(sam.parameters()).dtype).replace("torch.", ""),
+                             "autocast": "none", "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+                             "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32)},
            "per_image": img_rows, "per_component": comp_rows}
     args.worker_out.parent.mkdir(parents=True, exist_ok=True)
     args.worker_out.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
@@ -338,6 +341,17 @@ def _worker(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------------------------- Forge upload
+def sam_precision_desc(data: dict[str, Any]) -> str:
+    """Actual SAM 2.1 numerics (audit #60 corr. 3: was mis-declared as bf16 autocast). Runs recorded since iter #61
+    carry ``sam_precision``; older JSONs ran the same code path (``torch.inference_mode``, no autocast, fp32 weights),
+    with torch-default TF32 flags (matmul off, cuDNN conv on) that were not recorded."""
+    sp = data.get("sam_precision")
+    if sp:
+        return (f"{sp['dtype']} weights, autocast={sp['autocast']}, matmul_tf32={sp['matmul_allow_tf32']}, "
+                f"cudnn_tf32={sp['cudnn_allow_tf32']}")
+    return "fp32 weights, no autocast (torch-default TF32 flags, not recorded by this pre-#61 run)"
+
+
 def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path) -> str | None:
     from diag_v2_01 import _wait_clean_tree, flowclas_ckpts, uem_ckpts
     from roadobs.governance import tier_tags
@@ -357,11 +371,24 @@ def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path) -> s
     cfg = {(f"cfg_{k}" if k in reserved else k): v for k, v in data["config"].items()}
     cfg.update({"worker_git_sha": data["git_sha"], "worker_git_dirty": data["git_dirty"], "queue_job": data["queue_job"],
                 "governance": data["governance"], "summary_eval_keys": "NaN: proposal-coverage diagnostic, not a scorer",
-                "latency_scope": "SAM 2.1 proposals (AMG + 96 point prompts) per frame, bf16 autocast, GPU sync"})
-    n = data["n_evaluated"] if data["limit"] else data["n_manifest"]
+                "sam_precision": sam_precision_desc(data),
+                "latency_scope": f"SAM 2.1 proposals (AMG + 96 point prompts) per frame, {sam_precision_desc(data)}, "
+                                 "GPU sync"})
+    # audit #60 corr. 3: a --limit subset is never reported as a complete evaluation
+    subset = bool(data["limit"]) or data["n_evaluated"] != data["n_manifest"]
+    if subset and args.stage == "exp":
+        raise SystemExit(f"coverage: subset ({data['n_evaluated']}/{data['n_manifest']} frames, limit={data['limit']}) "
+                         "cannot be uploaded as stage=exp; rerun on the full manifest or use --stage smoke")
+    n = data["n_evaluated"] if subset else data["n_manifest"]  # smoke subset: counts over the evaluated prefix only
+    if subset:
+        cfg.update({"eval_scope": f"SUBSET {data['n_evaluated']}/{data['n_manifest']} (limit={data['limit']}): "
+                                  "NOT a complete evaluation", "n_manifest_full": data["n_manifest"]})
+    else:
+        cfg["eval_scope"] = "complete"
     with ForgeRun(stage=args.stage, task_id=args.task_id, agent="claude", split=data["split"], prereg_id="PREREG_V2",
                   provenance=prov, config=cfg, mode=args.mode,
-                  tags=("group:V2-04-sam-proposals", "gate:coverage@K", *tier_tags(data["split"]))) as run:
+                  tags=("group:V2-04-sam-proposals", "gate:coverage@K", *tier_tags(data["split"]),
+                        *(("subset", "incomplete-eval") if subset else ()))) as run:
         run.log_artifact_file(out_json, name=f"{args.task_id}-json", artifact_type="diagnostic")
         run.finalize(n_evaluated=data["n_evaluated"], n_manifest=n, metrics=metrics, per_image=data["per_image"],
                      per_component=data["per_component"] or None, allow_nan_keys=allow_nan)
@@ -429,8 +456,8 @@ def _self_test() -> int:
             comp = [dict(r, image_id="a", seq_id="s", comp_idx=0, area_px=60, uem_sIoU=0.0, best_iou_any=0.9,
                          **{f"rank_{s}_iou{t}": 1 for s in ("all", *SOURCES) for t in (50, 25)}) for r in rows]
             data = {"split": SPLIT, "config": {"split": SPLIT, "manifest_sha256": "x"}, "governance": {},
-                    "git_sha": "f" * 40, "git_dirty": False, "queue_job": "t", "n_evaluated": 2, "n_manifest": 229,
-                    "limit": 2, "metrics": summarize(comp), "gate": {"coverage_at32_iou50_bin50_256": 1.0, "decision": "n/a"},
+                    "git_sha": "f" * 40, "git_dirty": False, "queue_job": "t", "n_evaluated": 2, "n_manifest": 2,
+                    "limit": None, "metrics": summarize(comp), "gate": {"coverage_at32_iou50_bin50_256": 1.0, "decision": "n/a"},
                     "lat_p50_ms": 1.0, "lat_p95_ms": 2.0, "vram_peak_alloc_gib": 1.0, "vram_peak_reserved_gib": 1.5,
                     "per_image": [{"image_id": "a"}, {"image_id": "b"}], "per_component": comp}
             ns = argparse.Namespace(stage="exp", mode="disabled", task_id="COV-selftest", clean_wait_min=0.0)
@@ -443,6 +470,16 @@ def _self_test() -> int:
             try:
                 _upload(data, ns, oj)
                 ok["forge_exp_contract"] = True
+                sub = dict(data, n_manifest=229, limit=2)
+                try:
+                    _upload(sub, ns, oj)
+                    ok["subset_exp_refused"] = False
+                except SystemExit:
+                    ok["subset_exp_refused"] = True
+                _upload(sub, argparse.Namespace(stage="smoke", mode="disabled", task_id="COV-selftest-subset",
+                                                clean_wait_min=0.0), oj)
+                ok["subset_smoke_tagged"] = True
+                ok["precision_not_bf16"] = "bf16" not in sam_precision_desc(data) and "fp32" in sam_precision_desc(data)
             finally:
                 dv.uem_ckpts, dv.flowclas_ckpts = ou, of
     finally:

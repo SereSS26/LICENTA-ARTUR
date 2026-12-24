@@ -28,6 +28,14 @@ MSDA_REASON = ("msda_guard saw no MSDeformAttn call: patch did not bind to the l
                "9c18bea (module count on the loaded model, checked after frame 1).")
 
 
+# iter-#60 negative runs (provenance v1: no ckpt_sha256, OOM record listed one split) superseded by provenance v2
+SUPERSEDES: dict[str, str] = {"NEG-V2-03-uem-devsynth60-bf16-msdacount": "rf1howpo",
+                              "NEG-V2-03-uem-devsynth60-bf16-msdafp32": "ebwwbesi",
+                              "NEG-V2-03-uem-devsynth60-fp32-msdacount": "huhzfyyo",
+                              "NEG-V2-03-uem-ra60-bf16-msda32": "byx7t1jk",
+                              "NEG-V2-08-a-profile-wb45-sdpa-fp32": "41p804lj"}
+
+
 class OutOfMemoryError(RuntimeError):  # name matched by tracking._is_oom -> tag ``oom``
     pass
 
@@ -53,7 +61,9 @@ def records(ws: Path = WS) -> list[dict[str, Any]]:
                                "failed_exit_code": r["exit_code"], "failed_gpu_seconds": r["duration_s"],
                                "failed_error": "RuntimeError: msda_guard saw no MSDeformAttn call",
                                "failed_evidence": str(log.relative_to(ws)), "failed_evidence_sha256": _sha(log),
-                               "failed_fix_commit": "9c18bea"}})
+                               "failed_fix_commit": "9c18bea",
+                               "failed_supersedes_run": SUPERSEDES.get(f"NEG-{r['task']}"),
+                               "failed_frames_scope": "all manifest frames scored, guard aborted after the last frame"}})
     prof = ws / "results/debug/profile_uem_fast.json"
     d = json.loads(prof.read_text(encoding="utf-8"))
     hit: list[dict[str, Any]] = []
@@ -73,14 +83,35 @@ def records(ws: Path = WS) -> list[dict[str, Any]]:
     if len(hit) != 1 or hit[0].get("status") != "oom":
         raise SystemExit(f"expected exactly one OOM record wb45_sdpa_fp32, got {hit}")
     h = hit[0]
+    # audit #60 corr. 4: the profiler job covered BOTH EXPLORE splits (first 3 RA-60 + first 2 DEV-synth frames,
+    # profiling/profile_uem_fast.py::_frames); the wb45 mode OOMed at its warm-up on frames[0] (RA-60), so no
+    # DEV-synth frame was reached in that mode. Both manifests (+ frame ids) are recorded.
+    prof_splits = []
+    for rel, n in (("manifests/road_anomaly_60.json", 3), ("manifests/dev_synth_v1.json", 2)):
+        mj = json.loads((ws / rel).read_text(encoding="utf-8"))
+        prof_splits.append({"split": mj["split"], "manifest": rel, "manifest_sha256": _sha(ws / rel),
+                            "frame_ids": [it["image_id"] for it in mj["items"][:n]]})
+    if [x["split"] for x in prof_splits] != d.get("splits"):
+        raise SystemExit(f"profiler splits {d.get('splits')} != {[x['split'] for x in prof_splits]}")
     out.append({"task_id": "NEG-V2-08-a-profile-wb45-sdpa-fp32", "manifest": "manifests/road_anomaly_60.json",
                 "oom": True, "reason": f"profiler mode wb45_sdpa_fp32 (45 windows/batch, SDPA, fp32): {h['error']}",
                 "config": {"failed_job": d.get("queue_job"), "failed_worker_git_sha": d.get("git_sha"),
+                           "failed_splits": prof_splits,
+                           "failed_oom_at": f"warm-up on frames[0] = {prof_splits[0]['split']}:"
+                                            f"{prof_splits[0]['frame_ids'][0]} (DEV-synth frames not reached)",
+                           "failed_supersedes_run": SUPERSEDES.get("NEG-V2-08-a-profile-wb45-sdpa-fp32"),
                            "failed_mode": {k: h.get(k) for k in ("name", "k", "attn", "prec", "n_sdpa")},
                            "failed_vram_fraction": d.get("vram_fraction"),
                            "failed_error": h["error"][:300], "failed_evidence": str(prof.relative_to(ws)),
                            "failed_evidence_sha256": _sha(prof)}})
     return out
+
+
+def uem_ckpts() -> dict[str, Path]:
+    """All five failures ran the UEM D-D runner -> its three checkpoints (same names as diag_v2_01.uem_ckpts)."""
+    from roadobs.inference.uem_dd import CKPT_DIR, DINO_PTH
+    return {"uem_d_d": CKPT_DIR / "d_d.ckpt", "uem_linear_segmentor": CKPT_DIR / "linear-segmentor.ckpt",
+            "uem_dinov2_vitb14_reg4": DINO_PTH}
 
 
 def report(rec: dict[str, Any], mode: str, run_dir: Path | None = None) -> str | None:
@@ -92,8 +123,10 @@ def report(rec: dict[str, Any], mode: str, run_dir: Path | None = None) -> str |
     run_id = None
     try:
         with ForgeRun(stage="debug", task_id=rec["task_id"], agent="claude", split=split, prereg_id="PREREG_V2",
-                      provenance=collect_provenance(manifest_path=manifest), config=rec["config"], mode=mode,
-                      tags=("group:V2-negative-reports", "negative", *(("oom",) if rec["oom"] else ())), **kw) as run:
+                      provenance=collect_provenance(ckpt_paths=uem_ckpts(), manifest_path=manifest),
+                      config=rec["config"], mode=mode,
+                      tags=("group:V2-negative-reports", "negative", "provenance:v2",
+                            *(("oom",) if rec["oom"] else ())), **kw) as run:
             run_id = run.run_id
             print(f"[forge_report_negative] {rec['task_id']}: run_id={run_id} url={run.url}", flush=True)
             raise (OutOfMemoryError if rec["oom"] else NegativeReport)(rec["reason"])
@@ -105,7 +138,10 @@ def report(rec: dict[str, Any], mode: str, run_dir: Path | None = None) -> str |
 def _self_test() -> int:
     recs = records()
     ok = {"n_records": len(recs) == 5, "one_oom": sum(r["oom"] for r in recs) == 1,
-          "no_reserved_keys": all(all(k.startswith("failed_") for k in r["config"]) for r in recs)}
+          "no_reserved_keys": all(all(k.startswith("failed_") for k in r["config"]) for r in recs),
+          "oom_both_splits": [x["split"] for x in recs[-1]["config"]["failed_splits"]] == ["RA-classic-60", "DEV-synth-v1"],
+          "supersedes_all": all(r["config"]["failed_supersedes_run"] for r in recs),
+          "ckpts_exist": all(p.is_file() for p in uem_ckpts().values())}
     with tempfile.TemporaryDirectory() as td:
         ok["upload_path_disabled"] = report(recs[-1], "disabled", Path(td)) is not None
     good = all(ok.values())

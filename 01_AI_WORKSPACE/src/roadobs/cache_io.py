@@ -52,15 +52,30 @@ def sha256_file(path: Path) -> str:
 
 
 def check_split_allowed(split: str, manifest_path: str | Path | None = None) -> None:
-    targets = [split.lower()]
+    """Refuse any FINAL-tier target (HOLDOUT = LaF-NoKnown + FS-LaF val, SOS) under every alias (audit #60 corr. 2).
+
+    Checks the split name, the manifest path *and* the manifest's own ``split`` / ``name`` fields, both with the local
+    substring list and with ``governance.is_final_text`` (separator-free FS-LaF / Fishyscapes / NoKnown aliases).
+    """
+    from roadobs.governance import is_final_text
+
+    targets = [split]
     if manifest_path is not None:
-        targets.append(str(manifest_path).lower())
+        targets.append(str(manifest_path))
+        mp = Path(manifest_path)
+        if mp.is_file() and mp.suffix == ".json":
+            try:
+                mj = json.loads(mp.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                mj = {}
+            targets += [str(mj.get(k)) for k in ("split", "name", "dataset") if isinstance(mj, dict) and mj.get(k)]
     for text in targets:
-        for tok in FORBIDDEN_TOKENS:
-            if tok in text:
-                raise CachePolicyError(
-                    f"DEC-008 violation: persistent score cache forbidden for {text!r} (matched {tok!r})"
-                )
+        low = text.lower()
+        hit = next((tok for tok in FORBIDDEN_TOKENS if tok in low), None)
+        if hit is not None or is_final_text(text):
+            raise CachePolicyError(
+                f"DEC-008 violation: persistent score cache forbidden for {text!r} (FINAL tier, matched {hit or 'alias'!r})"
+            )
 
 
 def dir_size_bytes(root: Path) -> int:
@@ -248,6 +263,9 @@ def load_cache_meta(
     if not meta_path.exists() or not sidecar_path.exists():
         raise FileNotFoundError(f"incomplete score cache at {cache_dir}")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    check_split_allowed(str(meta.get("split", "")), cache_dir)  # reader-side FINAL refusal (audit #60 corr. 2)
+    if meta.get("manifest"):
+        check_split_allowed(str(meta.get("split", "")), str(meta["manifest"]))
     if meta.get("schema") not in READABLE_SCHEMAS:
         raise CachePolicyError(f"unsupported cache schema {meta.get('schema')!r}")
     if expected_cache_key is not None and meta.get("cache_key") != expected_cache_key:
@@ -292,13 +310,34 @@ def _self_test() -> int:
             raise AssertionError(f"self-test failed: {name}")
 
     # 1. Forbidden split/path refusals
-    for bad in ("HOLDOUT", "holdout_laf", "SOS", "sos_external", "LaF-NoKnown"):
+    for bad in ("HOLDOUT", "holdout_laf", "SOS", "sos_external", "LaF-NoKnown", "FS-LaF", "FS-LaF val", "FS_LaF",
+                "fs laf", "FSLaF", "FS-LostAndFound", "Fishyscapes-LaF", "data/FS/LaF/val"):
         refused = False
         try:
             check_split_allowed(bad)
         except CachePolicyError:
             refused = True
         chk(f"refuse_{bad}", refused)
+
+    # 1b. manifest whose *content* names FS-LaF behind an innocuous path is refused; real manifests are allowed
+    with tempfile.TemporaryDirectory() as td_m:
+        mpath = Path(td_m) / "dev_split.json"
+        mpath.write_text(json.dumps({"split": "FS-LaF val", "items": []}), encoding="utf-8")
+        refused = False
+        try:
+            check_split_allowed("dev_split", mpath)
+        except CachePolicyError:
+            refused = True
+        chk("refuse_manifest_content_fs_laf", refused)
+    for real in sorted((WORKSPACE_ROOT / "manifests").glob("*.json")):
+        if real.name in ("immutable_hashes.json", "local_archives.json", "third_party_pins.json"):
+            continue
+        sp = json.loads(real.read_text(encoding="utf-8")).get("split", real.stem)
+        try:
+            check_split_allowed(str(sp), real)
+            chk(f"allow_{real.name}", True)
+        except CachePolicyError:
+            chk(f"allow_{real.name}", False)
 
     # 2. Deterministic cache key sensitivity
     k1 = compute_cache_key(model_name="flowclas", ckpt_sha256="aaa", manifest_sha256="bbb", preproc_spec={"div": 14}, runner_code_sha256="ccc")

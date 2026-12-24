@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Final
@@ -26,16 +27,31 @@ LAF_1030: Final[str] = "LaF-trainValid-1030"  # = manifests/laf_train_valid_1030
 DEV_REAL_SPLITS: Final[frozenset[str]] = frozenset({LAF_229, LAF_1030})
 MAX_LAF_NEW_CONFIGS: Final[int] = 9
 MAX_SELECT_DECISIONS: Final[int] = 2
-FINAL_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "noknown", "fishyscapes")
+FINAL_TOKENS: Final[tuple[str, ...]] = ("holdout", "sos", "noknown", "fishyscapes")  # raw lower-case substrings
+# audit #60 corr. 2: HOLDOUT = LaF-NoKnown + FS-LaF val (PREREG_V2 §1). Every FS-LaF alias is FINAL. Matched on the
+# separator-free form so "FS-LaF", "FS_LaF", "fs laf", "FSLaF", "FS-LostAndFound", "Fishyscapes-LaF" all collapse.
+FINAL_COMPACT: Final[tuple[str, ...]] = ("holdout", "noknown", "fishyscape", "fslaf", "fslostandfound", "fsval",
+                                         "fsstatic", "hold0ut")
+FINAL_WORDS: Final[frozenset[str]] = frozenset({"fs", "sos"})  # whole tokens only (too short for substring match)
 
 
 class GovernanceError(RuntimeError):
     pass
 
 
+def is_final_text(text: str) -> bool:
+    """True if a split name / path / tag names a FINAL (HOLDOUT / SOS) set under any spelling (default-deny)."""
+    s = str(text).lower()
+    if any(t in s for t in FINAL_TOKENS):
+        return True
+    words = [w for w in re.split(r"[^a-z0-9]+", s) if w]
+    compact = "".join(words)
+    return any(t in compact for t in FINAL_COMPACT) or any(w in FINAL_WORDS for w in words)
+
+
 def tier_of(split: str) -> str:
     s = split.lower()
-    if any(t in s for t in FINAL_TOKENS):
+    if is_final_text(split):
         return "FINAL"
     if split in DEV_REAL_SPLITS or split in SELECT_SPLITS:
         return "CONFIRM"
@@ -114,11 +130,25 @@ def require_registered(split: str, config: dict[str, Any], ws: Path = WS) -> dic
 def _self_test() -> int:
     import tempfile
 
+    import json as _json0
+
     ok: dict[str, bool] = {}
     ok["tiers"] = (tier_of("RA-classic-60") == "EXPLORE" and tier_of("DEV-synth-v1") == "EXPLORE"
                    and tier_of(LAF_229) == "CONFIRM" and tier_of("SMIYC-OT-val-30") == "CONFIRM"
                    and tier_of("SMIYC-AT-val-10") == "CONFIRM" and tier_of("LaF-NoKnown") == "FINAL"
                    and tier_of("SOS-test") == "FINAL")
+    fs_aliases = ("FS-LaF", "FS-LaF val", "FS_LaF", "fs laf", "FSLaF", "fs-laf-val", "FS-LostAndFound",
+                  "Fishyscapes-LaF", "fishyscapes_lostandfound", "FS-val", "data/FS/LaF", "HOLDOUT_SEALED.tar.age")
+    ok["fs_laf_final"] = all(tier_of(a) == "FINAL" for a in fs_aliases)
+    for _m in sorted((WS / "manifests").glob("*.json")):  # no false FINAL on the real EXPLORE/CONFIRM manifests
+        if _m.name in ("immutable_hashes.json", "local_archives.json", "third_party_pins.json"):
+            continue
+        try:
+            _sp0 = _json0.loads(_m.read_text(encoding="utf-8")).get("split")
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(_sp0, str) and (tier_of(_sp0) == "FINAL" or is_final_text(str(_m))):
+            ok[f"manifest_not_final:{_m.name}"] = False
     import json as _json
     for _m in sorted((WS / "manifests").glob("*.json")):  # every real manifest split name (audit #59)
         try:
