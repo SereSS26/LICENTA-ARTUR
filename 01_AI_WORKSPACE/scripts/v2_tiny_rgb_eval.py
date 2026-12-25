@@ -106,133 +106,23 @@ def config_sha256(cfg: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def requires_n3(train_cfg: dict[str, Any] | None) -> bool:
-    """N3 is mandatory when the training generator contains N1 negatives or Cityscapes positives (N1/N2 in-generator)."""
-    tc = train_cfg or {}
-    return float(tc.get("n1_neg_prob", 0.0) or 0.0) > 0.0 or float(tc.get("cs_obj_prob", 0.0) or 0.0) > 0.0
+# Audit #78 corr. 5: registry, cap, positive control, train_cfg and null-control checks live in ONE shared module
+# (src/roadobs/ra60_budget.py), also used by the H1 / H2 evaluators. The names below are thin delegations.
+from roadobs import ra60_budget as _rb  # noqa: E402
 
-
-def require_train_cfg(sd: dict[str, Any]) -> dict[str, Any]:
-    """Audit #77 corr. 4 (P3): on RA-60 a checkpoint without a non-empty ``train_cfg`` is REFUSED.
-
-    Otherwise ``requires_n3(None)`` is False and the generator-dependent gate silently switches itself off.
-    """
-    tc = sd.get("train_cfg") if isinstance(sd, dict) else None
-    if not isinstance(tc, dict) or not tc:
-        raise ValueError("audit #77 corr. 4: checkpoint has no train_cfg; the null-control gate cannot be derived; "
-                         "RA-60 REFUSED")
-    return tc
-
-
-# Audit #77 corr. 2: versions 1-2 were consumed before the rule existed (historic, reported as negative);
-# every later RA-60 version must carry a gate validated on a planted shortcut.
-RA60_POSITIVE_CONTROL_FROM_VERSION = 3
-
-
-def verify_gate_positive_control(entry: dict[str, Any], evaluated_ckpt_sha: str) -> dict[str, Any]:
-    """Audit #77 corr. 2: a gate that unlocks a budgeted evaluation must first catch a planted shortcut.
-
-    The registry entry carries ``gate_positive_control = {control, json, json_sha256}``: a null-control JSON
-    of a DIFFERENT checkpoint trained with a known, deliberately planted shortcut, on which the named control
-    (``n1`` -> ``verdict``; ``n3`` -> ``verdict_n3``) returned ``is_shortcut: true``.
-    """
-    from roadobs.cache_io import read_regular_bytes
-
-    pc = entry.get("gate_positive_control")
-    if not isinstance(pc, dict):
-        raise ValueError("audit #77 corr. 2: RA-60 version lacks gate_positive_control (gate never caught a "
-                         "planted shortcut); RA-60 REFUSED")
-    ctrl = pc.get("control")
-    key = {"n1": "verdict", "n3": "verdict_n3"}.get(str(ctrl))
-    if key is None:
-        raise ValueError(f"gate_positive_control.control must be 'n1' or 'n3', got {ctrl!r}")
-    p = Path(str(pc.get("json", "")))
-    p = p if p.is_absolute() else WS / p
-    data = read_regular_bytes(p, "gate_positive_control_json")
-    if sha256_bytes(data) != pc.get("json_sha256"):
-        raise ValueError("gate_positive_control json_sha256 mismatch; RA-60 REFUSED")
-    doc = json.loads(data.decode("utf-8"))
-    if doc.get("schema") != "roadobs.tiny_rgb_null_control/v1":
-        raise ValueError(f"gate_positive_control schema invalid: {doc.get('schema')!r}")
-    if doc.get("ckpt_sha256") == evaluated_ckpt_sha:
-        raise ValueError("gate_positive_control must come from the planted-shortcut checkpoint, not the evaluated one")
-    v = doc.get(key) or {}
-    if v.get("is_shortcut") is not True:
-        raise ValueError(f"gate {ctrl} did NOT flag the planted shortcut ({v.get('verdict')!r}); the gate is "
-                         "non-informative; RA-60 REFUSED")
-    return {"control": ctrl, "json": str(pc.get("json")), "json_sha256": pc.get("json_sha256"),
-            "planted_ckpt_sha256": doc.get("ckpt_sha256"), "planted_verdict": v.get("verdict")}
+requires_n3 = _rb.requires_n3
+require_train_cfg = _rb.require_train_cfg
 
 
 def verify_null_control_pass(null_json: Path, expected_ckpt_sha: str, *, require_n3: bool = False) -> dict[str, Any]:
-    """AMD-V2-S2-TINY-01 §(c): RA-60 requires a verified PASS null-control JSON for the exact checkpoint.
-
-    Iter #77 (Claude, b3f2664 pre-registration): if the JSON carries an N3 codec-fingerprint verdict or a
-    ``gate_ra60`` field, both must be PASS; for checkpoints trained with N1 negatives / CS positives
-    (``require_n3``) the N3 verdict is mandatory.
-    """
-    from roadobs.cache_io import read_regular_bytes
-
-    data = read_regular_bytes(null_json, "null_control_json")
-    jsha = sha256_bytes(data)
-    doc = json.loads(data.decode("utf-8"))
-    if doc.get("schema") != "roadobs.tiny_rgb_null_control/v1":
-        raise ValueError(f"null-control JSON schema invalid: {doc.get('schema')!r}")
-    if doc.get("ckpt_sha256") != expected_ckpt_sha:
-        raise ValueError(f"null-control ckpt_sha256 {str(doc.get('ckpt_sha256'))[:12]} != {expected_ckpt_sha[:12]}")
-    v = doc.get("verdict") or {}
-    n1 = float(v.get("n1_hit_rate", float("nan")))
-    coco = float(v.get("coco_hit_rate", float("nan")))
-    if (v.get("verdict") != "PASS" or v.get("is_shortcut") is not False
-            or not math.isfinite(n1) or not math.isfinite(coco) or coco <= 0.0
-            or n1 > 0.10 or n1 > 0.25 * coco):
-        raise ValueError(f"AMD-V2-S2-TINY-01 §(c): checkpoint failed N1 anti-shortcut gate ({v}); RA-60 REFUSED")
-    v3 = doc.get("verdict_n3")
-    gate = doc.get("gate_ra60")
-    if v3 is not None:
-        n3 = float(v3.get("n1_hit_rate", float("nan")))   # shortcut_verdict's generic key (N3 hit rate here)
-        if (v3.get("control") != "n3" or v3.get("verdict") != "PASS" or v3.get("is_shortcut") is not False
-                or not math.isfinite(n3) or n3 > 0.10 or n3 > 0.25 * coco):
-            raise ValueError(f"N3 codec-fingerprint gate failed ({v3}); RA-60 REFUSED")
-    if gate is not None and gate != "PASS":
-        raise ValueError(f"null-control gate_ra60={gate!r}; RA-60 REFUSED")
-    if require_n3 and (v3 is None or gate != "PASS"):
-        raise ValueError("N3 null control is mandatory for checkpoints trained with N1 negatives / CS positives "
-                         "(N1/N2 are in-generator); run v2_tiny_rgb_null_control.py --with-n3; RA-60 REFUSED")
-    return {
-        "n3_hit_rate": float(v3["n1_hit_rate"]) if v3 is not None else None,
-        "gate_ra60": gate,
-        "require_n3": bool(require_n3),
-        "json": str(null_json.relative_to(WS)) if null_json.is_relative_to(WS) else str(null_json),
-        "sha256": jsha,
-        "forge_run_id": doc.get("forge_run_id"),
-        "n1_hit_rate": n1,
-        "coco_hit_rate": coco,
-        "n1_over_coco": n1 / coco,
-    }
+    """AMD-V2-S2-TINY-01 §(c) via ``ra60_budget``; the returned dict keeps the parsed ``doc`` for the registry check."""
+    return _rb.verify_null_control_pass(null_json, expected_ckpt_sha, require_n3=require_n3)
 
 
-def verify_ra60_version_registered(ckpt_sha: str, cfg_sha: str, versions_path: Path = RA60_VERSIONS_FILE) -> dict[str, Any]:
-    """AMD-V2-S2-TINY-01 §(b)1: max 3 pre-committed versions (ckpt_sha256, config_sha256) on RA-60."""
-    from roadobs.cache_io import read_regular_bytes
-
-    if not versions_path.is_file():
-        raise ValueError(f"RA-60 version registry missing: {versions_path}")
-    data = read_regular_bytes(versions_path, "ra60_versions")
-    doc = json.loads(data.decode("utf-8"))
-    versions = doc.get("versions")
-    if not isinstance(versions, list) or len(versions) > RA60_MAX_VERSIONS:
-        raise ValueError(f"RA-60 version registry exceeds cap {RA60_MAX_VERSIONS}: {len(versions) if isinstance(versions, list) else versions}")
-    for idx, entry in enumerate(versions, start=1):
-        if entry.get("ckpt_sha256") == ckpt_sha and entry.get("config_sha256") == cfg_sha:
-            if entry.get("status") == "consumed" or entry.get("result_forge_run"):
-                raise ValueError(f"AMD-V2-S2-TINY-01 §(b)1: RA-60 version {idx} already consumed; RA-60 REFUSED")
-            pcv = (verify_gate_positive_control(entry, ckpt_sha)
-                   if idx >= RA60_POSITIVE_CONTROL_FROM_VERSION else None)
-            return {"version_index": idx, "max_versions": RA60_MAX_VERSIONS,
-                    "registry_sha256": sha256_bytes(data), "entry": entry, "gate_positive_control": pcv}
-    raise ValueError(f"AMD-V2-S2-TINY-01 §(b)1: RA-60 version (ckpt={ckpt_sha[:12]}, cfg={cfg_sha[:12]}) "
-                     f"is not pre-registered in {versions_path}")
+def verify_ra60_version_registered(ckpt_sha: str, cfg_sha: str, versions_path: Path = RA60_VERSIONS_FILE,
+                                   gate_doc: dict[str, Any] | None = None, **pc_kw: Any) -> dict[str, Any]:
+    """Audit #78 corr. 1/2: version == position, pinned v1/v2, positive control for EVERY unconsumed entry."""
+    return _rb.verify_registry_entry(ckpt_sha, cfg_sha, gate_doc, versions_path, **pc_kw)
 
 
 def eval_cached_baselines(split: str, raw_man: dict[str, Any], entries: list[Any], labels: list[np.ndarray]) -> dict[str, Any]:
@@ -374,6 +264,8 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
     head, clean = git_head_clean()
     if not clean and not allow_dirty:
         raise SystemExit("v2_tiny_rgb_eval: git tree not clean (commit before submitting)")
+    # audit #78 corr. 5: --allow-dirty on a budgeted split only as self-test (Forge disabled + temporary registry)
+    _rb.guard_budgeted_dirty(split, allow_dirty=allow_dirty, mode=mode, registry_path=ra60_versions_path)
 
     spec = ALLOWED_SPLITS[split]
     man_p = WS / spec["manifest"]
@@ -410,7 +302,8 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
             raise ValueError("AMD-V2-S2-TINY-01 §(c): --null-control-json is MANDATORY for RA-classic-60")
         null_info = verify_null_control_pass(null_control_json, ckpt_sha,
                                              require_n3=requires_n3(require_train_cfg(sd)))
-        ra60_reg = verify_ra60_version_registered(ckpt_sha, ev_cfg_sha, ra60_versions_path)
+        gate_doc = null_info.pop("doc")
+        ra60_reg = verify_ra60_version_registered(ckpt_sha, ev_cfg_sha, ra60_versions_path, gate_doc=gate_doc)
 
     captured_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -667,12 +560,37 @@ def self_test() -> int:
         except ValueError:
             c["confirm_split_refused"] = True
 
+        # temporary registry = real consumed v1/v2 (pins hold) and nothing else
+        real_reg = json.loads(RA60_VERSIONS_FILE.read_text(encoding="utf-8"))
+        empty_reg = tdp / "reg.json"
+        empty_reg.write_text(json.dumps({"versions": real_reg["versions"]}), encoding="utf-8")
+
         # 2. RA-60 refused without null-control JSON
         try:
-            evaluate("RA-classic-60", ck, task_id="st", agent="gemini", mode="disabled", allow_dirty=True)
+            evaluate("RA-classic-60", ck, task_id="st", agent="gemini", mode="disabled", allow_dirty=True,
+                     ra60_versions_path=empty_reg)
             c["ra60_no_null_ctrl_refused"] = False
-        except ValueError:
-            c["ra60_no_null_ctrl_refused"] = True
+        except ValueError as e:
+            c["ra60_no_null_ctrl_refused"] = "null-control-json" in str(e)
+
+        # 2b. audit #78 corr. 5: --allow-dirty on RA-60 refused with the real registry or Forge online, and in the CLI
+        def _dirty(**kw: Any) -> bool:
+            try:
+                evaluate("RA-classic-60", ck, task_id="st", agent="gemini", allow_dirty=True, **kw)
+            except ValueError as e:
+                return "corr. 5" in str(e)
+            return False
+
+        def _cli_dirty() -> bool:
+            try:
+                main(["evaluate", "--split", "RA-classic-60", "--ckpt", str(ck), "--task-id", "st",
+                      "--mode", "disabled", "--allow-dirty"])
+            except SystemExit as e:
+                return "corr. 5" in str(e)
+            return False
+
+        c["ra60_allow_dirty_guard"] = (_dirty(mode="disabled") and _dirty(mode="online", ra60_versions_path=empty_reg)
+                                       and _cli_dirty())
 
         # 3. RA-60 refused with SHORTCUT_FAIL null-control JSON
         bad_nc = tdp / "bad_nc.json"
@@ -724,8 +642,6 @@ def self_test() -> int:
             "ckpt_sha256": ck_sha,
             "verdict": {"verdict": "PASS", "is_shortcut": False, "n1_hit_rate": 0.01, "coco_hit_rate": 0.90},
         }), encoding="utf-8")
-        empty_reg = tdp / "reg.json"
-        empty_reg.write_text(json.dumps({"versions": []}), encoding="utf-8")
         # audit #77 corr. 4: the dummy checkpoint has NO train_cfg -> refused before the registry is read
         try:
             evaluate("RA-classic-60", ck, task_id="st", agent="gemini", mode="disabled",
@@ -751,40 +667,22 @@ def self_test() -> int:
         except ValueError as e:
             c["ra60_unregistered_refused"] = "not pre-registered" in str(e)
 
-        # 4b. audit #77 corr. 2: versions >= 3 need a gate that caught a planted shortcut; consumed versions refused
-        planted_sha = "p" * 64
-        pc_hit = tdp / "pc_hit.json"
-        pc_hit.write_text(json.dumps({"schema": "roadobs.tiny_rgb_null_control/v1", "ckpt_sha256": planted_sha,
-                                      "verdict": {"verdict": "SHORTCUT_FAIL", "is_shortcut": True},
-                                      "verdict_n3": {"control": "n3", "verdict": "PASS", "is_shortcut": False}}),
+        # 4b. audit #78 corr. 1/2: delegation to roadobs.ra60_budget (full matrix in its own self-test)
+        v3_nopc = tdp / "reg_v3_nopc.json"
+        v3_nopc.write_text(json.dumps({"versions": real_reg["versions"] + [
+            {"version": 3, "ckpt_sha256": ck_sha, "config_sha256": "x"}]}), encoding="utf-8")
+        v1_ins = tdp / "reg_v1_ins.json"
+        v1_ins.write_text(json.dumps({"versions": [{"version": 1, "ckpt_sha256": ck_sha, "config_sha256": "x"}]
+                                      + [dict(e, version=i + 2) for i, e in enumerate(real_reg["versions"])]}),
                           encoding="utf-8")
-        pc_same = tdp / "pc_same.json"
-        pc_same.write_text(json.dumps({**json.loads(pc_hit.read_text(encoding="utf-8")), "ckpt_sha256": ck_sha}),
-                           encoding="utf-8")
-        old = [{"ckpt_sha256": "a" * 64, "config_sha256": "c", "status": "consumed"},
-               {"ckpt_sha256": "b" * 64, "config_sha256": "c", "status": "consumed"}]
-
-        def _reg(entry3: dict[str, Any]) -> Path:
-            pth = tdp / "reg3.json"
-            pth.write_text(json.dumps({"versions": old + [{"ckpt_sha256": ck_sha, "config_sha256": "x", **entry3}]}),
-                           encoding="utf-8")
-            return pth
-
-        def _pc(pth: Path, ctrl: str, sha: str | None = None) -> dict[str, Any]:
-            return {"gate_positive_control": {"control": ctrl, "json": str(pth),
-                                              "json_sha256": sha or sha256_file(pth)}}
-
         c["ra60_gate_positive_control_enforced"] = (
-            _raises(lambda: verify_ra60_version_registered(ck_sha, "x", _reg({})))                  # no positive ctrl
-            and _raises(lambda: verify_ra60_version_registered(ck_sha, "x", _reg(_pc(pc_hit, "n3"))))  # N3 missed it
-            and _raises(lambda: verify_ra60_version_registered(ck_sha, "x", _reg(_pc(pc_same, "n1"))))  # same ckpt
-            and _raises(lambda: verify_ra60_version_registered(ck_sha, "x", _reg(_pc(pc_hit, "n1", "0" * 64))))
-            and _raises(lambda: verify_ra60_version_registered(ck_sha, "x", _reg(_pc(pc_hit, "n2"))))
-            and verify_ra60_version_registered(ck_sha, "x", _reg(_pc(pc_hit, "n1")))["gate_positive_control"][
-                "planted_ckpt_sha256"] == planted_sha
-            and _raises(lambda: verify_ra60_version_registered("b" * 64, "c", _reg(_pc(pc_hit, "n1"))))  # consumed
+            _raises(lambda: verify_ra60_version_registered(ck_sha, "x", v3_nopc, gate_doc={}))   # no positive ctrl
+            and _raises(lambda: verify_ra60_version_registered(ck_sha, "x", v1_ins, gate_doc={}))  # position-1 insert
+            and all(_raises(lambda e=e: verify_ra60_version_registered(e["ckpt_sha256"], e["config_sha256"],
+                                                                       gate_doc={}))
+                    for e in real_reg["versions"])                                               # consumed
         )
-        real_reg = json.loads(RA60_VERSIONS_FILE.read_text(encoding="utf-8"))
+        c["ra60_budget_module_self_test"] = _rb.self_test() == 0
         c["ra60_real_registry_v1_v2_consumed"] = all(
             e.get("status") == "consumed" and e.get("result_forge_run") for e in real_reg["versions"][:2])
 
@@ -870,6 +768,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg = canonical_eval_config(args.split, ck_sha, man_sha, amp_bf16=not args.no_amp_bf16)
         print(json.dumps({"ckpt_sha256": ck_sha, "config_sha256": config_sha256(cfg), "config": cfg}, indent=2))
         return 0
+    if args.allow_dirty and args.split in _rb.BUDGETED_SPLITS:
+        raise SystemExit(f"audit #78 corr. 5: --allow-dirty is refused on budgeted split {args.split!r}")
     evaluate(
         args.split, args.ckpt, task_id=args.task_id, agent=args.agent, mode=args.mode,
         null_control_json=args.null_control_json, save_cache=args.save_cache,

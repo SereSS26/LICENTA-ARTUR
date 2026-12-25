@@ -795,6 +795,9 @@ def check_eval_target(split: str, method: str) -> Path:
         raise ValueError(f"unknown split {split!r}; known: {sorted(SPLIT_SPECS)}")
     if method not in VALID_METHODS:
         raise CalibrationError(f"method {method!r} has no DEC-010 pinned TRAIN-CAL slots")
+    # audit #78 corr. 5: only frozen 0-parameter baselines score RA-60 / LaF here (trained models -> ra60_budget)
+    from roadobs.ra60_budget import assert_frozen_baseline_on_budgeted
+    assert_frozen_baseline_on_budgeted(split, method)
     if tier_of(split) == "CONFIRM" and method in TF32_METHODS:
         raise ValueError(f"CONFIRM split {split!r} uses fp32 UEM cache; use method='uem' / 'e05_fisher', not {method!r}")
     if method in TF32_METHODS and split not in TF32_CONTROL_SPLITS:
@@ -1171,6 +1174,8 @@ def _calibration_conformity_checks() -> dict[str, bool]:
     finally:
         tcc.open_slot = orig_open
     c["cache_method_not_a_cli_choice"] = "cache" not in VALID_METHODS
+    from roadobs.ra60_budget import FROZEN_BASELINE_METHODS
+    c["valid_methods_are_frozen_baselines_audit78"] = set(VALID_METHODS) <= FROZEN_BASELINE_METHODS
     # bypass 2: TRAIN-CAL-v1 as a direct dual-regime target (old SPLIT_SPECS entry read it via _load_target_caches)
     c["refuse_traincal_eval_target"] = (
         _refused(lambda: check_eval_target("TRAIN-CAL-v1", "uem"), CachePolicyError, expect="calibration split")
