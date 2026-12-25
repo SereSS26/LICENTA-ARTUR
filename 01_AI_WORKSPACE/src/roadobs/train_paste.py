@@ -41,7 +41,8 @@ COCO_IMAGES = WS / "data/COCO/train2017"
 # ``ood_seg_tree_sha256``; proposed for DEC-011 (manifests/ belongs to Gemini). Checked once per training run.
 OOD_SEG_TREE_SHA256 = "053003e69728e0c0c4619a050383698d54984c8881d8c30573cf3eee37437697"
 OOD_SEG_N_FILES = 19485
-ROAD_ID, OOD_ID = 7, 254
+ROAD_ID, SKY_ID, OOD_ID = 7, 23, 254
+CS_FG_IDS: tuple[int, ...] = (12, 13, 17, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33)
 IGNORE = 255
 HALO_MIN_ALPHA = 0.02
 BINS: tuple[tuple[int, int], ...] = ((50, 256), (256, 1024), (1024, 4096), (4096, 16384))
@@ -132,6 +133,9 @@ class PasteConfig:
     defocus_sigma: tuple[float, float] = (0.0, 0.8)
     noise_dn: tuple[float, float] = (0.0, 3.0)
     max_tries: int = 6
+    cs_obj_prob: float = 0.0                   # pilot2: prob of Cityscapes non-road object crop (breaks COCO-vs-CS shortcut)
+    n1_neg_prob: float = 0.0                   # pilot2: prob of adding N1 road-on-road hard negatives (target=0)
+    n1_neg_range: tuple[int, int] = (1, 2)     # number of N1 hard-negative pastes when triggered
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -236,17 +240,29 @@ class TrainPasteSampler:
         rng = np.random.default_rng([self.seed, int(epoch), int(index)])
         it = self.frames[index % len(self.frames)]
         rgb = np.array(Image.open(_check_train_path(WS / it["image"], self.cities)).convert("RGB"))
+        orig_rgb = rgb.copy() if self.cfg.n1_neg_prob > 0 else None
         lab = np.array(Image.open(_check_train_path(WS / it["label"], self.cities)))
         road = lab == ROAD_ID
         free = road.copy()
         target = np.zeros(lab.shape, np.uint8)
         halo = np.zeros(lab.shape, bool)
         pastes: list[dict[str, Any]] = []
+        donor_cache: dict[int, tuple[np.ndarray, np.ndarray, str]] = {}
+
+        def _get_donor(j: int) -> tuple[np.ndarray, np.ndarray, str]:
+            if j not in donor_cache:
+                dit = self.frames[j]
+                drgb = np.array(Image.open(_check_train_path(WS / dit["image"], self.cities)).convert("RGB"))
+                dlab = np.array(Image.open(_check_train_path(WS / dit["label"], self.cities)))
+                donor_cache[j] = (drgb, dlab, dit["image_id"])
+            return donor_cache[j]
+
         n = 0 if rng.random() < self.cfg.neg_prob else int(rng.integers(self.cfg.n_paste[0], self.cfg.n_paste[1] + 1))
         for _ in range(n):
             b = int(rng.choice(len(BINS), p=self.cfg.bin_probs))
             lo, hi = BINS[b]
             target_area = float(math.exp(rng.uniform(math.log(lo), math.log(hi))))
+            use_cs = self.cfg.cs_obj_prob > 0.0 and len(self.frames) > 1 and (rng.random() < self.cfg.cs_obj_prob)
             placed = False
             for _t in range(self.cfg.max_tries):
                 cid = self.coco_ids[int(rng.integers(len(self.coco_ids)))]
@@ -261,6 +277,22 @@ class TrainPasteSampler:
                 if pos is None:
                     continue
                 y, x = pos
+                src_tag = "coco"
+                src_extra: dict[str, Any] = {}
+                if use_cs:
+                    j = (index + 1 + int(rng.integers(len(self.frames) - 1))) % len(self.frames)
+                    drgb, dlab, did = _get_donor(j)
+                    fg_mask = np.isin(dlab, CS_FG_IDS)
+                    spos = D.sample_position(fg_mask, m, rng)
+                    if spos is None:
+                        non_road = (dlab >= 4) & (dlab != ROAD_ID) & (dlab != SKY_ID) & (dlab != 255)
+                        spos = D.sample_position(non_road, m, rng)
+                    if spos is None:
+                        continue
+                    sy, sx = spos
+                    obj = drgb[sy:sy + m.shape[0], sx:sx + m.shape[1]].copy()
+                    src_tag = "cityscapes_non_road"
+                    src_extra = {"cs_donor_id": did, "cs_src_yx": [int(sy), int(sx)]}
                 alpha, box, prm = _blend(rgb, obj, m, y, x, road, rng, self.cfg)
                 y0, x0, y1, x1 = (int(v) for v in box)
                 hm = np.zeros(lab.shape, bool)
@@ -271,11 +303,48 @@ class TrainPasteSampler:
                 fy, fx = y - D.MARGIN, x - D.MARGIN
                 free[fy:fy + fp.shape[0], fx:fx + fp.shape[1]] &= ~fp
                 pastes.append({"bin": b, "target_area": target_area, "area": int(m.sum()), "coco_id": cid,
-                               "yx": [int(y), int(x)], **prm})
+                               "src": src_tag, "yx": [int(y), int(x)], **src_extra, **prm})
                 placed = True
                 break
             if not placed:
                 pastes.append({"bin": b, "target_area": target_area, "dropped": True})
+
+        # pilot2: optional same-frame road-on-road N1 hard negatives (label stays 0; disjoint from positives)
+        n1_hard_negs: list[dict[str, Any]] = []
+        if self.cfg.n1_neg_prob > 0.0 and orig_rgb is not None and (rng.random() < self.cfg.n1_neg_prob):
+            k_neg = int(rng.integers(self.cfg.n1_neg_range[0], self.cfg.n1_neg_range[1] + 1))
+            for _ in range(k_neg):
+                b = int(rng.choice(len(BINS), p=self.cfg.bin_probs))
+                lo, hi = BINS[b]
+                target_area = float(math.exp(rng.uniform(math.log(lo), math.log(hi))))
+                for _t in range(self.cfg.max_tries):
+                    cid = self.coco_ids[int(rng.integers(len(self.coco_ids)))]
+                    src = load_coco_object(cid, self.coco_set)
+                    if src is None:
+                        continue
+                    sc = D.scale_object(src[0], src[1], int(src[1].sum()), target_area, lo, hi)
+                    if sc is None:
+                        continue
+                    m = sc[1]
+                    pos = D.sample_position(free, m, rng)
+                    if pos is None:
+                        continue
+                    ty, tx = pos
+                    fp = D.chebyshev_dilate(m, D.MARGIN)
+                    fy, fx = ty - D.MARGIN, tx - D.MARGIN
+                    src_free = road.copy()
+                    src_free[fy:fy + fp.shape[0], fx:fx + fp.shape[1]] = False
+                    spos = D.sample_position(src_free, m, rng)
+                    if spos is None:
+                        continue
+                    sy, sx = spos
+                    patch = orig_rgb[sy:sy + m.shape[0], sx:sx + m.shape[1]].copy()
+                    _blend(rgb, patch, m, ty, tx, road, rng, self.cfg)
+                    free[fy:fy + fp.shape[0], fx:fx + fp.shape[1]] &= ~fp
+                    n1_hard_negs.append({"bin": b, "area": int(m.sum()), "yx": [int(ty), int(tx)],
+                                         "src_yx": [int(sy), int(sx)]})
+                    break
+
         target[halo & (target == 0)] = IGNORE
         eval_label = np.full(lab.shape, IGNORE, np.uint8)
         eval_label[road] = 0
@@ -283,6 +352,8 @@ class TrainPasteSampler:
         eval_label[halo & (target == 0) & road] = IGNORE
         meta = {"role": self.role, "seed": self.seed, "epoch": int(epoch), "index": int(index),
                 "image_id": it["image_id"], "n_requested": n, "pastes": pastes}
+        if n1_hard_negs:
+            meta["n1_hard_negs"] = n1_hard_negs
         return rgb, target, eval_label, meta
 
 
@@ -410,6 +481,21 @@ def _self_test() -> int:
     c["areas_in_bins"] = area_ok
     c["obstacles_on_road_eval_label_valid"] = on_road_ok
     c["image_unchanged_outside_obstacle_and_halo"] = outside_ok
+    # pilot2 anti-domain-shortcut check: cs_obj_prob=0.5 + n1_neg_prob=1.0 stay strictly in role & keep N1 target==0
+    s_p2 = TrainPasteSampler("train_fit", seed=19, cfg=PasteConfig(cs_obj_prob=0.5, n1_neg_prob=1.0), splits=sp)
+    p2_cs = p2_n1 = 0
+    p2_role_ok = True
+    for idx in range(6):
+        _rgb2, tgt2, _ev2, m2 = s_p2.sample(0, idx)
+        for p in m2["pastes"]:
+            if not p.get("dropped") and p.get("src") == "cityscapes_non_road":
+                p2_cs += 1
+                p2_role_ok &= p["cs_donor_id"] != m2["image_id"] and p["cs_donor_id"].split("_")[0] in fit_c
+        for hn in m2.get("n1_hard_negs", []):
+            p2_n1 += 1
+            ny, nx = hn["yx"]
+            p2_role_ok &= int(tgt2[ny, nx]) in (0, IGNORE)
+    c["pilot2_cs_obj_and_n1_hard_neg_ok"] = p2_cs > 0 and p2_n1 > 0 and p2_role_ok
     good = all(c.values())
     print(json.dumps({"train_paste_self_test": "PASS" if good else "FAIL", "n_checks": len(c), "n_placed": n_placed,
                       "bins_seen": bins_seen, "halo_px_constant_case": n_halo_const, "real_halo_px": n_h,

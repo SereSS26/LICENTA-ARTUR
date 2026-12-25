@@ -76,6 +76,63 @@ class TrainCfg:
     pos_crop_prob: float = 0.8
     hflip_prob: float = 0.5
     amp_bf16: bool = True
+    cs_obj_prob: float = 0.0          # pilot2: fraction of positive pastes from other-frame Cityscapes non-road
+    n1_neg_prob: float = 0.0          # pilot2: prob of adding N1 road-on-road hard negatives (target=0)
+    joint_domain_rand: bool = False   # pilot2: joint post-paste scale/color/gamma/blur/noise/JPEG randomization
+
+
+def _worker_init(_worker_id: int) -> None:
+    """Fix pilot1 CPU thread oversubscription across DataLoader workers."""
+    try:
+        import cv2
+        cv2.setNumThreads(0)
+    except Exception:
+        pass
+    try:
+        import torch
+        torch.set_num_threads(1)
+    except Exception:
+        pass
+
+
+def apply_joint_domain_rand(rgb: np.ndarray, target: np.ndarray, cfg: TrainCfg,
+                            rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Apply identical post-paste photometric, scale, blur, noise, and JPEG degradation to the WHOLE composite crop
+    so road and pasted obstacles share one unified camera/compression domain (breaks COCO-vs-Cityscapes shortcut)."""
+    import cv2
+
+    img = rgb.astype(np.float32)
+    # 1) Joint brightness / contrast / channel gain / gamma / optional desaturation
+    alpha_c = float(rng.uniform(0.70, 1.35))
+    beta_b = float(rng.uniform(-28.0, 28.0))
+    ch_gain = rng.uniform(0.88, 1.12, size=(1, 1, 3)).astype(np.float32)
+    img = (img - 127.5) * alpha_c + 127.5 + beta_b
+    img = img * ch_gain
+    img = np.clip(img, 0.0, 255.0)
+    gamma = float(rng.uniform(0.65, 1.55))
+    img = 255.0 * np.power(img / 255.0, gamma)
+    if rng.random() < 0.25:
+        gray = img.mean(axis=2, keepdims=True)
+        sat = float(rng.uniform(0.25, 1.35))
+        img = gray + sat * (img - gray)
+    # 2) Joint mild optical blur
+    if rng.random() < 0.40:
+        sig = float(rng.uniform(0.3, 1.2))
+        img = cv2.GaussianBlur(img, (0, 0), sig)
+    # 3) Joint sensor noise
+    if rng.random() < 0.50:
+        ns = float(rng.uniform(1.0, 5.0))
+        img = img + rng.normal(0.0, ns, img.shape).astype(np.float32)
+    out = np.clip(np.rint(img), 0, 255).astype(np.uint8)
+    # 4) Joint JPEG compression round-trip (eliminates JPEG-vs-PNG domain cues)
+    if rng.random() < 0.65:
+        qual = int(rng.integers(35, 93))
+        ok, enc = cv2.imencode(".jpg", out[..., ::-1], [int(cv2.IMWRITE_JPEG_QUALITY), qual])
+        if ok:
+            dec = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+            if dec is not None:
+                out = dec[..., ::-1].copy()
+    return out, target
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -113,9 +170,10 @@ class TrainSet:
 
     def sampler(self) -> Any:
         if self._s is None:
-            from roadobs.train_paste import TrainPasteSampler
+            from roadobs.train_paste import PasteConfig, TrainPasteSampler
 
-            self._s = TrainPasteSampler(self.role, seed=self.cfg.train_seed)
+            pcfg = PasteConfig(cs_obj_prob=self.cfg.cs_obj_prob, n1_neg_prob=self.cfg.n1_neg_prob)
+            self._s = TrainPasteSampler(self.role, seed=self.cfg.train_seed, cfg=pcfg)
         return self._s
 
     def __len__(self) -> int:
@@ -132,11 +190,24 @@ class TrainSet:
         epoch, idx = self.locate(k)
         rgb, target, _lab, meta = self.sampler().sample(epoch, idx)
         rng = np.random.default_rng([self.cfg.train_seed, epoch, idx, 7])
-        y0, x0 = crop_box(meta, target.shape, self.cfg, rng)
-        sl = (slice(y0, y0 + min(self.cfg.crop_h, target.shape[0])), slice(x0, x0 + min(self.cfg.crop_w, target.shape[1])))
-        rgb, target = rgb[sl], target[sl]
+        if self.cfg.joint_domain_rand:
+            import cv2
+            # Multi-scale crop (0.65x..1.35x) resized back to (crop_h, crop_w) for cross-resolution transfer (RA-60/LaF)
+            scale = float(rng.uniform(0.65, 1.35))
+            sh = int(np.clip(round(self.cfg.crop_h * scale), 256, target.shape[0]))
+            sw = int(np.clip(round(self.cfg.crop_w * scale), 512, target.shape[1]))
+            sub_cfg = replace(self.cfg, crop_h=sh, crop_w=sw)
+            y0, x0 = crop_box(meta, target.shape, sub_cfg, rng)
+            rgb = cv2.resize(rgb[y0:y0 + sh, x0:x0 + sw], (self.cfg.crop_w, self.cfg.crop_h), interpolation=cv2.INTER_LINEAR)
+            target = cv2.resize(target[y0:y0 + sh, x0:x0 + sw], (self.cfg.crop_w, self.cfg.crop_h), interpolation=cv2.INTER_NEAREST)
+        else:
+            y0, x0 = crop_box(meta, target.shape, self.cfg, rng)
+            sl = (slice(y0, y0 + min(self.cfg.crop_h, target.shape[0])), slice(x0, x0 + min(self.cfg.crop_w, target.shape[1])))
+            rgb, target = rgb[sl], target[sl]
         if rng.random() < self.cfg.hflip_prob:
             rgb, target = rgb[:, ::-1], target[:, ::-1]
+        if self.cfg.joint_domain_rand:
+            rgb, target = apply_joint_domain_rand(rgb, target, self.cfg, rng)
         return {"rgb": torch.from_numpy(np.ascontiguousarray(rgb.transpose(2, 0, 1))),
                 "target": torch.from_numpy(np.ascontiguousarray(target)), "k": int(k), "epoch": epoch, "index": idx}
 
@@ -390,9 +461,10 @@ def lr_at(step: int, cfg: TrainCfg) -> float:
     return cfg.lr * 0.5 * (1 + math.cos(math.pi * min(1.0, q)))
 
 
-def train(cfg: TrainCfg, *, mode: str, task_id: str, allow_dirty: bool, run_dir: Path | None = None,
-          ckpt_dir: Path = CKPT_DIR, result_dir: Path = RESULT_DIR, device_name: str | None = None,
-          verify_tree: bool = True, log_spy: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def train(cfg: TrainCfg, *, mode: str, task_id: str, allow_dirty: bool, agent: str = "claude",
+          run_dir: Path | None = None, ckpt_dir: Path = CKPT_DIR, result_dir: Path = RESULT_DIR,
+          device_name: str | None = None, verify_tree: bool = True,
+          log_spy: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     import torch
     from torch.utils.data import DataLoader
 
@@ -427,11 +499,11 @@ def train(cfg: TrainCfg, *, mode: str, task_id: str, allow_dirty: bool, run_dir:
     tags = ("group:V2-06-tiny-detector", "in-generator", "forge:live", "amd:AMD-V2-S2-TINY-01", "tier:EXPLORE")
     lkw: dict[str, Any] = {"num_workers": cfg.workers, "pin_memory": device.type == "cuda"}
     if cfg.workers:
-        lkw.update(persistent_workers=False, prefetch_factor=4)
-    vkw = {"num_workers": cfg.workers, "pin_memory": False, **({"prefetch_factor": 2} if cfg.workers else {})}
+        lkw.update(persistent_workers=False, prefetch_factor=4, worker_init_fn=_worker_init)
+    vkw = {"num_workers": cfg.workers, "pin_memory": False, **({"prefetch_factor": 2, "worker_init_fn": _worker_init} if cfg.workers else {})}
     history: list[dict[str, Any]] = []
     result: dict[str, Any] = {}
-    with ForgeRun(stage="debug", task_id=task_id, agent="claude", split=SPLIT, prereg_id="PREREG_V2", provenance=prov,
+    with ForgeRun(stage="debug", task_id=task_id, agent=agent, split=SPLIT, prereg_id="PREREG_V2", provenance=prov,
                   seed=cfg.train_seed, config=forge_config(cfg, reserved, extra), tags=tags, mode=mode,  # type: ignore[arg-type]
                   run_dir=run_dir, stats_pid=os.getpid(), stats_sampling_interval=5.0) as frun:
         import wandb
@@ -697,6 +769,16 @@ def self_test() -> int:
         c["dirty_tree_refused"] = True
     finally:
         globals()["git_head_clean"] = orig
+    # 9) pilot2 anti-domain-shortcut training sample check (determinism + shape + finite)
+    cfg_p2 = replace(cfg, cs_obj_prob=0.5, n1_neg_prob=0.5, joint_domain_rand=True)
+    ts_p2 = TrainSet(cfg_p2)
+    p2a, p2b = ts_p2[4], TrainSet(cfg_p2)[4]
+    c["pilot2_domain_rand_deterministic_and_valid"] = (
+        bool(torch.equal(p2a["rgb"], p2b["rgb"]) and torch.equal(p2a["target"], p2b["target"]))
+        and tuple(p2a["rgb"].shape) == (3, 128, 256)
+        and tuple(p2a["target"].shape) == (128, 256)
+        and set(torch.unique(p2a["target"]).tolist()).issubset({0, 1, 255})
+    )
     good = all(bool(v) for v in c.values())
     print(json.dumps({"v2_tiny_rgb_train_self_test": "PASS" if good else "FAIL", "n_checks": len(c),
                       "n_pass": sum(bool(v) for v in c.values()), **{k: bool(v) for k, v in c.items()}}, indent=1))
@@ -709,6 +791,7 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("train")
     t.add_argument("--mode", choices=("online", "offline", "disabled"), default="online")
     t.add_argument("--task-id", default=TASK)
+    t.add_argument("--agent", default="claude")
     t.add_argument("--allow-dirty", action="store_true", help="self-test / local debugging only")
     for f, fld in TrainCfg.__dataclass_fields__.items():
         typ = fld.type if not isinstance(fld.type, str) else {"int": int, "float": float, "bool": int}[fld.type]
@@ -718,10 +801,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "self-test":
         return self_test()
     over = {f: getattr(args, f) for f in TrainCfg.__dataclass_fields__ if getattr(args, f) is not None}
-    if "amp_bf16" in over:
-        over["amp_bf16"] = bool(over["amp_bf16"])
+    for bk in ("amp_bf16", "joint_domain_rand"):
+        if bk in over:
+            over[bk] = bool(over[bk])
     cfg = replace(TrainCfg(), **over)
-    train(cfg, mode=args.mode, task_id=args.task_id, allow_dirty=args.allow_dirty)
+    train(cfg, mode=args.mode, task_id=args.task_id, allow_dirty=args.allow_dirty, agent=args.agent)
     return 0
 
 
