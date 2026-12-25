@@ -19,6 +19,7 @@ Anti-reward-hacking & provenance invariants:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import io
 import json
@@ -304,7 +305,8 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
                                              require_n3=requires_n3(require_train_cfg(sd)))
         gate_doc = null_info.pop("doc")
         if Path(ra60_versions_path).resolve() == RA60_VERSIONS_FILE.resolve():
-            # audit #79 corr. 1: the single entry point (online, clean, queue job, registry at HEAD, O_EXCL claim)
+            # audit #79 corr. 1 / #80: phase 1 of the single entry point (online, clean, queue job, registry at
+            # HEAD); the per-slot claim is phase 2, inside the live Forge run, right before the first label
             ra60_reg = _rb.open_budgeted_scoring(split, ckpt_sha=ckpt_sha, cfg_sha=ev_cfg_sha, mode=mode,
                                                  gate_doc=gate_doc)
         else:
@@ -404,14 +406,18 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats()
 
-        with torch.no_grad():
+        # audit #80 P2-1/P2-2: per-slot O_EXCL claim bound to this online run; labels only via the claim's loader
+        bclaim = _rb.claim_budgeted_slot(ra60_reg, frun) if ra60_reg is not None else None
+        load_label = (bclaim.label_loader(manifest_io.load_label_verified) if bclaim is not None
+                      else manifest_io.load_label_verified)
+        with torch.no_grad(), (bclaim if bclaim is not None else contextlib.nullcontext()):
             for idx, (entry, item) in enumerate(manifest_io.iter_entries_items(raw_man, entries)):
                 img_p = WS / item["image"]
                 img_bytes = img_p.read_bytes()
                 if item.get("image_sha256") and sha256_bytes(img_bytes) != item["image_sha256"]:
                     raise ValueError(f"image sha mismatch on {entry.image_id}")
                 rgb = np.array(Image.open(io.BytesIO(img_bytes)).convert("RGB"))
-                lbl = manifest_io.load_label_verified(item, remap, WS)
+                lbl = load_label(item, remap, WS)
                 labels.append(lbl)
                 x = torch.from_numpy(np.ascontiguousarray(rgb.transpose(2, 0, 1))).unsqueeze(0).to(device)
                 if idx == 0:
@@ -501,6 +507,7 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
             "ckpt_sha256": ckpt_sha,
             "null_control": null_info,
             "ra60_version": ra60_reg,
+            "budget_claim": bclaim.rec if bclaim is not None else None,
             "cache_meta": cache_meta_path,
             "cache_key": ckey,
             "gflops_per_frame": gflops,

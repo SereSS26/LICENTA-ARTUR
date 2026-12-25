@@ -16,12 +16,18 @@ RA-classic-60 or LaF with a *trained* model) before the first H1 number:
 * ``require_train_cfg`` / ``requires_n3`` / ``verify_null_control_pass`` — moved here unchanged in behaviour.
 * ``guard_budgeted_dirty`` — ``--allow-dirty`` is refused on budgeted splits outside self-test (self-test =
   Forge ``disabled`` and a registry other than the real one).
-* ``open_budgeted_scoring`` (audit #79 corr. 1) — the **only** entry point for a trained model on RA-60 / LaF-229:
-  Forge online, clean tree, current queue job, registry at HEAD with the pins of this module, caller-supplied
-  registry / pins / hooks refused, ``O_EXCL`` claim per (ckpt, cfg) before the first label; on LaF-229 the same
-  checkpoint must hold a consumed RA-60 version with ``kill_gate == "PASS"`` and its RA-60 claim (P3-6).
+* ``open_budgeted_scoring`` + ``claim_budgeted_slot`` (audit #79 corr. 1, audit #80 P2-1 / P2-2) — the **only**
+  entry point for a trained model on RA-60 / LaF-229. Phase 1 (before the model is loaded): Forge online, clean
+  tree, current queue job, registry at HEAD with the pins of this module, caller-supplied registry / pins / hooks
+  refused, every unpinned ``consumed`` entry bound to its slot claim's Forge run. Phase 2 (inside the live online
+  ``ForgeRun``, right before the first label): ``O_EXCL`` claim **per slot** (RA-60 ``slot_v{idx}.json``; pins +
+  claims capped at 3; no Forge run already tagged with the slot), carrying ``forge_run_id`` and logged into the run;
+  one ``.void.json`` (failure before the first label) allows a single retry. On LaF-229 the same checkpoint must
+  hold a consumed RA-60 version with ``kill_gate == "PASS"`` whose ``result_forge_run`` is its claim's run and is
+  ``kill_gate_vs_e05_pass == 1`` in Forge (P3-6).
 
-Self-test: ``python -m roadobs.ra60_budget`` (CPU, no torch, no data reads).
+Self-test: ``python -m roadobs.ra60_budget`` (CPU, no torch, no data reads); ``--forge-upload-test`` = the claim
+logging on the full online upload path (temp roots, self-test slot tag), read back through the Forge API.
 """
 from __future__ import annotations
 
@@ -61,7 +67,9 @@ PC_MIN_COCO_HIT_RATE = 0.50
 PC_MAX_CLEAN_FP_PER_FRAME = 0.50
 PC_MAX_CLEAN_FRAC_FRAMES_WITH_FP = 0.50
 PC_PARITY_CFG_KEYS = ("val_seed", "n1_seed", "n_val")
-PC_PARITY_SET_KEYS = ("coco", "clean", "n1_base")   # n1_base: audit #79 corr. 3
+PC_PARITY_SET_KEYS = ("coco", "n1", "clean", "n1_base")   # n1_base: audit #79 corr. 3; n1: audit #80 corr. 4
+# audit #80 corr. 4 (AMD-V2-S2-H1-01-ADD3 (b)): H1 set_digests = coco (TRAIN-VAL set_sha256), n1 (N1-VAL set_sha256),
+# n1_base (N1-VAL n1_base_set_sha256) and clean (= n1_base: the clean pass of H1 is the N1 base frames)
 
 # Planted-shortcut specs. A planted checkpoint is accepted only if its train_cfg.planted_shortcut.spec is listed
 # here AND this file at the checkpoint's worker_git_sha already contained the spec id (spec committed before the
@@ -299,7 +307,9 @@ def verify_gate_positive_control(entry: dict[str, Any], evaluated_ckpt_sha: str,
         raise ValueError(f"positive control does not record the injected {spec_id} cue on the {ctrl} pass "
                          f"({cue}); RA-60 REFUSED")
     gcue = gate_doc.get("planted_cue")
-    if gcue is not None and (gcue.get("injected") is not False or gcue.get("n_injected") not in (0, None)):
+    # audit #80 corr. 4: the gate must record explicitly that it injected nothing (a missing record is refused)
+    if not isinstance(gcue, dict) or gcue.get("injected") is not False or gcue.get("n_injected") != 0 \
+            or isinstance(gcue.get("n_injected"), bool):
         raise ValueError(f"the gate null control injected a planted cue ({gcue}); RA-60 REFUSED")
 
     # (ii) recompute the verdict from the numbers; the named control must flag the planted cue
@@ -412,10 +422,12 @@ def assert_frozen_baseline_on_budgeted(split: str, method: str) -> None:
 # ----------------------------------------------------------------------------- single entry point (audit #79 corr. 1)
 RA60_VERSIONS_REL = "configs/method/tiny_rgb_ra60_versions.json"
 QUEUE_ROOT = WS / "queue"
-CLAIMS_ROOT = QUEUE_ROOT / "budget_claims"        # git-ignored, next to the queue; one O_EXCL file per (ckpt, cfg)
-CLAIM_SCHEMA = "roadobs.budget_claim/v1"
+CLAIMS_ROOT = QUEUE_ROOT / "budget_claims"        # git-ignored, next to the queue; O_EXCL files, never deleted
+CLAIM_SCHEMA = "roadobs.budget_claim/v2"          # audit #80 P2-1/P2-2: per slot, bound to the live Forge run
+VOID_SCHEMA = "roadobs.budget_void/v1"
 _JOB_ID_RE = re.compile(r"^P[012]-\d{8}T\d{6}Z-[a-z0-9]+-[A-Za-z0-9._-]+$")
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_SLOT_FILE_RE = re.compile(r"^slot_v(\d+)\.json$")
 
 
 def _real_git_state() -> tuple[str, bool]:
@@ -433,11 +445,50 @@ def _registry_bytes_at_head() -> bytes:
     return r.stdout
 
 
-def _open_budgeted(split: str, ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, Any] | None, mode: str, *,
-                   env: dict[str, str], git_state: tuple[str, bool], registry_bytes: Callable[[], bytes],
-                   laf_check: Callable[[], dict[str, Any]] | None, queue_root: Path, claims_root: Path,
-                   pinned: dict[int, str], pc_kw: dict[str, Any]) -> dict[str, Any]:
-    """Implementation; the public ``open_budgeted_scoring`` fixes every argument after ``mode`` to the real ones."""
+def slot_key(split: str, ckpt_sha: str, cfg_sha: str, version_index: int | None) -> str:
+    """RA-60: one key per registry slot (``slot_v{idx}``, audit #80 P2-1); LaF-229: one key per (ckpt, cfg)."""
+    if split == "RA-classic-60":
+        if not isinstance(version_index, int) or not 1 <= version_index <= RA60_MAX_VERSIONS:
+            raise ValueError(f"RA-60 slot index {version_index!r} outside 1..{RA60_MAX_VERSIONS}")
+        return f"slot_v{version_index}"
+    return f"{ckpt_sha}_{cfg_sha}"
+
+
+def slot_tag(split: str, key: str) -> str:
+    """Forge tag of every run that claimed the slot (independent trace of the git-ignored claim files)."""
+    return f"ra60-slot:{key.removeprefix('slot_')}" if split == "RA-classic-60" else f"laf-claim:{key[:12]}_{key[65:77]}"
+
+
+def _read_json(p: Path) -> dict[str, Any]:
+    return json.loads(_read_once(p, p.name).decode("utf-8"))
+
+
+def effective_claim(cdir: Path, key: str) -> dict[str, Any] | None:
+    """The claim that holds the slot: the retry claim if the first one was voided, else the first one (or None)."""
+    base, void, retry = cdir / f"{key}.json", cdir / f"{key}.void.json", cdir / f"{key}.retry.json"
+    if retry.is_file():
+        return _read_json(retry)
+    if base.is_file():
+        return _read_json(base)
+    return None
+
+
+def _check_consumed_bound_to_claims(doc: dict[str, Any], pinned: dict[int, str], claims_root: Path) -> None:
+    """Audit #80 P2-2: an unpinned ``consumed`` / result-bearing entry needs its slot claim, with
+    ``result_forge_run == claim.forge_run_id`` and the same (ckpt, cfg); a hand-edited ``consumed`` is refused."""
+    for idx, e in enumerate(doc["versions"], start=1):
+        if idx in pinned or not (e.get("status") == "consumed" or e.get("result_forge_run")):
+            continue
+        cl = effective_claim(claims_root / "RA-classic-60", f"slot_v{idx}")
+        if (cl is None or cl.get("forge_run_id") != e.get("result_forge_run")
+                or cl.get("ckpt_sha256") != e.get("ckpt_sha256") or cl.get("config_sha256") != e.get("config_sha256")
+                or not _FORGE_ID_RE.fullmatch(str(e.get("result_forge_run") or ""))):
+            raise ValueError(f"audit #80 P2-2: RA-60 v{idx} is marked consumed but result_forge_run "
+                             f"{e.get('result_forge_run')!r} != its slot claim's forge_run_id; registry REFUSED")
+
+
+def _precheck_env(split: str, mode: str, env: dict[str, str], git_state: tuple[str, bool],
+                  queue_root: Path) -> tuple[str, str]:
     if split not in BUDGETED_SPLITS:
         raise ValueError(f"open_budgeted_scoring: {split!r} is not a budgeted split")
     if mode != "online":
@@ -451,78 +502,276 @@ def _open_budgeted(split: str, ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, 
             or not (queue_root / "running" / f"{job}.yaml").is_file()):
         raise ValueError(f"audit #79 corr. 1: budgeted split {split!r} must run as the current gpu_queue_runner job "
                          f"(ROADOBS_JOB_ID={job!r}, queue sha / clean flag / running yaml); REFUSED")
+    return head, job
+
+
+def _open_budgeted(split: str, ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, Any] | None, mode: str, *,
+                   env: dict[str, str], git_state: tuple[str, bool], registry_bytes: Callable[[], bytes],
+                   laf_check: Callable[[], dict[str, Any]] | None, queue_root: Path, claims_root: Path,
+                   pinned: dict[int, str], pc_kw: dict[str, Any],
+                   forge_run_lookup: Callable[[str], dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Phase 1 (precheck, no claim, no label): every check that does not need the live Forge run."""
+    head, job = _precheck_env(split, mode, env, git_state, queue_root)
     if not (_HEX64_RE.fullmatch(str(ckpt_sha)) and _HEX64_RE.fullmatch(str(cfg_sha))):
         raise ValueError("open_budgeted_scoring: ckpt_sha / cfg_sha must be full SHA-256 hex digests")
+    reg = registry_bytes()
+    doc, reg_sha = _parse_registry(reg, pinned=pinned)
+    _check_consumed_bound_to_claims(doc, pinned, claims_root)
     if split == "RA-classic-60":
-        doc, reg_sha = _parse_registry(registry_bytes(), pinned=pinned)
         info = _match_registry_entry(doc, reg_sha, ckpt_sha, cfg_sha, gate_doc, f"HEAD:{RA60_VERSIONS_REL}",
                                      pinned=pinned, **pc_kw)
         info = {**info, "registry_source": f"HEAD:{RA60_VERSIONS_REL}"}
     else:
         if laf_check is None:
             raise ValueError("open_budgeted_scoring: LaF needs the governance CONFIRM registration check")
-        # audit #79 P3-6: a trained model reaches its LaF slot only after its RA-60 version was consumed with
-        # kill_gate PASS (registry at HEAD) and the RA-60 claim of that version exists
-        doc, reg_sha = _parse_registry(registry_bytes(), pinned=pinned)
-        passed = [e for e in doc["versions"] if e.get("ckpt_sha256") == ckpt_sha and e.get("status") == "consumed"
+        # audit #79 P3-6 + audit #80 P2-2: the LaF slot of a trained model needs a consumed RA-60 version of the same
+        # ckpt with kill_gate PASS whose result run == its slot claim's run, and Forge must show that run finished,
+        # non-negative, kill_gate_vs_e05_pass == 1 and the same claim SHA in its config
+        passed = [(i, e) for i, e in enumerate(doc["versions"], start=1)
+                  if e.get("ckpt_sha256") == ckpt_sha and e.get("status") == "consumed"
                   and e.get("kill_gate") == "PASS" and _FORGE_ID_RE.fullmatch(str(e.get("result_forge_run") or ""))]
         if not passed:
             raise ValueError(f"audit #79 P3-6: LaF slot refused: ckpt {ckpt_sha[:12]} has no consumed RA-60 version "
                              f"with kill_gate PASS in HEAD:{RA60_VERSIONS_REL}; REFUSED")
-        rclaim = claims_root / "RA-classic-60" / f"{ckpt_sha}_{passed[0].get('config_sha256')}.json"
-        if not rclaim.is_file():
-            raise ValueError(f"audit #79 P3-6: LaF slot refused: RA-60 claim {rclaim.name} missing; REFUSED")
-        info = {"governance": laf_check(), "ra60_version": passed[0].get("version"), "registry_sha256": reg_sha,
-                "ra60_claim_sha256": sha256_bytes(rclaim.read_bytes())}
-    # atomic claim, written before the first label of the budgeted split is read
+        vidx, ventry = passed[0]
+        rclaim = effective_claim(claims_root / "RA-classic-60", f"slot_v{vidx}")
+        if rclaim is None or rclaim.get("forge_run_id") != ventry.get("result_forge_run"):
+            raise ValueError(f"audit #80 P2-2: LaF slot refused: RA-60 slot_v{vidx} claim missing or its forge_run_id "
+                             f"!= result_forge_run {ventry.get('result_forge_run')!r}; REFUSED")
+        fr = (forge_run_lookup or _real_forge_run_lookup)(str(ventry["result_forge_run"]))
+        fsum, fcfg = fr.get("summary") or {}, fr.get("config") or {}
+        if (fr.get("state") != "finished" or "negative" in (fr.get("tags") or [])
+                or float(fsum.get("kill_gate_vs_e05_pass", float("nan"))) != 1.0
+                or (fcfg.get("budget_claim") or {}).get("claim_sha256") != rclaim.get("claim_sha256")):
+            raise ValueError(f"audit #80 P2-2: LaF slot refused: Forge run {ventry['result_forge_run']} is not a "
+                             "finished non-negative kill_gate_vs_e05_pass == 1 run of that RA-60 claim; REFUSED")
+        info = {"governance": laf_check(), "ra60_version": vidx, "registry_sha256": reg_sha,
+                "ra60_claim_sha256": rclaim.get("claim_sha256"), "ra60_result_forge_run": ventry["result_forge_run"]}
+    key = slot_key(split, ckpt_sha, cfg_sha, info.get("version_index"))
+    return {**info, "claim": None,
+            "ticket": {"split": split, "ckpt_sha256": ckpt_sha, "config_sha256": cfg_sha, "git_sha": head,
+                       "job_id": job, "registry_sha256": sha256_bytes(reg), "slot_key": key,
+                       "slot_tag": slot_tag(split, key), "version_index": info.get("version_index")}}
+
+
+def _claim_slot(ticket: dict[str, Any], *, run_id: str | None, run_mode: str | None,
+                log_claim: Callable[[dict[str, Any]], None], env: dict[str, str], git_state: tuple[str, bool],
+                registry_bytes: Callable[[], bytes], queue_root: Path, claims_root: Path, pinned: dict[int, str],
+                prior_slot_runs: Callable[[str], list[dict[str, Any]]]) -> "BudgetClaim":
+    """Phase 2 (audit #80 P2-1 + P2-2): inside the live online Forge run, right before the first label.
+
+    Re-checks the precheck state (HEAD, clean tree, queue job, registry bytes at HEAD), refuses if the slot is held
+    (RA-60: pinned slots + claimed slots reach the cap; a slot claimed once is never re-claimed, except one retry
+    after a ``.void.json``), refuses if Forge already has another run tagged with this slot, then writes the
+    ``O_EXCL`` claim with ``forge_run_id`` and logs it into the run (tag + config + summary)."""
+    split = ticket["split"]
+    if run_mode != "online" or not _FORGE_ID_RE.fullmatch(str(run_id or "")):
+        raise ValueError(f"audit #80 P2-2: the claim needs the live ONLINE Forge run (mode={run_mode!r}, "
+                         f"run_id={run_id!r}); REFUSED")
+    head, job = _precheck_env(split, "online", env, git_state, queue_root)
+    reg = registry_bytes()
+    if head != ticket["git_sha"] or job != ticket["job_id"] or sha256_bytes(reg) != ticket["registry_sha256"]:
+        raise ValueError("audit #80 P2-2: HEAD / queue job / registry changed between precheck and claim; REFUSED")
+    doc, _ = _parse_registry(reg, pinned=pinned)
+    _check_consumed_bound_to_claims(doc, pinned, claims_root)
+    key = ticket["slot_key"]
     cdir = claims_root / split
     cdir.mkdir(parents=True, exist_ok=True)
-    cpath = cdir / f"{ckpt_sha}_{cfg_sha}.json"
-    rec = {"schema": CLAIM_SCHEMA, "split": split, "ckpt_sha256": ckpt_sha, "config_sha256": cfg_sha,
-           "job_id": job, "git_sha": head, "forge_mode": mode, "pid": os.getpid(),
-           "claimed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-           "version_index": info.get("version_index"), "registry_sha256": info.get("registry_sha256")}
+    base, void, retry = cdir / f"{key}.json", cdir / f"{key}.void.json", cdir / f"{key}.retry.json"
+    attempt, allowed_prior = 1, {str(run_id)}
+    if base.exists():
+        b = _read_json(base)
+        if not void.is_file() or retry.exists():
+            raise ValueError(f"audit #80 P2-1: ({split}, {key[:16]}) already claimed by run "
+                             f"{b.get('forge_run_id')!r} ({base}); one score per slot; REFUSED")
+        v = _read_json(void)
+        if v.get("forge_run_id") != b.get("forge_run_id") or v.get("labels_started") is not False:
+            raise ValueError(f"audit #80 P2-2: void of {key[:16]} does not match its claim (or labels were read); "
+                             "retry REFUSED")
+        attempt, allowed_prior = 2, {str(run_id), str(b.get("forge_run_id"))}
+    elif split == "RA-classic-60":
+        claimed = {int(m.group(1)) for f in cdir.iterdir() if (m := _SLOT_FILE_RE.match(f.name))}
+        used = set(pinned) | claimed
+        if ticket["version_index"] in used or len(used) >= RA60_MAX_VERSIONS:
+            raise ValueError(f"audit #80 P2-1: RA-60 slots used {sorted(used)} (pins + claims) reach the cap "
+                             f"{RA60_MAX_VERSIONS} or hold v{ticket['version_index']}; REFUSED")
+    prior = prior_slot_runs(ticket["slot_tag"])
+    stray = [r for r in prior if str(r.get("id")) not in allowed_prior
+             or (attempt == 2 and str(r.get("id")) != str(run_id) and "negative" not in (r.get("tags") or []))]
+    if stray:
+        raise ValueError(f"audit #80 P2-1: Forge already holds run(s) {[r.get('id') for r in stray]} tagged "
+                         f"{ticket['slot_tag']!r} (a voided run must be tagged negative); REFUSED")
+    rec = {"schema": CLAIM_SCHEMA, "split": split, "slot_key": key, "slot_tag": ticket["slot_tag"],
+           "attempt": attempt, "ckpt_sha256": ticket["ckpt_sha256"], "config_sha256": ticket["config_sha256"],
+           "version_index": ticket["version_index"], "registry_sha256": ticket["registry_sha256"], "job_id": job,
+           "git_sha": head, "forge_mode": run_mode, "forge_run_id": str(run_id), "pid": os.getpid(),
+           "claimed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    rec["claim_sha256"] = canonical_entry_sha256(rec)
+    path = base if attempt == 1 else retry
+    _write_excl(path, rec, f"audit #80 P2-1: ({split}, {key[:16]}) claim {path.name} exists; REFUSED")
+    claim = BudgetClaim(rec, path, void if attempt == 1 else None)
+    with claim:      # a log failure is before the first label: BudgetClaim.__exit__ writes the single void
+        log_claim(rec)
+    return claim
+
+
+def _write_excl(path: Path, rec: dict[str, Any], msg: str) -> bytes:
     try:
-        fd = os.open(cpath, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
     except FileExistsError:
-        raise ValueError(f"audit #79 corr. 1: ({split}, ckpt {ckpt_sha[:12]}, cfg {cfg_sha[:12]}) already claimed "
-                         f"({cpath}); one score per pre-registered version; REFUSED") from None
+        raise ValueError(msg) from None
     data = json.dumps(rec, sort_keys=True, indent=2).encode("utf-8")
     with os.fdopen(fd, "wb") as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    return {**info, "claim": {"path": str(cpath), "sha256": sha256_bytes(data), **rec}}
+    return data
+
+
+class BudgetClaim:
+    """Holds a written claim. Use as a context manager around the scoring loop and read labels ONLY through
+    ``label_loader(fn)``: an exception before the first label writes the single ``<slot>.void.json`` (``O_EXCL``,
+    attempt 1 only) so one retry is possible; after the first label the slot is consumed whatever happens."""
+
+    def __init__(self, rec: dict[str, Any], path: Path, void_path: Path | None) -> None:
+        self.rec, self.path, self.void_path = rec, path, void_path
+        self.labels_started = False
+        self.void_written = False
+
+    def label_loader(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        def _wrapped(*a: Any, **k: Any) -> Any:
+            self.labels_started = True
+            return fn(*a, **k)
+        return _wrapped
+
+    def __enter__(self) -> "BudgetClaim":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: BaseException | None, tb: Any) -> bool:
+        if exc is not None and not self.labels_started and self.void_path is not None:
+            try:
+                _write_excl(self.void_path, {"schema": VOID_SCHEMA, "slot_key": self.rec["slot_key"],
+                                             "forge_run_id": self.rec["forge_run_id"], "labels_started": False,
+                                             "claim_sha256": self.rec["claim_sha256"],
+                                             "reason": f"{type(exc).__name__}: {str(exc)[:300]}",
+                                             "voided_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                            "void exists")
+                self.void_written = True
+            except ValueError:
+                pass
+        return False
+
+
+def _forge_api() -> Any:
+    import wandb
+
+    return wandb.Api(timeout=60)
+
+
+def _forge_path() -> str:
+    from roadobs.tracking import DEFAULT_ENTITY, DEFAULT_PROJECT
+
+    return f"{os.environ.get('ROADOBS_WANDB_ENTITY', DEFAULT_ENTITY)}/{os.environ.get('ROADOBS_WANDB_PROJECT', DEFAULT_PROJECT)}"
+
+
+def _real_prior_slot_runs(tag: str) -> list[dict[str, Any]]:
+    runs = _forge_api().runs(_forge_path(), filters={"tags": {"$in": [tag]}})
+    return [{"id": r.id, "tags": list(r.tags or []), "state": r.state} for r in runs]
+
+
+def _real_forge_run_lookup(run_id: str) -> dict[str, Any]:
+    r = _forge_api().run(f"{_forge_path()}/{run_id}")
+    return {"id": r.id, "tags": list(r.tags or []), "state": r.state, "summary": dict(r.summary),
+            "config": dict(r.config)}
+
+
+def _real_log_claim(frun: Any) -> Callable[[dict[str, Any]], None]:
+    def _log(rec: dict[str, Any]) -> None:
+        run = frun.run
+        run.tags = tuple(dict.fromkeys([*(run.tags or ()), rec["slot_tag"], "budget-claim"]))
+        run.config.update({"budget_claim": dict(rec)}, allow_val_change=True)
+        run.summary.update({"budget_claim_sha256": rec["claim_sha256"], "budget_claim_attempt": rec["attempt"]})
+    return _log
 
 
 def open_budgeted_scoring(split: str, *, ckpt_sha: str, cfg_sha: str, mode: str,
                           gate_doc: dict[str, Any] | None = None, laf_config: dict[str, Any] | None = None,
                           laf_manifest: str | Path | None = None, **caller_supplied: Any) -> dict[str, Any]:
-    """Audit #79 corr. 1: the ONLY way a trained model scores RA-classic-60 / LaF-229 (H1, H2, LaF evaluators).
+    """Audit #79 corr. 1 / #80: phase 1 of the ONLY way a trained model scores RA-classic-60 / LaF-229.
 
     Requires Forge ``online``, a clean tree, the current ``gpu_queue_runner`` job (``ROADOBS_JOB_ID`` + its
     ``queue/running/<job>.yaml``, queue sha == HEAD), the RA-60 registry **as committed at HEAD** with the pins of
-    this module (LaF: ``governance.require_registered``, also at HEAD), and writes an ``O_EXCL`` claim per
-    (ckpt, cfg) before the first label. Any caller-supplied registry / pin / hook is refused.
+    this module (LaF: ``governance.require_registered`` with the manifest, also at HEAD). Writes **no** claim: the
+    claim is phase 2, ``claim_budgeted_slot(info, frun)``, inside the live Forge run, before the first label.
+    Any caller-supplied registry / pin / hook is refused.
     """
     if caller_supplied:
         raise ValueError(f"audit #79 corr. 1: caller-supplied {sorted(caller_supplied)} refused (registry, pins and "
                          "hooks are fixed in roadobs.ra60_budget); REFUSED")
+    if split not in BUDGETED_SPLITS:
+        raise ValueError(f"open_budgeted_scoring: {split!r} is not a budgeted split")
+    if split != "RA-classic-60" and (laf_config is None or laf_manifest is None):
+        raise ValueError("audit #80 corr. 5: LaF-229 needs laf_config AND laf_manifest (manifest identity); REFUSED")
 
     def _laf() -> dict[str, Any]:
         from roadobs import governance
 
-        if laf_config is None:
-            raise ValueError("open_budgeted_scoring: LaF-229 needs laf_config (the CONFIRM config dict)")
-        rec = governance.require_registered(split, laf_config, manifest_path=laf_manifest)
+        rec = governance.require_registered(split, laf_config or {}, manifest_path=laf_manifest)
         if rec.get("config_sha256") != cfg_sha or rec.get("registered") is not True:
             raise ValueError("open_budgeted_scoring: LaF config hash != cfg_sha or not registered; REFUSED")
         return rec
 
     return _open_budgeted(split, ckpt_sha, cfg_sha, gate_doc, mode, env=dict(os.environ),
                           git_state=_real_git_state(), registry_bytes=_registry_bytes_at_head,
-                          laf_check=_laf if split != "RA-classic-60" else None, queue_root=QUEUE_ROOT,  # LaF: RA-60 PASS
+                          laf_check=_laf if split != "RA-classic-60" else None, queue_root=QUEUE_ROOT,
                           claims_root=CLAIMS_ROOT, pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw={})
+
+
+def claim_budgeted_slot(info: dict[str, Any], frun: Any) -> BudgetClaim:
+    """Audit #80 P2-1 + P2-2: phase 2, called inside ``with ForgeRun(...) as frun`` after the model and the cache
+    writer are loaded, immediately before the first label. ``frun`` must be a live ``roadobs.tracking.ForgeRun`` in
+    mode ``online``; returns the ``BudgetClaim`` context (labels only via ``claim.label_loader``)."""
+    from roadobs.tracking import ForgeRun
+
+    if not isinstance(frun, ForgeRun):
+        raise ValueError("audit #80 P2-2: claim_budgeted_slot needs the live roadobs.tracking.ForgeRun; REFUSED")
+    run = frun.run
+    run_mode = "online" if (frun.mode == "online" and not getattr(run, "offline", False)
+                            and not getattr(run, "disabled", False)) else str(frun.mode)
+    return _claim_slot(info["ticket"], run_id=frun.run_id, run_mode=run_mode, log_claim=_real_log_claim(frun),
+                       env=dict(os.environ), git_state=_real_git_state(), registry_bytes=_registry_bytes_at_head,
+                       queue_root=QUEUE_ROOT, claims_root=CLAIMS_ROOT, pinned=PINNED_CONSUMED_ENTRY_SHA256,
+                       prior_slot_runs=_real_prior_slot_runs)
+
+
+def private_call_sites(roots: tuple[str, ...] = ("scripts", "src", "eval"), base: Path = WS) -> list[str]:
+    """Audit #80 corr. 5 (static guard): every ``ra60_budget._private`` use outside this module (attribute access on
+    an alias of the module, or ``from roadobs.ra60_budget import _x``)."""
+    import ast
+
+    hits: list[str] = []
+    for root in roots:
+        for f in sorted((base / root).rglob("*.py")):
+            if f.resolve() == Path(__file__).resolve():
+                continue
+            try:
+                tree = ast.parse(f.read_text(encoding="utf-8"))
+            except (SyntaxError, UnicodeDecodeError):
+                continue
+            aliases: set[str] = set()
+            for n in ast.walk(tree):
+                if isinstance(n, ast.ImportFrom) and n.module in ("roadobs.ra60_budget", "ra60_budget"):
+                    hits += [f"{f.relative_to(base)}:{n.lineno} import {a.name}" for a in n.names
+                             if a.name.startswith("_")]
+                if isinstance(n, ast.ImportFrom) and n.module == "roadobs":
+                    aliases |= {a.asname or a.name for a in n.names if a.name == "ra60_budget"}
+                if isinstance(n, ast.Import):
+                    aliases |= {a.asname or a.name for a in n.names if a.name.endswith("ra60_budget")}
+            for n in ast.walk(tree):
+                if (isinstance(n, ast.Attribute) and n.attr.startswith("_") and not n.attr.startswith("__")
+                        and isinstance(n.value, ast.Name) and n.value.id in aliases):
+                    hits.append(f"{f.relative_to(base)}:{n.lineno} {n.value.id}.{n.attr}")
+    return hits
 
 
 # ----------------------------------------------------------------------------- self-test
@@ -557,7 +806,7 @@ def self_test() -> int:
         lim = {"abs_limit": SHORTCUT_ABS_MAX, "rel_limit": SHORTCUT_REL_MAX}
         gate_doc = {"schema": NULL_CONTROL_SCHEMA, "ckpt_sha256": ev_sha, "script_sha256": "s" * 64,
                     "cfg": {"val_seed": 1, "n1_seed": 2, "n_val": 296},
-                    "set_digests": {"coco": "C", "clean": "K", "n1_base": "B"},
+                    "set_digests": {"coco": "C", "n1": "N", "clean": "K", "n1_base": "B"},
                     "planted_cue": {"injected": False, "n_injected": 0},
                     "verdict": {"verdict": "PASS", "is_shortcut": False, "n1_hit_rate": 0.02,
                                 "coco_hit_rate": 0.9, **lim},
@@ -623,7 +872,7 @@ def self_test() -> int:
         c["threshold_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("thr", {
             **pc_doc, "verdict": {**pc_doc["verdict"], "abs_limit": 0.5}}))))
         c["valset_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("vs", {**pc_doc,
-                                                                           "set_digests": {"coco": "Z",
+                                                                           "set_digests": {"coco": "Z", "n1": "N",
                                                                                            "clean": "K",
                                                                                            "n1_base": "B"}}))))
         c["seed_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("seed", {**pc_doc, "cfg": {**pc_doc["cfg"],
@@ -669,7 +918,14 @@ def self_test() -> int:
         c["real_git_spec_commit_check"] = (_default_commit_has_spec(_rev("84a5136"), "h1_input_ring2px_v1")
                                            and not _default_commit_has_spec(_rev("700c82a"), "h1_input_ring2px_v1")
                                            and not _default_commit_has_spec(_rev("84a5136"), "not_a_spec"))
-        # audit #79 corr. 1: single entry point (mode online, clean tree, queue job, registry at HEAD, O_EXCL claim)
+        c["n1_digest_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("n1d", {
+            **pc_doc, "set_digests": {**pc_doc["set_digests"], "n1": "Q"}}))), "set_digests.n1 ")
+        c["gate_without_cue_record_refused"] = (
+            _raises(lambda: _ok(_v3(good), {k: v for k, v in gate_doc.items() if k != "planted_cue"}),
+                    "gate null control injected")
+            and _raises(lambda: _ok(_v3(good), {**gate_doc, "planted_cue": {"injected": False}}),
+                        "gate null control injected"))
+        # audit #79 corr. 1 + audit #80 P2-1/P2-2: precheck (no claim) then per-slot claim inside the online run
         qroot = tdp / "queue"
         (qroot / "running").mkdir(parents=True)
         job = "P1-20261226T000000Z-claude-V2-27-h1-ra60-v3"
@@ -677,15 +933,26 @@ def self_test() -> int:
         head = "d" * 40
         env_ok = {"ROADOBS_JOB_ID": job, "ROADOBS_GIT_SHA": head, "ROADOBS_GIT_DIRTY": "0"}
         cfg3 = "c" * 64
-        reg3 = json.dumps({"versions": old + [{"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3,
-                                               **good}]}).encode("utf-8")
+        v3e = {"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3, **good}
+        reg3 = json.dumps({"versions": old + [v3e]}).encode("utf-8")
+        forge: dict[str, Any] = {"runs": [], "lookup": {}}
+        logged: list[dict[str, Any]] = []
 
         def _ob(mode: str = "online", *, env: dict[str, str] = env_ok, gs: tuple[str, bool] = (head, True),
                 reg: bytes = reg3, split: str = "RA-classic-60", cfg: str = cfg3, croot: Path = tdp / "claims",
-                laf: Callable[[], dict[str, Any]] | None = None) -> dict[str, Any]:
-            return _open_budgeted(split, ev_sha, cfg, gate_doc, mode, env=env, git_state=gs,
+                laf: Callable[[], dict[str, Any]] | None = None, ck: str = ev_sha) -> dict[str, Any]:
+            return _open_budgeted(split, ck, cfg, gate_doc, mode, env=env, git_state=gs,
                                   registry_bytes=lambda: reg, laf_check=laf, queue_root=qroot, claims_root=croot,
-                                  pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw=kw)
+                                  pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw=kw,
+                                  forge_run_lookup=lambda rid: forge["lookup"][rid])
+
+        def _cl(info: dict[str, Any], run_id: str | None = "run00001", run_mode: str | None = "online", *,
+                reg: bytes = reg3, croot: Path = tdp / "claims", gs: tuple[str, bool] = (head, True),
+                log: Callable[[dict[str, Any]], None] | None = None) -> BudgetClaim:
+            return _claim_slot(info["ticket"], run_id=run_id, run_mode=run_mode, log_claim=log or logged.append,
+                               env=env_ok, git_state=gs, registry_bytes=lambda: reg, queue_root=qroot,
+                               claims_root=croot, pinned=PINNED_CONSUMED_ENTRY_SHA256,
+                               prior_slot_runs=lambda tag: [r for r in forge["runs"] if tag in r["tags"]])
 
         c["entry_disabled_offline_refused"] = (_raises(lambda: _ob("disabled"), "online")
                                                and _raises(lambda: _ob("offline"), "online"))
@@ -697,38 +964,148 @@ def self_test() -> int:
             and _raises(lambda: _ob(env={**env_ok, "ROADOBS_JOB_ID": job + "-other"}), "gpu_queue_runner job"))
         c["entry_unregistered_refused_without_claim"] = (
             _raises(lambda: _ob(cfg="f" * 64), "not pre-registered") and not (tdp / "claims").exists())
-        first = _ob()
-        cp = Path(first["claim"]["path"])
-        c["entry_valid_claim_written"] = (first["version_index"] == 3 and cp.is_file()
-                                          and json.loads(cp.read_text())["job_id"] == job
-                                          and first["registry_source"].startswith("HEAD:"))
-        c["entry_second_claim_refused"] = _raises(lambda: _ob(), "already claimed")
+        pre = _ob()
+        c["precheck_writes_no_claim"] = (pre["claim"] is None and not (tdp / "claims").exists()
+                                         and pre["ticket"]["slot_key"] == "slot_v3"
+                                         and pre["ticket"]["slot_tag"] == "ra60-slot:v3")
+        # P2-2: the claim needs the live online run (id + mode verified on the run, not declared by the caller)
+        c["claim_needs_online_run"] = (_raises(lambda: _cl(pre, run_mode="disabled"), "ONLINE")
+                                       and _raises(lambda: _cl(pre, run_mode="offline"), "ONLINE")
+                                       and _raises(lambda: _cl(pre, run_id=None), "ONLINE")
+                                       and _raises(lambda: _cl(pre, run_id="Bad-Id"), "ONLINE")
+                                       and not (tdp / "claims" / "RA-classic-60" / "slot_v3.json").exists())
+        c["claim_registry_or_head_changed_refused"] = (
+            _raises(lambda: _cl(pre, reg=reg3 + b" "), "changed between precheck and claim")
+            and _raises(lambda: _cl(pre, gs=("e" * 40, True)), "gpu_queue_runner job"))
+        forge["runs"] = [{"id": "zzzz9999", "tags": ["ra60-slot:v3"]}]
+        c["claim_forge_slot_run_exists_refused"] = (
+            _raises(lambda: _cl(pre), "Forge already holds")
+            and not (tdp / "claims" / "RA-classic-60" / "slot_v3.json").exists())
+        forge["runs"] = [{"id": "run00001", "tags": ["ra60-slot:v3"]}]
+        cl1 = _cl(pre)
+        rec1 = json.loads(cl1.path.read_text())
+        c["claim_written_with_forge_run_and_logged"] = (
+            cl1.path.name == "slot_v3.json" and rec1["forge_run_id"] == "run00001" and rec1["attempt"] == 1
+            and rec1["claim_sha256"] == canonical_entry_sha256({k: v for k, v in rec1.items() if k != "claim_sha256"})
+            and logged and logged[-1]["claim_sha256"] == rec1["claim_sha256"])
+        # P2-1: rewriting v3 after the claim into (B, cfgB) does not get a second score of slot v3
+        ck_b, cfg_b = "b" * 64, "a" * 64
+        reg3b = json.dumps({"versions": old + [dict(v3e, ckpt_sha256=ck_b, config_sha256=cfg_b)]}).encode("utf-8")
+        c["rewrite_v3_after_claim_refused"] = _raises(
+            lambda: _cl(_ob(reg=reg3b, ck=ck_b, cfg=cfg_b), run_id="run00002", reg=reg3b), "already claimed")
+        c["second_claim_same_slot_refused"] = _raises(lambda: _cl(pre, run_id="run00003"), "already claimed")
+        # pins + claimed slots reach the cap: a v4 can never be claimed (registry cap 3 + slot cap)
+        c["slot_cap_pins_plus_claims"] = _raises(lambda: _claim_slot(
+            {**pre["ticket"], "slot_key": "slot_v1", "version_index": 1}, run_id="run00004", run_mode="online",
+            log_claim=logged.append, env=env_ok, git_state=(head, True), registry_bytes=lambda: reg3,
+            queue_root=qroot, claims_root=tdp / "claims", pinned=PINNED_CONSUMED_ENTRY_SHA256,
+            prior_slot_runs=lambda tag: []), "reach the cap")
+        # P2-2: failure before the first label -> one void -> one retry; failure after the first label -> no void
+        vroot = tdp / "claims_void"
+        forge["runs"] = []
+        try:
+            with _cl(pre, croot=vroot, run_id="runvoid1"):
+                raise RuntimeError("model load failed")
+        except RuntimeError:
+            pass
+        vfile = vroot / "RA-classic-60" / "slot_v3.void.json"
+        forge["runs"] = [{"id": "runvoid1", "tags": ["ra60-slot:v3"]}]
+        c["retry_refused_if_voided_run_not_negative"] = _raises(
+            lambda: _cl(pre, croot=vroot, run_id="runretry"), "Forge already holds")
+        forge["runs"] = [{"id": "runvoid1", "tags": ["ra60-slot:v3", "negative"]}]
+        cl2 = _cl(pre, croot=vroot, run_id="runretry")
+        c["void_then_single_retry"] = (vfile.is_file() and cl2.path.name == "slot_v3.retry.json"
+                                       and json.loads(cl2.path.read_text())["attempt"] == 2
+                                       and effective_claim(vroot / "RA-classic-60", "slot_v3")["forge_run_id"]
+                                       == "runretry")
+        try:
+            with cl2:
+                raise RuntimeError("second failure before labels")
+        except RuntimeError:
+            pass
+        c["second_void_impossible"] = (not cl2.void_written
+                                       and _raises(lambda: _cl(pre, croot=vroot, run_id="run3rd00"), "already claimed"))
+        lroot = tdp / "claims_lbl"
+        forge["runs"] = []
+        cl3 = _cl(pre, croot=lroot, run_id="runlbl01")
+        try:
+            with cl3:
+                cl3.label_loader(lambda: 0)()
+                raise RuntimeError("crash after the first label")
+        except RuntimeError:
+            pass
+        c["no_void_after_first_label"] = (not cl3.void_written
+                                          and not (lroot / "RA-classic-60" / "slot_v3.void.json").exists()
+                                          and _raises(lambda: _cl(pre, croot=lroot, run_id="runlbl02"),
+                                                      "already claimed"))
+        lroot2 = tdp / "claims_logfail"
+
+        def _boom(_r: dict[str, Any]) -> None:
+            raise RuntimeError("forge log failed")
+        c["log_failure_before_label_leaves_claim_and_void"] = (
+            _raises(lambda: _cl(pre, croot=lroot2, run_id="runlog01", log=_boom))
+            and (lroot2 / "RA-classic-60" / "slot_v3.json").is_file()
+            and json.loads((lroot2 / "RA-classic-60" / "slot_v3.void.json").read_text())["forge_run_id"] == "runlog01")
+        # P2-2: consumed requires result_forge_run == the slot claim's forge_run_id
+        cons = lambda rid: json.dumps({"versions": old + [dict(v3e, status="consumed", kill_gate="PASS",  # noqa: E731
+                                                               result_forge_run=rid)]}).encode("utf-8")
         _laf_ok = lambda: {"registered": True, "config_sha256": cfg3}   # noqa: E731
+        c["consumed_without_matching_claim_refused"] = (
+            _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=cons("other001")),
+                    "result_forge_run")
+            and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=cons("run00001"),
+                                    croot=tdp / "claims_empty"), "result_forge_run"))
         c["entry_laf_without_ra60_pass_refused"] = (
             _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok), "kill_gate PASS")
             and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=json.dumps({"versions": old + [
-                {"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3, **good, "status": "consumed",
-                 "kill_gate": "FAIL", "result_forge_run": "res00003"}]}).encode("utf-8")), "kill_gate PASS"))
-        reg3_pass = json.dumps({"versions": old + [{"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3, **good,
-                                                    "status": "consumed", "kill_gate": "PASS",
-                                                    "result_forge_run": "res00003"}]}).encode("utf-8")
-        c["entry_laf_without_ra60_claim_refused"] = _raises(lambda: _ob(
-            split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=reg3_pass, croot=tdp / "claims_empty"), "claim")
-        lafd = _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=reg3_pass)
-        c["entry_laf_claim_written"] = (Path(lafd["claim"]["path"]).is_file() and lafd["ra60_version"] == 3
-                                        and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=None,
-                                                                cfg="a" * 64), "governance")
-                                        and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok,
-                                                                reg=reg3_pass), "already claimed"))
+                dict(v3e, status="consumed", kill_gate="FAIL", result_forge_run="run00001")]}).encode("utf-8")),
+                "kill_gate PASS"))
+        good_run = {"id": "run00001", "state": "finished", "tags": ["ra60-slot:v3"],
+                    "summary": {"kill_gate_vs_e05_pass": 1.0},
+                    "config": {"budget_claim": {"claim_sha256": rec1["claim_sha256"]}}}
+        for name, bad in (("forge_negative", {"tags": ["negative"]}), ("forge_fail", {"summary": {}}),
+                          ("forge_crashed", {"state": "crashed"}),
+                          ("forge_other_claim", {"config": {"budget_claim": {"claim_sha256": "0" * 64}}})):
+            forge["lookup"] = {"run00001": {**good_run, **bad}}
+            c[f"entry_laf_{name}_refused"] = _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok,
+                                                                 reg=cons("run00001")), "Forge run")
+        forge["lookup"] = {"run00001": good_run}
+        lafd = _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=cons("run00001"))
+        c["entry_laf_precheck_ok"] = (lafd["ra60_version"] == 3 and lafd["ra60_result_forge_run"] == "run00001"
+                                      and lafd["claim"] is None)
+        forge["runs"] = []
+        lcl = _cl(lafd, run_id="laf00001", reg=cons("run00001"))
+        c["entry_laf_claim_written"] = (lcl.path.is_file() and lcl.path.parent.name == "LaF-train-G2-stride5-229"
+                                        and _raises(lambda: _cl(lafd, run_id="laf00002", reg=cons("run00001")),
+                                                    "already claimed"))
         c["entry_public_rejects_caller_registry_pins_hooks"] = all(
             _raises(lambda k=k: open_budgeted_scoring("RA-classic-60", ckpt_sha=ev_sha, cfg_sha=cfg3, mode="online",
                                                       gate_doc=gate_doc, **{k: object()}), "caller-supplied")
-            for k in ("versions_path", "registry_path", "pinned", "ckpt_loader", "commit_has_spec", "claims_root"))
+            for k in ("versions_path", "registry_path", "pinned", "ckpt_loader", "commit_has_spec", "claims_root",
+                      "prior_slot_runs", "forge_run_lookup"))
         c["entry_public_disabled_offline_refused"] = all(
             _raises(lambda m=m: open_budgeted_scoring("RA-classic-60", ckpt_sha=ev_sha, cfg_sha=cfg3, mode=m,
                                                       gate_doc=gate_doc), "online") for m in ("disabled", "offline"))
         c["entry_public_unbudgeted_refused"] = _raises(lambda: open_budgeted_scoring(
             "DEV-synth-v1", ckpt_sha=ev_sha, cfg_sha=cfg3, mode="online"), "not a budgeted split")
+        # audit #80 corr. 5: laf_manifest mandatory; claim needs a real ForgeRun; real registry at HEAD parses
+        c["entry_laf_manifest_mandatory"] = (
+            _raises(lambda: open_budgeted_scoring("LaF-train-G2-stride5-229", ckpt_sha=ev_sha, cfg_sha=cfg3,
+                                                  mode="online", laf_config={"x": 1}), "laf_manifest")
+            and _raises(lambda: open_budgeted_scoring("LaF-train-G2-stride5-229", ckpt_sha=ev_sha, cfg_sha=cfg3,
+                                                      mode="online", laf_manifest="m.json"), "laf_manifest"))
+        c["claim_public_needs_forgerun"] = _raises(lambda: claim_budgeted_slot(pre, object()), "ForgeRun")
+        head_doc, head_sha = _parse_registry(_registry_bytes_at_head())
+        c["real_registry_at_head_parses"] = ([e["version"] for e in head_doc["versions"]] == [1, 2]
+                                             and len(head_sha) == 64
+                                             and all(e.get("status") == "consumed" for e in head_doc["versions"]))
+        c["static_guard_no_private_calls"] = not private_call_sites()
+        (tdp / "g" / "scripts").mkdir(parents=True)
+        (tdp / "g" / "scripts" / "bad.py").write_text(
+            "from roadobs import ra60_budget as rb\nfrom roadobs.ra60_budget import _claim_slot\n"
+            "import roadobs.ra60_budget as r2\nrb._open_budgeted(1)\nrb.open_budgeted_scoring\nr2._real_git_state()\n",
+            encoding="utf-8")
+        c["static_guard_detects_planted_private_calls"] = len(private_call_sites(("scripts",), tdp / "g")) == 3
         # corr. 5: dirty guard
         c["dirty_real_registry_refused"] = _raises(lambda: guard_budgeted_dirty(
             "RA-classic-60", allow_dirty=True, mode="disabled", registry_path=RA60_VERSIONS_FILE))
@@ -753,5 +1130,50 @@ def self_test() -> int:
     return 0 if n_ok == len(c) else 1
 
 
+def forge_upload_test() -> int:
+    """Audit #80 P2-2: the claim logging on the FULL upload path (online Forge run, CPU, temp claims / queue roots,
+    a self-test slot tag so no real slot is touched), then read back through the Forge API."""
+    from roadobs.tracking import ForgeRun, collect_provenance
+
+    head, clean = _real_git_state()
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as td:
+        tdp = Path(td)
+        job = "P1-20261226T000000Z-claude-ra60-budget-upload-test"
+        (tdp / "queue" / "running").mkdir(parents=True)
+        (tdp / "queue" / "running" / f"{job}.yaml").write_text("cmd: [x]\n", encoding="utf-8")
+        env = {"ROADOBS_JOB_ID": job, "ROADOBS_GIT_SHA": head, "ROADOBS_GIT_DIRTY": "0"}
+        reg = _registry_bytes_at_head()
+        tag = f"ra60-slot-selftest:v3-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+        ticket = {"split": "RA-classic-60", "ckpt_sha256": "e" * 64, "config_sha256": "c" * 64, "git_sha": head,
+                  "job_id": job, "registry_sha256": sha256_bytes(reg), "slot_key": "slot_v3", "slot_tag": tag,
+                  "version_index": 3}
+        with ForgeRun(stage="smoke", task_id="ra60-budget-upload-test", agent="claude", split="none",
+                      prereg_id="PREREG_V2", provenance=collect_provenance(), mode="online",
+                      tags=("self-test", "budget-claim-upload-test"), run_dir=tdp / "wandb") as frun:
+            claim = _claim_slot(ticket, run_id=frun.run_id, run_mode=frun.mode, log_claim=_real_log_claim(frun),
+                                env=env, git_state=(head, clean), registry_bytes=lambda: reg,
+                                queue_root=tdp / "queue", claims_root=tdp / "claims",
+                                pinned=PINNED_CONSUMED_ENTRY_SHA256, prior_slot_runs=_real_prior_slot_runs)
+            rid = frun.run_id
+            frun.finalize(n_evaluated=1, n_manifest=1, metrics={"budget_claim_upload_test": 1.0},
+                          log_rich_charts=False)
+        c: dict[str, bool] = {}
+        back: dict[str, Any] = {}
+        for _ in range(24):          # Forge API visibility lag (memory: config edits can take minutes)
+            time.sleep(10)
+            back = _real_forge_run_lookup(str(rid))
+            if (back.get("config") or {}).get("budget_claim") and tag in back.get("tags", []):
+                break
+        bc = (back.get("config") or {}).get("budget_claim") or {}
+        c["claim_in_forge_config"] = bc.get("claim_sha256") == claim.rec["claim_sha256"] and bc.get("forge_run_id") == rid
+        c["slot_tag_on_run"] = tag in back.get("tags", []) and "budget-claim" in back.get("tags", [])
+        c["summary_claim_sha"] = (back.get("summary") or {}).get("budget_claim_sha256") == claim.rec["claim_sha256"]
+        c["prior_slot_query_finds_run"] = [r["id"] for r in _real_prior_slot_runs(tag)] == [rid]
+        for k, v in c.items():
+            print(f"  [{'PASS' if v else 'FAIL'}] {k}")
+        print(f"ra60_budget forge upload test (run {rid}): {sum(c.values())}/{len(c)} PASS")
+        return 0 if all(c.values()) else 1
+
+
 if __name__ == "__main__":
-    sys.exit(self_test())
+    sys.exit(forge_upload_test() if "--forge-upload-test" in sys.argv[1:] else self_test())

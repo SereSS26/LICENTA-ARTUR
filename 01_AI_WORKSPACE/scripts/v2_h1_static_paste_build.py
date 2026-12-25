@@ -32,7 +32,15 @@ Usage::
     python scripts/v2_h1_static_paste_build.py plan            # selection only (no image reads)
     python scripts/v2_h1_static_paste_build.py build --set TRAIN-VAL
     python scripts/v2_h1_static_paste_build.py verify-rebuild --set TRAIN-VAL
+    python scripts/v2_h1_static_paste_build.py export-manifest-io --set TRAIN-VAL   # audit #80 corr. 6
     python scripts/v2_h1_static_paste_build.py self-test
+
+``export-manifest-io`` (audit #80 corr. 6, DEC-011): writes ``<set>/manifest_io.json`` in the format the cache
+drivers read (``eval_uem_dd.py`` / ``eval_flowclas.py`` / ``roadobs.manifest_io``): per item ``image_id``,
+``seq_id`` (Cityscapes ``{city}_{seq}``), ``image``, ``label`` (WS-relative), ``sha256``, ``label_sha256`` (re-hashed
+from disk, must equal the build manifest), labels ``{0 road, 1 obstacle / N1 patch, 255 void}`` with no remap; the
+build manifest's SHA-256 and set digests are carried over. Write-once, clean tree; Gemini copies it into
+``manifests/`` (``MIO_FROZEN_NAME``) and freezes it under DEC-011.
 """
 from __future__ import annotations
 
@@ -41,6 +49,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -73,6 +82,13 @@ SCHEMA = "roadobs.h1_static_paste/v2"
 SETS = ("TRAIN-FIT-H1", "TRAIN-VAL", "N1-VAL")
 TRAIN_PASTE_REL = "src/roadobs/train_paste.py"
 NULL_CONTROL_REL = "scripts/v2_tiny_rgb_null_control.py"
+# audit #80 corr. 6: manifest_io export (cache-driver format); split names are EXPLORE (TRAIN*), never LaF / SMIYC
+MIO_SCHEMA = "roadobs.h1_cache_manifest/v1"
+MIO_NAME = "manifest_io.json"
+MIO_SPLIT = {"TRAIN-FIT-H1": "TRAIN-FIT-H1-v2", "TRAIN-VAL": "TRAIN-VAL-H1-v2", "N1-VAL": "N1-VAL-H1-v2"}
+MIO_FROZEN_NAME = {"TRAIN-FIT-H1": "h1_train_fit_v2.manifest.json", "TRAIN-VAL": "h1_train_val_v2.manifest.json",
+                   "N1-VAL": "h1_n1_val_v2.manifest.json"}     # proposed names under manifests/ (Gemini, DEC-011)
+_CS_ID_RE = re.compile(r"^([a-z]+)_(\d{6})_(\d{6})$")
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -314,6 +330,75 @@ def verify_rebuild(set_name: str, out_root: Path, *, allow_outside: bool = False
             "n1_base_set_sha256": man.get("n1_base_set_sha256"), "problems": problems[:50]}
 
 
+def cs_seq_id(image_id: str) -> str:
+    """Cityscapes ``{city}_{seq:06d}_{frame:06d}`` -> ``{city}_{seq:06d}`` (bootstrap block); anything else refused."""
+    m = _CS_ID_RE.fullmatch(image_id)
+    if m is None:
+        raise ValueError(f"{image_id!r} is not a Cityscapes city_seq_frame id")
+    return f"{m[1]}_{m[2]}"
+
+
+def export_manifest_io(set_name: str, out_root: Path, *, allow_outside: bool = False) -> dict[str, Any]:
+    """Audit #80 corr. 6: the build manifest -> ``<set>/manifest_io.json`` (cache-driver format), write-once."""
+    from roadobs import governance, manifest_io
+
+    if set_name not in SETS:
+        raise ValueError(f"set {set_name!r} not in {SETS}")
+    root = guard_out_dir(out_root, allow_outside=allow_outside) / set_name
+    head, clean = git_head_clean()
+    if not clean and not allow_outside:
+        raise ValueError("audit #80 corr. 6: the manifest_io export requires a clean git tree (commit first)")
+    src_p = root / "manifest.json"
+    src_raw = src_p.read_bytes()
+    src = json.loads(src_raw.decode("utf-8"))
+    if src.get("schema") != SCHEMA or src.get("set") != set_name or (src.get("git_clean") is not True
+                                                                    and not allow_outside):
+        raise ValueError(f"{src_p}: not a clean v2 build manifest of {set_name}")
+    out_p = root / MIO_NAME
+    if out_p.exists():
+        raise FileExistsError(f"{out_p} exists; manifest_io exports are write-once")
+    items: list[dict[str, Any]] = []
+    for it in src["items"]:
+        iid, files = str(it["image_id"]), it["files"]
+        rel = {k: (str(root.parent / files[k]["path"]) if allow_outside else f"{OUT_ROOT_REL}/{files[k]['path']}")
+               for k in ("rgb", "label", "target")}
+        for k in ("rgb", "label", "target"):
+            if sha256_bytes((WS / rel[k]).read_bytes()) != files[k]["sha256"]:
+                raise ValueError(f"{iid}: {k} file sha256 != build manifest (tampered or rebuilt); export REFUSED")
+        items.append({"image_id": iid, "seq_id": cs_seq_id(iid), "image": rel["rgb"], "label": rel["label"],
+                      "sha256": files["rgb"]["sha256"], "label_sha256": files["label"]["sha256"],
+                      "target": rel["target"], "target_sha256": files["target"]["sha256"], "digest": it["digest"],
+                      "n_placed": it["n_placed"],
+                      **{k: it[k] for k in ("n1_base_digest", "n_clean_px", "n_road_px") if k in it}})
+    doc = {"schema": MIO_SCHEMA, "split": MIO_SPLIT[set_name], "track": "obstacle", "label_remap": {},
+           "label_semantics": ("0 road, 1 N1 road patch (null control, NOT an obstacle), 255 void" if set_name == "N1-VAL"
+                               else "0 road, 1 pasted COCO obstacle (in-generator), 255 void"),
+           "set": set_name, "role": src["role"], "tags": src["tags"], "amd": src["amd"],
+           "source_manifest": str(src_p.relative_to(WS)) if src_p.is_relative_to(WS) else str(src_p),
+           "source_manifest_sha256": sha256_bytes(src_raw), "set_sha256": src["set_sha256"],
+           "n1_base_set_sha256": src.get("n1_base_set_sha256"), "clean_halo_px": src.get("clean_halo_px"),
+           "build_git_sha": src["git_sha"], "git_sha": head, "git_clean": bool(clean),
+           "script_sha256": sha256_bytes(Path(__file__).read_bytes()), "frozen_name": MIO_FROZEN_NAME[set_name],
+           "n_items": len(items), "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "items": items}
+    raw = (json.dumps(doc, indent=1) + "\n").encode("utf-8")
+    tmp = out_p.with_suffix(".json.tmp")
+    tmp.write_bytes(raw)
+    try:
+        _, entries, sha = manifest_io.read_manifest_verified(tmp)
+        if len(entries) != len(items) or [e.seq_id for e in entries] != [x["seq_id"] for x in items]:
+            raise ValueError("manifest_io parse != export (entries / seq_id)")
+        gid = governance.check_manifest_identity(tmp, MIO_SPLIT[set_name])
+        if gid["manifest_tier"] != "EXPLORE":
+            raise ValueError(f"export tier {gid['manifest_tier']} != EXPLORE")
+    except Exception:
+        tmp.unlink()
+        raise
+    os.replace(tmp, out_p)
+    return {"set": set_name, "split": doc["split"], "manifest_io": str(out_p), "sha256": sha, "n_items": len(items),
+            "n_seq": len({x["seq_id"] for x in items}), "source_manifest_sha256": doc["source_manifest_sha256"],
+            "frozen_name": doc["frozen_name"], "git_sha": head}
+
+
 def _cfg_dict(cfg: Any) -> dict[str, Any]:
     from dataclasses import asdict
 
@@ -385,6 +470,26 @@ def self_test() -> int:
                                                (WS / TRAIN_PASTE_REL).read_bytes()))
         vr = verify_rebuild("TRAIN-VAL", Path(td), allow_outside=True)
         c["verify_rebuild_pass"] = vr["verdict"] == "PASS" and vr["n_items"] == 2
+        # audit #80 corr. 6: manifest_io export (driver format, re-hashed files, seq_id, write-once)
+        ex = export_manifest_io("TRAIN-VAL", Path(td), allow_outside=True)
+        mio = json.loads(Path(ex["manifest_io"]).read_text(encoding="utf-8"))
+        it_ = mio["items"][0]
+        c["mio_export_driver_format"] = (
+            mio["split"] == "TRAIN-VAL-H1-v2" and mio["label_remap"] == {} and ex["n_items"] == 2
+            and all(k in it_ for k in ("image_id", "seq_id", "image", "label", "sha256", "label_sha256"))
+            and it_["seq_id"] == "_".join(it_["image_id"].split("_")[:2])
+            and hashlib.sha256(Path(it_["label"]).read_bytes()).hexdigest() == it_["label_sha256"]
+            and mio["set_sha256"] == man["set_sha256"])
+        try:
+            export_manifest_io("TRAIN-VAL", Path(td), allow_outside=True)
+            c["mio_write_once"] = False
+        except FileExistsError:
+            c["mio_write_once"] = True
+        try:
+            cs_seq_id("01_Hanns_Klemm_Str_45_000000_000040")
+            c["mio_non_cityscapes_id_refused"] = False
+        except ValueError:
+            c["mio_non_cityscapes_id_refused"] = cs_seq_id("aachen_000012_000019") == "aachen_000012"
         # ADD2 (d): N1-VAL mini build; digests == null-control PassDataset; base == clean pass; 4 px clean halo
         r1 = build("N1-VAL", Path(td), limit=2, allow_outside=True)
         m1 = json.loads(Path(r1["manifest"]).read_text(encoding="utf-8"))
@@ -416,6 +521,11 @@ def self_test() -> int:
         _I.fromarray(arr).save(tp_, format="PNG")
         vt = verify_rebuild("N1-VAL", Path(td), allow_outside=True)
         c["verify_rebuild_detects_tamper"] = vt["verdict"] == "FAIL" and any("file sha256" in x for x in vt["problems"])
+        try:
+            export_manifest_io("N1-VAL", Path(td), allow_outside=True)
+            c["mio_export_detects_tamper"] = False
+        except ValueError as e:
+            c["mio_export_detects_tamper"] = "tampered" in str(e) and not (Path(td) / "N1-VAL" / MIO_NAME).exists()
     _orig = globals()["git_head_clean"]
     globals()["git_head_clean"] = lambda: ("0" * 40, False)
     try:
@@ -444,8 +554,13 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--set", choices=SETS, required=True)
     vr = sub.add_parser("verify-rebuild")
     vr.add_argument("--set", choices=SETS, required=True)
+    ex = sub.add_parser("export-manifest-io")
+    ex.add_argument("--set", choices=SETS, required=True)
     sub.add_parser("self-test")
     a = ap.parse_args(argv)
+    if a.cmd == "export-manifest-io":
+        print(json.dumps(export_manifest_io(a.set, WS / OUT_ROOT_REL), indent=1))
+        return 0
     if a.cmd == "self-test":
         return self_test()
     if a.cmd == "plan":
