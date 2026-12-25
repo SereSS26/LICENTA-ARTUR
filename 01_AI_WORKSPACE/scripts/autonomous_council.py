@@ -206,10 +206,25 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         state["claude_skip_until_utc"] = skip_dt
         save_state(state)
         return False, f"CLAUDE_COOLDOWN: auth required, paused until {skip_dt} ({combined.strip()[-180:]})"
-    out_file.write_text(res.stdout or res.stderr, encoding="utf-8")
+    dst = write_agent_stdout(out_file, res.stdout or res.stderr)
     if res.returncode != 0:
         return False, f"Claude exit={res.returncode}: {combined[-400:]}"
-    return True, f"Claude iter {it} OK -> {out_file.name} ({len(res.stdout)} chars)"
+    return True, f"Claude iter {it} OK -> {dst.name} ({len(res.stdout)} chars)"
+
+
+def write_agent_stdout(handoff: Path, text: str) -> Path:
+    """Audit #64 (P2): never overwrite a handoff the agent wrote itself (it carries queue job ids, worker SHAs and
+    timeouts; iter #64's committed handoff was replaced by the shorter CLI stdout). If the agent wrote ``handoff``,
+    the stdout goes to the sibling ``<stem>.stdout.md``; otherwise it becomes the handoff (previous behaviour)."""
+    dst = handoff.with_name(handoff.stem + ".stdout.md") if handoff.exists() else handoff
+    dst.write_text(text, encoding="utf-8")
+    return dst
+
+
+def handoff_texts(builder_handoff: str) -> str:
+    """The agent-written handoff plus its CLI stdout sibling (PHASE_READY_FOR_AUDIT may be in either)."""
+    p = COORD / "HANDOFF" / builder_handoff
+    return "\n".join(q.read_text(encoding="utf-8") for q in (p, p.with_name(p.stem + ".stdout.md")) if q.exists())
 
 
 def run_codex_builder_step(state: dict, reason: str) -> tuple[bool, str]:
@@ -279,7 +294,7 @@ def run_codex_audit(state: dict, builder_handoff: str | None = None) -> tuple[bo
     prompt = (
         f"Ești GPT-6.3-Astra Ultra — CREIERUL CENTRAL și VALIDATORUL ȘEF al proiectului în consiliul autonom 24/7 (iter #{it}, faza {phase}).\n"
         f"Validezi riguros tot ce au lucrat Claude Opus Extra High și Gemini Neon Extra High: inspectează ultimele commit-uri git, "
-        f"coord/BOARD.md, coord/HANDOFF/{handoff_name}, handoff-urile recente Gemini și rezultatele din results/v2/, queue/done sau queue/failed.\n"
+        f"coord/BOARD.md, coord/HANDOFF/{handoff_name} (+ stdout-ul CLI în `.stdout.md` alăturat, dacă există), handoff-urile recente Gemini și rezultatele din results/v2/, queue/done sau queue/failed.\n"
         "Verifică conform DEC-008 și protocol/PREREG_V2.md (guvernanță pe 3 niveluri, fără micro-birocrație pe EXPLORE):\n"
         "1) Respectarea regulilor anti-reward-hacking: eval/ și manifests/ înghețate, zero fitare pe LaF, izolarea HOLDOUT & SOS, zero modificări în third_party/ și 02_DOCUMENTATIE_ARTUR/.\n"
         "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în CoreWeave Forge.\n"
@@ -334,7 +349,7 @@ def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | N
     out_file = COORD / "REVIEWS" / f"auto-iter{it:03d}-audit.md"
     prompt = (
         f"Ești Claude Opus Max (Fallback Creier Central & Validator Independent Read-Only, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; motiv preluare: {reason}).\n"
-        f"Citește coord/BOARD.md, coord/HANDOFF/{handoff_name} și handoff-urile recente, verifică strict regulile anti-reward-hacking, "
+        f"Citește coord/BOARD.md, coord/HANDOFF/{handoff_name} (+ stdout-ul CLI în `.stdout.md` alăturat, dacă există) și handoff-urile recente, verifică strict regulile anti-reward-hacking, "
         "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, corectitudinea tehnică/Forge și dă corecțiile obligatorii pentru pasul următor. "
         "Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
     )
@@ -412,9 +427,7 @@ def run_once(force_no_wait: bool = False) -> int:
         ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
         append_log(f"**GPT-6.3-Astra (`xhigh` · Audit)** — {msg_g}")
     else:
-        handoff_p = COORD / "HANDOFF" / builder_handoff
-        handoff_txt = handoff_p.read_text(encoding="utf-8") if handoff_p.exists() else ""
-        if "PHASE_READY_FOR_AUDIT" in handoff_txt:
+        if "PHASE_READY_FOR_AUDIT" in handoff_texts(builder_handoff):
             ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
             append_log(f"**GPT-6.3-Astra (`xhigh` · Phase Audit)** — {msg_g}")
         else:

@@ -503,7 +503,18 @@ def _drive_live_session(args: argparse.Namespace, out_json: Path, split: str, pr
         raw_id = _log_variant_to_forge(data, "raw", args, out_json, live_run=run, session_s=time.time() - t_session,
                                        forge_init_s=forge_init_s)
     if data.get("sam") is not None:
-        _log_variant_to_forge(data, "sam", args, out_json, live_run_id=raw_id, prov_fn=prov_fn)
+        # audit #64 corr. 2: the SAM ForgeRun is opened hours after the queue's clean-tree check; a council commit
+        # cycle can dirty the tree meanwhile and ForgeRun(stage=exp) would raise ContractError (2026-12-23 incident).
+        if args.stage not in ("smoke", "debug"):
+            _wait_clean_tree(args.clean_wait_min)
+        try:
+            _log_variant_to_forge(data, "sam", args, out_json, live_run_id=raw_id, prov_fn=prov_fn)
+        except Exception:
+            print(f"[eval_flowclas] F-raw is already on Forge ({raw_id}); the SAM upload failed. Recover with: "
+                  f"eval_flowclas.py --upload-only --upload-variant sam --manifest {args.manifest} "
+                  f"--track {getattr(args, 'track', '?')} --task-id {args.task_id} --out-json {out_json} "
+                  f"--agent {args.agent} --group {args.group} --stage {args.stage}", flush=True)
+            raise
     return 0
 
 
@@ -514,7 +525,10 @@ def _git_dirty_paths() -> list[str]:
     return [ln for ln in res.stdout.splitlines() if ln.strip()]
 
 
-def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
+CLEAN_POLL_S = 30.0
+
+
+def _wait_clean_tree(max_wait_min: float, poll_s: float | None = None) -> None:
     """Block until ``git status --porcelain`` is empty (ForgeRun stage=exp refuses dirty trees).
 
     Root cause of the 2026-12-23 RA-60 failure: the tree was dirtied *after* the queue's clean-tree check, so the
@@ -522,6 +536,7 @@ def _wait_clean_tree(max_wait_min: float, poll_s: float = 30.0) -> None:
     separately (``worker_git_sha`` / ``worker_git_dirty``), so waiting changes nothing about what was computed.
     On timeout we fall through and let ForgeRun raise; ``--upload-only`` re-uploads the saved JSON later.
     """
+    poll_s = CLEAN_POLL_S if poll_s is None else poll_s
     t0 = time.time()
     dirty = _git_dirty_paths()
     while dirty and (time.time() - t0) < max_wait_min * 60.0:
@@ -630,6 +645,61 @@ def _self_test() -> int:
         ok["gflops_logged"] = (fins[0]["gflops"] == 123.0 and math.isnan(fins[1]["gflops"])
                                and fins[0]["session"] > 0 and math.isnan(fins[1]["session"]))
         ok["worker_released_after_forge_init"] = fins[0]["init"] >= 0 and math.isnan(fins[1]["init"])
+
+        # audit #64 corr. 2: the tree gets dirtied after the live F-raw run is finalized (council commit cycle);
+        # the post-worker SAM ForgeRun(stage=exp) must wait for a clean tree instead of raising ContractError.
+        import dataclasses
+
+        g = globals()
+        st = {"left": 0, "arm": 0, "polls": 0}
+
+        def fake_dirty() -> list[str]:
+            st["polls"] += 1
+            if st["left"] > 0:
+                st["left"] -= 1
+                return [" M coord/BOARD.md"]
+            return []
+
+        def dirty_prov(ckpt_paths: Any, manifest_path: Path) -> Any:
+            return dataclasses.replace(_stub_prov(manifest_path), git_dirty=st["left"] > 0, ckpt_sha256="0" * 64)
+
+        def arm_fin(self: Any, **kw: Any) -> None:
+            fins2.append(self.task_id)
+            st["left"] = st["arm"]  # dirty the tree right after the F-raw finalize
+            st["arm"] = 0
+            return orig_fin(self, **kw)
+
+        orig_dirty, orig_poll = g["_git_dirty_paths"], g["CLEAN_POLL_S"]
+        g["_git_dirty_paths"], g["CLEAN_POLL_S"] = fake_dirty, 0.0
+        tr.ForgeRun.log, tr.ForgeRun.finalize = (lambda self, m, step=None: None), arm_fin  # type: ignore[method-assign]
+        ns3 = argparse.Namespace(**{**vars(ns), "stage": "exp", "use_sam": True, "clean_wait_min": 1.0,
+                                    "track": "anomaly"})
+        try:
+            fins2: list[str] = []
+            st.update(left=0, arm=2, polls=0)
+            rc3 = drive_live(ns3, wj, [sys.executable, str(stub)], prov_fn=dirty_prov)
+            ok["dirty_tree_sam_waits_then_uploads"] = (rc3 == 0 and fins2 == ["V2-selftest-raw", "V2-selftest-sam"]
+                                                       and st["polls"] == 3)
+            fins2 = []
+            st.update(left=0, arm=10**6, polls=0)  # tree never gets clean: SAM refused, F-raw already finalized
+            try:
+                drive_live(argparse.Namespace(**{**vars(ns3), "clean_wait_min": 0.0}), wj,
+                           [sys.executable, str(stub)], prov_fn=dirty_prov)
+                ok["dirty_tree_forever_refused"] = False
+            except tr.ContractError:
+                ok["dirty_tree_forever_refused"] = fins2 == ["V2-selftest-raw"]
+        finally:
+            g["_git_dirty_paths"], g["CLEAN_POLL_S"] = orig_dirty, orig_poll
+            tr.ForgeRun.log, tr.ForgeRun.finalize = orig_log, orig_fin  # type: ignore[method-assign]
+        ok["upload_variant_sam_only"] = (upload_variants(fake_data, "sam") == ["sam"]
+                                         and upload_variants(fake_data, "both") == ["raw", "sam"]
+                                         and upload_variants(fake_data, "raw") == ["raw"]
+                                         and upload_variants(dict(fake_data, sam=None), "both") == ["raw"])
+        try:
+            upload_variants(dict(fake_data, sam=None), "sam")
+            ok["upload_variant_sam_missing_refused"] = False
+        except SystemExit:
+            ok["upload_variant_sam_missing_refused"] = True
     good = all(ok.values())
     print(json.dumps({"eval_flowclas_self_test": "PASS" if good else "FAIL", "variants_tested": ["raw", "sam"],
                       **ok}, indent=2))
@@ -666,6 +736,9 @@ def main() -> int:
     ap.add_argument("--worker-out", type=Path, default=None)
     ap.add_argument("--wait-go", action="store_true", help="(internal) worker: block on stdin 'go' from the driver")
     ap.add_argument("--upload-only", action="store_true")
+    ap.add_argument("--upload-variant", choices=("both", "raw", "sam"), default="both",
+                    help="--upload-only: which variant(s) to re-upload (sam = recover only a failed post-worker "
+                         "SAM upload; the live F-raw run already exists)")
     ap.add_argument("--clean-wait-min", type=float, default=90.0,
                     help="stage=exp Forge upload waits up to N min for a clean git tree (the council dirties "
                          "coord/ mid-cycle and commits at cycle end); results JSON is already on disk")
@@ -721,10 +794,20 @@ def main() -> int:
     if args.mode != "disabled" and args.stage == "exp":
         _wait_clean_tree(args.clean_wait_min)
     if args.mode != "disabled":
-        _log_variant_to_forge(data, "raw", args, out_json)
-        if data.get("sam") is not None:
-            _log_variant_to_forge(data, "sam", args, out_json)
+        for key in upload_variants(data, args.upload_variant):
+            _log_variant_to_forge(data, key, args, out_json)
     return 0
+
+
+def upload_variants(data: dict[str, Any], which: str) -> list[str]:
+    """audit #64 corr. 2: ``--upload-variant sam`` re-uploads only E03, so recovering a failed SAM upload after the
+    live F-raw run was finalized does not create a duplicate E02 run."""
+    if which == "sam" and data.get("sam") is None:
+        raise SystemExit("--upload-variant sam but the JSON holds no SAM block; refusing")
+    keys = ["raw"] if which in ("both", "raw") else []
+    if which in ("both", "sam") and data.get("sam") is not None:
+        keys.append("sam")
+    return keys
 
 
 if __name__ == "__main__":
