@@ -12,11 +12,17 @@ the same 295 TRAIN-CAL frames, read only through ``train_cal_cache.open_slot`` (
 Both maps are FP16 in the cache, so ``|Δllr|`` includes up to ~1 FP16 ulp of quantisation per map. Limits: the
 DEC-008 parity rule ``|ΔAP| <= 0.1 pp`` (``r6dwwwez`` passed it on LaF-60 with ΔAP -0.000 pp) and the iter #59
 profiler bound for TF32 wb9, ``max |Δllr| <= 0.08``. Nothing is written except ``--out`` (default under /tmp).
+
+Audit #67 corr. 2 (iter #68): ``--forge-mode online`` logs the analysis as a CPU ``stage=debug`` Forge run (tier
+EXPLORE) with the JSON as artifact, a 295-row per-frame table, both slot pins + checkpoint/code SHAs and this script's
+SHA-256 in the config. Provenance is collected *before* the analysis and a non-disabled upload refuses a dirty tree, so
+the run's ``git_sha`` is the commit whose script produced the JSON.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -53,7 +59,22 @@ def main() -> int:
     ap.add_argument("--allow-unfrozen", action="store_true", help="TRAIN-CAL manifest not frozen yet (EXPLORE)")
     ap.add_argument("--out", default="/tmp/iter067/v2_cache_parity_traincal295.json")
     ap.add_argument("--limit", type=int, default=0, help="debug subset (0 = all 295)")
+    ap.add_argument("--forge-mode", choices=("none", "disabled", "offline", "online"), default="none",
+                    help="log to Forge (stage=debug, CPU analysis); 'disabled' runs the full contract as a no-op")
+    ap.add_argument("--task-id", default="V2-12-parity-traincal295-fp32-vs-tf32wb9")
     args = ap.parse_args()
+    prov = None
+    if args.forge_mode != "none":
+        from roadobs.train_cal_cache import UNFROZEN_MANIFEST, locate_manifest
+        from roadobs.tracking import collect_provenance
+
+        man_path, _ = locate_manifest(allow_unfrozen=args.allow_unfrozen)
+        prov = collect_provenance(manifest_path=man_path)  # before the analysis: git_sha = producing commit
+        if prov.git_dirty and args.forge_mode != "disabled":
+            raise SystemExit("refusing a Forge upload from a dirty tree (stage=debug allows it; this analysis does "
+                             "not): commit first")
+        if not prov.hashes_verified:
+            raise SystemExit(f"eval/ + manifests/ hashes not verified: {list(prov.hash_problems)}")
 
     slots = {}
     for tag in (A_TAG, B_TAG):
@@ -64,6 +85,7 @@ def main() -> int:
     over = {"all": 0, "eval": 0}
     mx = {"all": 0.0, "eval": 0.0}
     worst: list[tuple[float, str]] = []
+    per_frame: list[dict[str, object]] = []
     sem_dis, n_pix, n_frames = 0, 0, 0
     ulp_max, ulp_le1, ulp_le2, llr_absmax = 0.0, 0, 0, 0.0
     items = raw["items"][: args.limit] if args.limit else raw["items"]
@@ -91,7 +113,12 @@ def main() -> int:
             if v.size:
                 mx[k] = max(mx[k], float(v.max()))
         worst.append((float(d.max()), iid))
-        sem_dis += int((fa["sem_argmax"] != fb["sem_argmax"]).sum())
+        sd = int((fa["sem_argmax"] != fb["sem_argmax"]).sum())
+        per_frame.append({"image_id": iid, "max_abs_dllr": float(d.max()),
+                          "max_abs_dllr_eval": float(d[ev].max()) if ev.any() else float("nan"),
+                          "frac_le_1ulp": float((u <= 1.0).mean()), "sem_argmax_disagree_frac": sd / d.size,
+                          "n_eval_px": int(ev.sum())})
+        sem_dis += sd
         n_pix += d.size
         n_frames += 1
     worst.sort(reverse=True)
@@ -122,7 +149,62 @@ def main() -> int:
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps(out, indent=2))
+    if prov is not None:
+        forge_upload(args, prov, out, per_frame, n_manifest=len(items))
     return 0
+
+
+def summary_metrics(out: dict) -> dict[str, float]:
+    m: dict[str, float] = {"n_pixels": float(out["n_pixels"]), "fp32_llr_absmax": out["fp32_llr_absmax"],
+                           "sem_argmax_disagree_frac": out["sem_argmax_disagree_frac"],
+                           "pass_ap": float(out["pass_ap"]),
+                           "within_profiler_llr_bound": float(out["within_profiler_llr_bound"])}
+    for k, v in out["abs_dllr"].items():
+        m.update({f"abs_dllr_{k}/{q}": float(x) for q, x in v.items()})
+    m.update({f"abs_dllr_fp16_ulps/{q}": float(x) for q, x in out["abs_dllr_fp16_ulps"].items()})
+    m.update({f"delta_b_minus_a/{k}": float(v) for k, v in out["delta_b_minus_a"].items()})
+    for tag, r in out["runs"].items():
+        m.update({f"run/{tag}/{k}": float(v) for k, v in r.items() if isinstance(v, (int, float)) and v is not None})
+    return m
+
+
+def forge_upload(args: argparse.Namespace, prov, out: dict, per_frame: list, *, n_manifest: int) -> str | None:
+    """Full ForgeRun contract (``disabled`` = no-op wandb, same checks). Non-finite values -> NaN, keys listed."""
+    import math
+
+    from roadobs.governance import tier_tags
+    from roadobs.tracking import ForgeRun
+    from roadobs.train_cal_cache import SLOT_PINS, TRAIN_CAL_MANIFEST_SHA256, expected_cache_key
+
+    metrics = summary_metrics(out)
+    inf_keys = sorted(k for k, v in metrics.items() if math.isinf(v))
+    metrics = {k: (float("nan") if math.isinf(v) else v) for k, v in metrics.items()}
+    slot_cfg = {}
+    for tag in (A_TAG, B_TAG):
+        _, detail = expected_cache_key(tag, SLOT_PINS[tag]["git_sha"], TRAIN_CAL_MANIFEST_SHA256)
+        slot_cfg[tag] = {"pin": SLOT_PINS[tag], "open_slot_report": out["slot_reports"][tag], **detail}
+    script = Path(__file__).resolve()
+    cfg = {
+        "analysis": "cache parity fp32 (V2-10) vs TF32 wb9 (V2-05-a), TRAIN-CAL-295, CPU from FP16 cache",
+        "experiment_id": "V2-PARITY-TRAINCAL", "tier": "EXPLORE", "device": "cpu",
+        "slot_a": A_TAG, "slot_b": B_TAG, "slots": slot_cfg,
+        "analysis_script": str(script.relative_to(WS)),
+        "analysis_script_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
+        "run_json_sha256": {t: hashlib.sha256((WS / r).read_bytes()).hexdigest() for t, r in RUN_JSON.items()},
+        "out_json_sha256": hashlib.sha256(Path(args.out).read_bytes()).hexdigest(),
+        "limits": out["limits"], "inf_keys": inf_keys, "limit": args.limit,
+        "decision": "regime (b) UEM uses slot uem_dd_z1_fp32 (same variant as CONFIRM LaF-229); TF32 = fast mode",
+        "latency_scope": "n/a (offline CPU analysis of cached maps)",
+    }
+    split = "TRAIN-CAL-v1"
+    with ForgeRun(stage="debug", task_id=args.task_id, agent="claude", split=split, prereg_id="PREREG_V2",
+                  provenance=prov, config=cfg, mode=args.forge_mode,
+                  tags=("parity", "cpu-analysis", *tier_tags(split))) as run:
+        run.log_artifact_file(args.out, name=f"{args.task_id}-json", artifact_type="diagnostic")
+        run.finalize(n_evaluated=out["n_frames"], n_manifest=n_manifest, metrics=metrics, per_image=per_frame,
+                     allow_nan_keys={k for k, v in metrics.items() if math.isnan(v)}, log_rich_charts=False)
+        print(f"[v2_cache_parity] Forge ({args.forge_mode}): run_id={run.run_id} url={run.url}", flush=True)
+        return run.run_id
 
 
 if __name__ == "__main__":

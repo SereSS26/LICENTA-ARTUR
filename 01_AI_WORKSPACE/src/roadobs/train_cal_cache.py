@@ -30,8 +30,13 @@ WS = Path(__file__).resolve().parents[2]
 SPLIT = "TRAIN-CAL-v1"
 TRAIN_CAL_MANIFEST_SHA256 = "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672"
 TRAIN_SPLITS_SHA256 = "dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90"
-FROZEN_MANIFEST = WS / "manifests" / "train_cal_v1.manifest.json"
+FROZEN_DIR = WS / "manifests"
+FROZEN_MANIFEST = FROZEN_DIR / "train_cal_v1.manifest.json"
 UNFROZEN_MANIFEST = WS / "results" / "v2" / "train_cal_v1.manifest.json"
+UNFROZEN_SPLITS = WS / "results" / "v2" / "train_splits_v1.json"
+# audit #67 corr. 3 (Claude, iter #68): after DEC-010 these three files live in manifests/ (verify_hashes-protected).
+MANIFEST_NAME, SPLITS_NAME, PINS_NAME = "train_cal_v1.manifest.json", "train_splits_v1.json", "train_cal_v1_slot_pins.json"
+PINS_SCHEMA = "roadobs.train_cal_slot_pins/v1"
 N_FRAMES = 295
 
 FLOWCLAS_RUNNER = "src/roadobs/inference/flowclas.py"
@@ -79,14 +84,50 @@ SLOT_PINS: dict[str, dict[str, str]] = {
 }
 
 
-def locate_manifest(*, allow_unfrozen: bool = False) -> tuple[Path, bool]:
-    """Return (manifest path, frozen?). Refuses any copy whose SHA-256 is not the pinned TRAIN-CAL v1 hash."""
-    if FROZEN_MANIFEST.exists():
-        got = sha256_file(FROZEN_MANIFEST)
+def pins_document() -> dict[str, Any]:
+    """Canonical content of ``manifests/train_cal_v1_slot_pins.json`` (DEC-010): emitted by ``--emit-pins``."""
+    return {"schema": PINS_SCHEMA, "split": SPLIT, "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256,
+            "train_splits_sha256": TRAIN_SPLITS_SHA256,
+            "slots": {t: dict(sorted(v.items())) for t, v in sorted(SLOT_PINS.items())}}
+
+
+def check_frozen_pins(path: Path) -> None:
+    """Audit #67 corr. 3: the verify_hashes-protected pin file must equal the committed ``SLOT_PINS`` (plus the
+    manifest/splits SHAs) exactly: any added, missing or changed slot / field is refused."""
+    if not path.exists():
+        raise CachePolicyError(f"{path.name} missing next to the frozen TRAIN-CAL manifest (DEC-010 freezes the slot "
+                               "pins in manifests/)")
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise CachePolicyError(f"{path.name} is not valid JSON: {exc}") from exc
+    want = pins_document()
+    if got == want:
+        return
+    diffs = [k for k in sorted(set(got) | set(want)) if k != "slots" and got.get(k) != want.get(k)]
+    gs, ws = got.get("slots") if isinstance(got.get("slots"), dict) else {}, want["slots"]
+    diffs += [f"slots.{t}" for t in sorted(set(gs) | set(ws)) if gs.get(t) != ws.get(t)]
+    raise CachePolicyError(f"{path.name} != committed SLOT_PINS (differs in {diffs}); a pin change needs a new "
+                           "DEC + verify_hashes generate, not a code-only commit")
+
+
+def locate_manifest(*, allow_unfrozen: bool = False, frozen_dir: Path | None = None) -> tuple[Path, bool]:
+    """Return (manifest path, frozen?). Refuses any copy whose SHA-256 is not the pinned TRAIN-CAL v1 hash.
+
+    Frozen (``manifests/``): the manifest, ``train_splits_v1.json`` and the slot-pin file must all be present and
+    match their pins (audit #67 corr. 3); otherwise only the ``results/v2`` copy with ``allow_unfrozen``."""
+    fdir = frozen_dir or FROZEN_DIR
+    fman = fdir / MANIFEST_NAME
+    if fman.exists():
+        got = sha256_file(fman)
         if got != TRAIN_CAL_MANIFEST_SHA256:
-            raise CachePolicyError(f"{FROZEN_MANIFEST.relative_to(WS)} sha256 {got} != pinned TRAIN-CAL v1 "
+            raise CachePolicyError(f"{fman} sha256 {got} != pinned TRAIN-CAL v1 "
                                    f"{TRAIN_CAL_MANIFEST_SHA256}: the frozen copy is not byte-identical")
-        return FROZEN_MANIFEST, True
+        fspl = fdir / SPLITS_NAME
+        if not fspl.exists() or sha256_file(fspl) != TRAIN_SPLITS_SHA256:
+            raise CachePolicyError(f"{fspl} missing or sha256 != pinned train_splits_v1 {TRAIN_SPLITS_SHA256[:12]}")
+        check_frozen_pins(fdir / PINS_NAME)
+        return fman, True
     if not allow_unfrozen:
         raise CachePolicyError("TRAIN-CAL v1 is not frozen in manifests/ yet (audit #65: Gemini DEC + "
                                "verify_hashes generate); regime (b) thresholds cannot be fitted")
@@ -146,6 +187,13 @@ def expected_cache_key(tag: str, git_sha: str, manifest_sha256: str) -> tuple[st
     return key, {"code_sha256": code_sha, "ckpt_sha256": pins}
 
 
+def _rel(p: Path) -> str:
+    try:
+        return str(p.relative_to(WS))
+    except ValueError:
+        return str(p)
+
+
 def check_frame_ids(rec_ids: list[str], manifest_items: list[dict[str, Any]]) -> None:
     ids = [str(it["image_id"]) for it in manifest_items]
     if len(ids) != N_FRAMES or len(set(ids)) != N_FRAMES:
@@ -159,17 +207,21 @@ def check_frame_ids(rec_ids: list[str], manifest_items: list[dict[str, Any]]) ->
 
 
 def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = False,
-              cache_root: Path = CACHE_ROOT) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[dict[str, Any]],
-                                                       dict[str, Any]]:
+              cache_root: Path = CACHE_ROOT, frozen_dir: Path | None = None
+              ) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Return (cache_meta, records by image_id, manifest items, verification report) or raise CachePolicyError.
 
     Pinned slots (``SLOT_PINS``) are always checked against their committed pins, also with ``allow_unfrozen``; an
-    unpinned slot is readable only with ``allow_unfrozen=True`` (EXPLORE dry run, reported ``pinned: false``)."""
+    unpinned slot is readable only with ``allow_unfrozen=True`` (EXPLORE dry run, reported ``pinned: false``).
+    Audit #67 corr. 3: without ``allow_unfrozen`` every ``.npz`` is re-hashed (``verify_frames`` forced True)."""
+    verify_frames_requested = verify_frames
+    if not allow_unfrozen:
+        verify_frames = True
     pin = SLOT_PINS.get(tag)
     if pin is None and not allow_unfrozen:
         raise CachePolicyError(f"TRAIN-CAL slot {tag!r} has no committed pin (cache_key, git_sha, frames_jsonl_sha256)"
                                " in SLOT_PINS; refused outside --allow-unfrozen")
-    manifest_path, frozen = locate_manifest(allow_unfrozen=allow_unfrozen)
+    manifest_path, frozen = locate_manifest(allow_unfrozen=allow_unfrozen, frozen_dir=frozen_dir)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("split") != SPLIT or manifest.get("source_splits_sha256") not in (None, TRAIN_SPLITS_SHA256):
         raise CachePolicyError(f"manifest split {manifest.get('split')!r} / source_splits_sha256 "
@@ -200,7 +252,8 @@ def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = F
             if sha256_file(d / rec["file"]) != rec["sha256"]:
                 raise CachePolicyError(f"npz SHA-256 mismatch for {iid} in {tag}")
             n_hashed += 1
-    report = {"tag": tag, "manifest": str(manifest_path.relative_to(WS)), "manifest_frozen": frozen,
+    report = {"tag": tag, "manifest": _rel(manifest_path), "manifest_frozen": frozen,
+              "verify_frames_requested": verify_frames_requested, "verify_frames": verify_frames,
               "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256, "cache_key": key, "git_sha": git_sha,
               "frames_jsonl_sha256": meta["frames_jsonl_sha256"], "n_frames": len(rec_ids),
               "npz_rehashed": n_hashed, "pinned": pin is not None, "ok": True}
@@ -309,6 +362,97 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
     return out
 
 
+def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
+    """Audit #67 corr. 3: simulate the post-DEC-010 state in /tmp (byte-identical copies of the TRAIN-CAL manifest +
+    train_splits_v1 + the canonical pin file) and open a real slot read-only with ``allow_unfrozen=False``; then
+    mutate the pin file / splits / one npz. The real cache, manifests/ and results/ are never written."""
+    import shutil
+    import tempfile
+
+    out: dict[str, bool] = {}
+    src = slot_dir(CACHE_ROOT, SPLIT, tag)
+    if not (src / "cache_meta.json").exists():
+        return {"frozen/source_slot_present": False}
+    with tempfile.TemporaryDirectory(prefix="tcc_frz_", dir="/tmp") as td:
+        n = [0]
+
+        def fdir(pins: dict[str, Any] | None = None, splits_bytes: bytes | None = None, raw_text: str | None = None
+                 ) -> Path:
+            n[0] += 1
+            d = Path(td) / f"m{n[0]}"
+            d.mkdir()
+            shutil.copyfile(UNFROZEN_MANIFEST, d / MANIFEST_NAME)
+            if splits_bytes is None:
+                shutil.copyfile(UNFROZEN_SPLITS, d / SPLITS_NAME)
+            else:
+                (d / SPLITS_NAME).write_bytes(splits_bytes)
+            if raw_text is not None:
+                (d / PINS_NAME).write_text(raw_text, encoding="utf-8")
+            elif pins is not None:
+                (d / PINS_NAME).write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            return d
+
+        def refused(d: Path, **kw: Any) -> bool:
+            try:
+                open_slot(tag, frozen_dir=d, **kw)
+                return False
+            except CachePolicyError:
+                return True
+
+        canon = pins_document()
+        out["frozen/copies_byte_identical"] = (sha256_file(UNFROZEN_MANIFEST) == TRAIN_CAL_MANIFEST_SHA256
+                                               and sha256_file(UNFROZEN_SPLITS) == TRAIN_SPLITS_SHA256)
+        good = fdir(canon)
+        _, _, _, rep = open_slot(tag, frozen_dir=good, verify_frames=False)  # verify_frames forced True
+        out["frozen/control_passes_manifest_frozen"] = rep["manifest_frozen"] is True and rep["ok"]
+        out["frozen/verify_frames_forced_295"] = (rep["verify_frames"] is True and rep["verify_frames_requested"]
+                                                 is False and rep["npz_rehashed"] == N_FRAMES)
+        out["frozen/reformatted_equal_json_passes"] = not refused(fdir(raw_text=json.dumps(canon)))
+        k = canon["slots"][tag]["cache_key"]
+        muts: dict[str, Any] = {
+            "pin_file_missing": None,
+            "pin_cache_key_changed": {**canon, "slots": {**canon["slots"],
+                                                         tag: {**canon["slots"][tag], "cache_key": "0" + k[1:]
+                                                               if k[0] != "0" else "1" + k[1:]}}},
+            "pin_git_sha_changed": {**canon, "slots": {**canon["slots"],
+                                                       tag: {**canon["slots"][tag], "git_sha": "f" * 40}}},
+            "pin_slot_removed": {**canon, "slots": {t: v for t, v in canon["slots"].items() if t != tag}},
+            "pin_slot_added": {**canon, "slots": {**canon["slots"], "uem_dd_z1_bf16": canon["slots"][tag]}},
+            "pin_manifest_sha_changed": {**canon, "manifest_sha256": "0" * 64},
+            "pin_schema_changed": {**canon, "schema": "other/v0"},
+        }
+        for name, doc in muts.items():
+            out[f"frozen/{name}_refused"] = refused(fdir(doc))
+        out["frozen/pin_file_not_json_refused"] = refused(fdir(raw_text="{not json"))
+        out["frozen/splits_mutated_refused"] = refused(fdir(canon, splits_bytes=UNFROZEN_SPLITS.read_bytes() + b" "))
+        # SLOT_PINS edited in code (a one-commit re-pin) while manifests/ keeps the frozen file -> refused
+        d = fdir(canon)
+        saved = SLOT_PINS[tag]
+        SLOT_PINS[tag] = {**saved, "frames_jsonl_sha256": "a" * 64}
+        try:
+            out["frozen/code_pin_drift_vs_file_refused"] = refused(d)
+        finally:
+            SLOT_PINS[tag] = saved
+        # forced re-hash catches a flipped npz even when the caller passes verify_frames=False
+        root = Path(td) / "cache"
+        sd = root / "score_maps" / SPLIT / tag
+        sd.mkdir(parents=True)
+        for f in ("cache_meta.json", "frames.jsonl"):
+            shutil.copyfile(src / f, sd / f)
+        for npz in src.glob("*.npz"):
+            (sd / npz.name).symlink_to(npz)
+        first = json.loads((sd / "frames.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        tgt = sd / first["file"]
+        data = bytearray(tgt.read_bytes())
+        tgt.unlink()
+        data[len(data) // 2] ^= 0x01
+        tgt.write_bytes(bytes(data))
+        out["frozen/npz_flip_refused_without_verify_flag"] = refused(good, cache_root=root, verify_frames=False)
+        out["frozen/npz_flip_not_hashed_with_allow_unfrozen"] = not refused(good, cache_root=root, allow_unfrozen=True)
+        out["frozen/real_slot_untouched"] = sha256_file(src / "frames.jsonl") == SLOT_PINS[tag]["frames_jsonl_sha256"]
+    return out
+
+
 def _self_test() -> int:
     ok: dict[str, bool] = {}
     items = [{"image_id": f"f{i}"} for i in range(N_FRAMES)]
@@ -352,6 +496,7 @@ def _self_test() -> int:
         except CachePolicyError:
             ok["unfrozen_refused_by_default"] = True
     ok.update(_mutation_checks())
+    ok.update(_frozen_sim_checks())
     good = all(ok.values())
     print(json.dumps({"train_cal_cache_self_test": "PASS" if good else "FAIL", "n_checks": len(ok),
                       "absent_slots": absent, **ok}, indent=2))
@@ -366,9 +511,14 @@ def main() -> int:
     ap.add_argument("--allow-unfrozen", action="store_true", help="EXPLORE dry run on results/v2 (pre-freeze)")
     ap.add_argument("--verify-frames", action="store_true", help="re-hash every npz against frames.jsonl")
     ap.add_argument("--tags", nargs="*", default=None, help="slots to verify (default: all pinned)")
+    ap.add_argument("--emit-pins", action="store_true",
+                    help="print the canonical manifests/train_cal_v1_slot_pins.json content (DEC-010) and exit")
     args = ap.parse_args()
     if args.self_test:
         return _self_test()
+    if args.emit_pins:
+        print(json.dumps(pins_document(), indent=2, sort_keys=True))
+        return 0
     reports = []
     for tag in (args.tags or SLOT_SPECS):
         _, _, _, rep = open_slot(tag, allow_unfrozen=args.allow_unfrozen, verify_frames=args.verify_frames)

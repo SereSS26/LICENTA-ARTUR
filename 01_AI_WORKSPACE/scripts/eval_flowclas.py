@@ -546,6 +546,8 @@ def check_live_run_id(args: argparse.Namespace) -> None:
     if lid is not None:
         if variant != "sam":
             raise SystemExit("--live-run-id is only valid with --upload-only --upload-variant sam")
+        if args.mode == "offline":  # audit #67 P3: offline cannot query Forge, so the E02 link is unverifiable
+            raise SystemExit("--live-run-id needs --mode online (verified on Forge); offline mode is refused")
         if not LIVE_RUN_ID_RE.match(lid):
             raise SystemExit(f"--live-run-id {lid!r} is not a Forge run id ([a-z0-9]{{8}})")
 
@@ -804,13 +806,14 @@ def _self_test() -> int:
         refused = []
         for bad in ({"upload_variant": "sam", "live_run_id": None, "mode": "online"},  # live link lost
                     {"upload_variant": "both", "live_run_id": "abc12345"},  # raw variant is the live run itself
-                    {"upload_variant": "sam", "live_run_id": "ABC-1234"}):  # not a Forge run id
+                    {"upload_variant": "sam", "live_run_id": "ABC-1234"},  # not a Forge run id
+                    {"upload_variant": "sam", "live_run_id": "abc12345", "mode": "offline"}):  # unverifiable
             try:
                 check_live_run_id(argparse.Namespace(**{**vars(ns), **bad}))
                 refused.append(False)
             except SystemExit:
                 refused.append(True)
-        ok["live_run_id_misuse_refused"] = all(refused) and len(refused) == 3
+        ok["live_run_id_misuse_refused"] = all(refused) and len(refused) == 4
         # audit #66 corr. 4: the id must resolve to this task's E02 F-raw run on Forge (fetch stubbed, no network)
         class _R:
             def __init__(self, cfg: dict[str, Any]) -> None:
