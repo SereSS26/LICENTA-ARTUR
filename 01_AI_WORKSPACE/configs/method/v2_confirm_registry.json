@@ -711,6 +711,684 @@
       },
       "supersedes": "GATE-COV-LaF229 (ranking/NMS used the GT-derived ROI: audit #59 corr. 1)",
       "note": "PREREG \u00a72.4 diagnostic gate; full-frame annotation-free ranking + NMS, ROI only for GT IoU; consumes no LaF config slot"
+    },
+    {
+      "id": "UEM-RegimeB-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 0,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "e06007d67d3857e3d8e1a4293441733ad85b1269f952f394260ca3e3fc638764",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "uem",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "manifest": "manifests/laf_train_g2_stride5_229.json",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/LaF-train-G2-stride5-229/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c",
+            "n_frames": 229,
+            "score_key": "llr"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          }
+        },
+        "frozen_thresh_p": -0.08562435618268606
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline UEM (slot 0) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E02-RegimeB-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 1,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "c750ed0dbf0e72a9a3b217b230d030edabd6de22ae164568ec5df187dd633046",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e02_flowclas_raw",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "manifest": "manifests/laf_train_g2_stride5_229.json",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+            "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+            "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+            "n_frames": 229,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 0.8245948413022195
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E02 (slot 1) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E03-RegimeB-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 2,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "b233e271718ab4c64aafca4faf17e716016264c5091941548269d339153f4350",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e03_flowclas_sam",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "manifest": "manifests/laf_train_g2_stride5_229.json",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+            "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+            "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+            "n_frames": 229,
+            "score_key": "score_sam"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_official_sam",
+            "tag": "flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "74a297cd2cac78c5b160b5091c20937dc90d230951d9daeba10db27cbf13c489",
+            "git_sha": "3e10aae013009edaee669731df4da94122dc6ac3",
+            "frames_jsonl_sha256": "c062d3efcda901fd71eabfd66f730344a2cf828981a6452707cb2af4cf9507e9",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_sam"
+          }
+        },
+        "frozen_thresh_p": 0.8250754732375979
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E03 (slot 2) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E05-RegimeB-LaF229",
+      "split": "LaF-train-G2-stride5-229",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "2d5f9e7e2d236144229d2ea920cf3dd6c01843134026c3146275d5de4f55fb45",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": "S(v) = -log q_U(v) - log q_F(v) over UEM predicted hole-filled road R (lower-half fallback if |R| < 1000 px), combining UEM fp32 llr + FlowCLAS E02 score_raw (PREREG_V2 \u00a72.2 + \u00a73 slot 3).",
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e05_fisher",
+        "split": "LaF-train-G2-stride5-229",
+        "track": "obstacle",
+        "manifest": "manifests/laf_train_g2_stride5_229.json",
+        "manifest_sha256": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
+        "cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/LaF-train-G2-stride5-229/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c",
+            "n_frames": 229,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/LaF-train-G2-stride5-229/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef",
+            "git_sha": "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+            "frames_jsonl_sha256": "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa",
+            "n_frames": 229,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 5.392797405352481
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E05 (slot 3) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "UEM-RegimeB-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 0,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "a9e3ad67c7f2ed65dfe4b987b459b95ca0a223730a015d5b19c82c212e4c3a60",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "uem",
+        "split": "SMIYC-OT-val-30",
+        "track": "obstacle",
+        "manifest": "manifests/smiyc_ot_val_30.json",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-OT-val-30/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "42c439d269dea9b320793da7e7e6e7f428a234b2f0dd9d2406452a2626d8b0b0",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "9afa66dbf5377386bba4d2221fef38e1154b60aae030c304407984bda2f12aba",
+            "n_frames": 30,
+            "score_key": "llr"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          }
+        },
+        "frozen_thresh_p": -0.08562435618268606
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline UEM (slot 0) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E02-RegimeB-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 1,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "b3d9412e327b19b08bffb220b935a1e4a3c5c8d338d63047b72bd89d3d4a0ebe",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e02_flowclas_raw",
+        "split": "SMIYC-OT-val-30",
+        "track": "obstacle",
+        "manifest": "manifests/smiyc_ot_val_30.json",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-OT-val-30/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "250e244abf41de622c236250b1cb48746bb58c5dd6bafd5d2f50940fd6ad2011",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "46a548262ca8c15c676b74963f3ee912a0341bdf4d0a2abcccaaf73d7f633209",
+            "n_frames": 30,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 0.8245948413022195
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E02 (slot 1) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E03-RegimeB-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 2,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "6391ef13d1b7b3583b15fe1bd01ea241431f0981e765bc8cdd5986a25cfabf1f",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e03_flowclas_sam",
+        "split": "SMIYC-OT-val-30",
+        "track": "obstacle",
+        "manifest": "manifests/smiyc_ot_val_30.json",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-OT-val-30/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "250e244abf41de622c236250b1cb48746bb58c5dd6bafd5d2f50940fd6ad2011",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "46a548262ca8c15c676b74963f3ee912a0341bdf4d0a2abcccaaf73d7f633209",
+            "n_frames": 30,
+            "score_key": "score_sam"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_official_sam",
+            "tag": "flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "74a297cd2cac78c5b160b5091c20937dc90d230951d9daeba10db27cbf13c489",
+            "git_sha": "3e10aae013009edaee669731df4da94122dc6ac3",
+            "frames_jsonl_sha256": "c062d3efcda901fd71eabfd66f730344a2cf828981a6452707cb2af4cf9507e9",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_sam"
+          }
+        },
+        "frozen_thresh_p": 0.8250754732375979
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E03 (slot 2) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E05-RegimeB-OT30",
+      "split": "SMIYC-OT-val-30",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "594ac7c69600fce468eba0ac7f5bdcbc93f9ca7fe945a4d6346152295c17a4e9",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": "S(v) = -log q_U(v) - log q_F(v) over UEM predicted hole-filled road R (lower-half fallback if |R| < 1000 px), combining UEM fp32 llr + FlowCLAS E02 score_raw (PREREG_V2 \u00a72.2 + \u00a73 slot 3).",
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e05_fisher",
+        "split": "SMIYC-OT-val-30",
+        "track": "obstacle",
+        "manifest": "manifests/smiyc_ot_val_30.json",
+        "manifest_sha256": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
+        "cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/SMIYC-OT-val-30/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "42c439d269dea9b320793da7e7e6e7f428a234b2f0dd9d2406452a2626d8b0b0",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "9afa66dbf5377386bba4d2221fef38e1154b60aae030c304407984bda2f12aba",
+            "n_frames": 30,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/SMIYC-OT-val-30/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "250e244abf41de622c236250b1cb48746bb58c5dd6bafd5d2f50940fd6ad2011",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "46a548262ca8c15c676b74963f3ee912a0341bdf4d0a2abcccaaf73d7f633209",
+            "n_frames": 30,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 5.392797405352481
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E05 (slot 3) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "UEM-RegimeB-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 0,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "1913786eddd6bfdbb28ea45193af235ad090768e84dbfce2db6f5be63fd31781",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "uem",
+        "split": "SMIYC-AT-val-10",
+        "track": "anomaly",
+        "manifest": "manifests/smiyc_at_val_10.json",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-AT-val-10/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "4d2476e3668cee909d351994da9b19150ffdf8564f30717dd0f0277a370031d1",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "742942283697a8e0598bf82a701e2cab5c350d179e1fc61641bed2c8ded45346",
+            "n_frames": 10,
+            "score_key": "llr"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          }
+        },
+        "frozen_thresh_p": -0.08562435618268606
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline UEM (slot 0) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E02-RegimeB-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 1,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "9a3a215c51329bf2e31d785ac70cfae8508da24d7516dfc0c367300b7e3339e4",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e02_flowclas_raw",
+        "split": "SMIYC-AT-val-10",
+        "track": "anomaly",
+        "manifest": "manifests/smiyc_at_val_10.json",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-AT-val-10/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "4053cb4aaf896896b417e72a2107cc01e514f99c656bd4a1bdeab3818649411b",
+            "git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec",
+            "frames_jsonl_sha256": "34810cef48657b38c74707d04db1cdc46ebd4e1da32f0e2e8585cdfe0784c1c7",
+            "n_frames": 10,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 0.8245948413022195
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E02 (slot 1) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E03-RegimeB-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 2,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "29c92da36db49a93870c94d168b16e10aea62b4d3e30d3c50196c06a14c613ff",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": null,
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e03_flowclas_sam",
+        "split": "SMIYC-AT-val-10",
+        "track": "anomaly",
+        "manifest": "manifests/smiyc_at_val_10.json",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/SMIYC-AT-val-10/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "4053cb4aaf896896b417e72a2107cc01e514f99c656bd4a1bdeab3818649411b",
+            "git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec",
+            "frames_jsonl_sha256": "34810cef48657b38c74707d04db1cdc46ebd4e1da32f0e2e8585cdfe0784c1c7",
+            "n_frames": 10,
+            "score_key": "score_sam"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "primary": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_official_sam",
+            "tag": "flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "74a297cd2cac78c5b160b5091c20937dc90d230951d9daeba10db27cbf13c489",
+            "git_sha": "3e10aae013009edaee669731df4da94122dc6ac3",
+            "frames_jsonl_sha256": "c062d3efcda901fd71eabfd66f730344a2cf828981a6452707cb2af4cf9507e9",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_sam"
+          }
+        },
+        "frozen_thresh_p": 0.8250754732375979
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E03 (slot 2) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
+    },
+    {
+      "id": "E05-RegimeB-AT10",
+      "split": "SMIYC-AT-val-10",
+      "prereg_slot": 3,
+      "prospective": true,
+      "consumes_laf_budget": false,
+      "config_sha256": "91ca8f8e90e45fe19587edcd27a53e233bbcaf2c8fe48328f090b9633621edf0",
+      "config": {
+        "protocol": "PREREG_V2 \u00a74 dual-regime (a+b)",
+        "decision": "DEC-010",
+        "threshold_rule": "Official SMIYC best pixel-F1 threshold (eval/smiyc_wrapper.py, track=obstacle, cast_fp16=True, 768 percentile bins) computed strictly on frozen manifests/train_cal_v1.manifest.json (295 frames, DEC-010).",
+        "e05_fisher_spec": "S(v) = -log q_U(v) - log q_F(v) over UEM predicted hole-filled road R (lower-half fallback if |R| < 1000 px), combining UEM fp32 llr + FlowCLAS E02 score_raw (PREREG_V2 \u00a72.2 + \u00a73 slot 3).",
+        "validity_disclosure": "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. Baseline regime (b) thresholds are therefore calibrated on upstream-seen distributions and reported alongside the disjoint DEV-synth-v1 (Cityscapes val + COCO val2017) transfer control.",
+        "method": "e05_fisher",
+        "split": "SMIYC-AT-val-10",
+        "track": "anomaly",
+        "manifest": "manifests/smiyc_at_val_10.json",
+        "manifest_sha256": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
+        "cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/SMIYC-AT-val-10/uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "4d2476e3668cee909d351994da9b19150ffdf8564f30717dd0f0277a370031d1",
+            "git_sha": "fb261d83d1c114900ff5e928a12525606679e1a0",
+            "frames_jsonl_sha256": "742942283697a8e0598bf82a701e2cab5c350d179e1fc61641bed2c8ded45346",
+            "n_frames": 10,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/SMIYC-AT-val-10/flowclas_official_sam",
+            "schema": "roadobs.score_cache.fp16/v1",
+            "cache_key": "4053cb4aaf896896b417e72a2107cc01e514f99c656bd4a1bdeab3818649411b",
+            "git_sha": "abaf111045f2af03733ddbbb7f919a78250597ec",
+            "frames_jsonl_sha256": "34810cef48657b38c74707d04db1cdc46ebd4e1da32f0e2e8585cdfe0784c1c7",
+            "n_frames": 10,
+            "score_key": "score_raw"
+          }
+        },
+        "calibration_split": "TRAIN-CAL-v1",
+        "calibration_manifest_frozen": true,
+        "calibration_manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "calibration_cache_pins": {
+          "uem": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/uem_dd_z1_fp32",
+            "tag": "uem_dd_z1_fp32",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+            "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087",
+            "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "llr"
+          },
+          "flowclas": {
+            "dir": "cache/score_maps/TRAIN-CAL-v1/flowclas_raw",
+            "tag": "flowclas_raw",
+            "schema": "roadobs.score_cache.fp16/v2",
+            "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+            "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442",
+            "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+            "n_frames": 295,
+            "npz_rehashed": 295,
+            "manifest_frozen": true,
+            "pinned": true,
+            "score_key": "score_raw"
+          }
+        },
+        "frozen_thresh_p": 5.392797405352481
+      },
+      "note": "PREREG_V2 \u00a74 mandatory dual-regime (a+b) operational reporting for already-confirmed baseline E05 (slot 3) with thresh_p frozen strictly on DEC-010 TRAIN-CAL-v1 (zero tuning on CONFIRM; consumes no new LaF config slot)."
     }
   ]
 }
