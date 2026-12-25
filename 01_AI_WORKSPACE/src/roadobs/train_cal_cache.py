@@ -49,6 +49,10 @@ SLOT_SPECS: dict[str, dict[str, Any]] = {
     "uem_dd_z1_tf32_wb9_naive": {"family": "uem", "preproc": {"window": [518, 1036], "stride": [140, 140],
                                                               "precision": "tf32", "z": 1,
                                                               "fast": {"window_batch": 9, "attn": "naive"}}},
+    # iter #66: same variant as the LaF-229 CONFIRM cache (upstream fp32, no fast path) -> regime (b) without a
+    # precision deviation (audit #65 risk 1). Slot produced by job V2-10-uem-traincal295-fp32-cache.
+    "uem_dd_z1_fp32": {"family": "uem", "preproc": {"window": [518, 1036], "stride": [140, 140], "precision": "fp32",
+                                                    "z": 1}},
 }
 
 
@@ -110,7 +114,8 @@ def expected_cache_key(tag: str, git_sha: str, manifest_sha256: str) -> tuple[st
             git_sha=git_sha,
         )
         return key, {"runner_code_sha256": runner_sha, "ckpt_pins": sorted(pins)}
-    code_sha = {name: hashlib.sha256(git_blob(git_sha, rel)).hexdigest() for name, rel in UEM_FILES.items()}
+    files = {n: r for n, r in UEM_FILES.items() if n != "uem_fast.py" or "fast" in spec["preproc"]}
+    code_sha = {name: hashlib.sha256(git_blob(git_sha, rel)).hexdigest() for name, rel in files.items()}
     pins = pinned_dict(git_blob(git_sha, UEM_FILES["uem_dd.py"]), "CKPT_SHA256")
     key = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=pins, manifest_sha256=manifest_sha256,
                             preproc_spec=spec["preproc"], runner_code_sha256=json.dumps(code_sha, sort_keys=True),
@@ -183,7 +188,11 @@ def _self_test() -> int:
     src = b'X: Final[dict[str, str]] = {"a": "1"}\nY = {"b": "2"}\n'
     ok["pinned_dict_parse"] = pinned_dict(src, "X") == {"a": "1"} and pinned_dict(src, "Y") == {"b": "2"}
     # real slots (read-only): every pinned slot must re-derive its cache_key; a wrong spec / sha must not
+    absent = []
     for tag in SLOT_SPECS:
+        if not (slot_dir(CACHE_ROOT, SPLIT, tag) / "cache_meta.json").exists():
+            absent.append(tag)  # not produced yet (reported, never counted as a pass)
+            continue
         try:
             _, _, _, rep = open_slot(tag, allow_unfrozen=True)
             ok[f"real_{tag}"] = rep["ok"] and rep["n_frames"] == N_FRAMES
@@ -196,7 +205,7 @@ def _self_test() -> int:
     k_man, _ = expected_cache_key("flowclas_raw", meta["git_sha"], "0" * 64)
     ok["key_binds_variant_and_manifest"] = k_ok == meta["cache_key"] and len({k_ok, k_sam, k_man}) == 3
     try:
-        expected_cache_key("uem_dd_z1_fp32", meta["git_sha"], TRAIN_CAL_MANIFEST_SHA256)
+        expected_cache_key("uem_dd_z1_bf16", meta["git_sha"], TRAIN_CAL_MANIFEST_SHA256)
         ok["unpinned_slot_refused"] = False
     except CachePolicyError:
         ok["unpinned_slot_refused"] = True
@@ -207,7 +216,8 @@ def _self_test() -> int:
         except CachePolicyError:
             ok["unfrozen_refused_by_default"] = True
     good = all(ok.values())
-    print(json.dumps({"train_cal_cache_self_test": "PASS" if good else "FAIL", "n_checks": len(ok), **ok}, indent=2))
+    print(json.dumps({"train_cal_cache_self_test": "PASS" if good else "FAIL", "n_checks": len(ok),
+                      "absent_slots": absent, **ok}, indent=2))
     return 0 if good else 1
 
 
@@ -218,11 +228,12 @@ def main() -> int:
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--allow-unfrozen", action="store_true", help="EXPLORE dry run on results/v2 (pre-freeze)")
     ap.add_argument("--verify-frames", action="store_true", help="re-hash every npz against frames.jsonl")
+    ap.add_argument("--tags", nargs="*", default=None, help="slots to verify (default: all pinned)")
     args = ap.parse_args()
     if args.self_test:
         return _self_test()
     reports = []
-    for tag in SLOT_SPECS:
+    for tag in (args.tags or SLOT_SPECS):
         _, _, _, rep = open_slot(tag, allow_unfrozen=args.allow_unfrozen, verify_frames=args.verify_frames)
         reports.append(rep)
     print(json.dumps(reports, indent=2))
