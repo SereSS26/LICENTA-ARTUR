@@ -18,6 +18,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -511,11 +512,52 @@ def _drive_live_session(args: argparse.Namespace, out_json: Path, split: str, pr
             _log_variant_to_forge(data, "sam", args, out_json, live_run_id=raw_id, prov_fn=prov_fn)
         except Exception:
             print(f"[eval_flowclas] F-raw is already on Forge ({raw_id}); the SAM upload failed. Recover with: "
-                  f"eval_flowclas.py --upload-only --upload-variant sam --manifest {args.manifest} "
-                  f"--track {getattr(args, 'track', '?')} --task-id {args.task_id} --out-json {out_json} "
-                  f"--agent {args.agent} --group {args.group} --stage {args.stage}", flush=True)
+                  f"{shlex.join(sam_recovery_cmd(args, out_json, raw_id))}", flush=True)
             raise
     return 0
+
+
+def sam_recovery_cmd(args: argparse.Namespace, out_json: Path, raw_id: str | None) -> list[str]:
+    """audit #65 corr. 2: the printed recovery keeps the live-session link (``--live-run-id``) and every flag that
+    shapes the Forge run (``--prereg-id``, ``--mode``, ``--stage``, ``--group``, ``--agent``)."""
+    cmd = ["PYTHONPATH=src:eval:scripts", ".venv-flowclas/bin/python", "-B", "scripts/eval_flowclas.py",
+           "--upload-only", "--upload-variant", "sam", "--manifest", str(args.manifest), "--track", str(args.track),
+           "--task-id", str(args.task_id), "--out-json", str(out_json), "--agent", str(args.agent),
+           "--group", str(args.group), "--stage", str(args.stage), "--prereg-id", str(args.prereg_id),
+           "--mode", str(args.mode)]
+    if raw_id:
+        cmd += ["--live-run-id", str(raw_id)]
+    return cmd
+
+
+LIVE_RUN_ID_RE = re.compile(r"^[a-z0-9]{8}$")
+
+
+def check_live_run_id(args: argparse.Namespace) -> None:
+    """``--live-run-id`` = the live F-raw (E02) run that holds the DEC-009 telemetry of the SAM worker.
+
+    A SAM-only recovery exists only because a live F-raw run was finalized, so it must name it; on the raw/both paths
+    the id would be meaningless (that run *is* the raw variant) and is refused."""
+    lid = getattr(args, "live_run_id", None)
+    variant = getattr(args, "upload_variant", "both")
+    if variant == "sam" and args.mode != "disabled" and not lid:
+        raise SystemExit("--upload-variant sam needs --live-run-id <F-raw run id> (audit #65 corr. 2: the E03 run "
+                         "must keep live_session_run_id)")
+    if lid is not None:
+        if variant != "sam":
+            raise SystemExit("--live-run-id is only valid with --upload-only --upload-variant sam")
+        if not LIVE_RUN_ID_RE.match(lid):
+            raise SystemExit(f"--live-run-id {lid!r} is not a Forge run id ([a-z0-9]{{8}})")
+
+
+def upload_only(data: dict[str, Any], args: argparse.Namespace, out_json: Path, prov_fn: Any = None) -> list[Any]:
+    verify_upload_json(data, args)  # audit #62 corr. 3: before any wait / Forge session
+    check_live_run_id(args)
+    if args.mode != "disabled" and args.stage == "exp":
+        _wait_clean_tree(args.clean_wait_min)
+    return [_log_variant_to_forge(data, key, args, out_json, prov_fn=prov_fn,
+                                  live_run_id=getattr(args, "live_run_id", None) if key == "sam" else None)
+            for key in upload_variants(data, args.upload_variant)]
 
 
 def _git_dirty_paths() -> list[str]:
@@ -700,6 +742,45 @@ def _self_test() -> int:
             ok["upload_variant_sam_missing_refused"] = False
         except SystemExit:
             ok["upload_variant_sam_missing_refused"] = True
+
+        # audit #65 corr. 2: the printed SAM recovery parses back to the same Forge-shaping flags + live link, and the
+        # upload-only SAM path records live_session_run_id on the E03 run (one run, no duplicate E02).
+        rec = sam_recovery_cmd(ns3, wj, "abc12345")
+        ra = build_parser().parse_args(rec[4:])
+        ok["recovery_cmd_complete"] = (rec[0] == "PYTHONPATH=src:eval:scripts" and ra.upload_only
+                                       and ra.upload_variant == "sam" and ra.live_run_id == "abc12345"
+                                       and all(getattr(ra, k) == getattr(ns3, k) for k in
+                                               ("prereg_id", "mode", "stage", "group", "agent", "task_id", "track"))
+                                       and ra.out_json == wj and ra.manifest == ns3.manifest)
+        inits: list[dict[str, Any]] = []
+        orig_init = tr.ForgeRun.__init__
+
+        def spy_init(self: Any, *a: Any, **kw: Any) -> None:
+            inits.append({"task_id": kw.get("task_id"), "cfg": dict(kw.get("config") or {})})
+            orig_init(self, *a, **kw)
+
+        tr.ForgeRun.__init__ = spy_init  # type: ignore[method-assign]
+        try:
+            ns4 = argparse.Namespace(**{**vars(ns), "upload_variant": "sam", "live_run_id": "abc12345",
+                                        "clean_wait_min": 0.0})
+            upload_only(fake_data, ns4, out_p, prov_fn=stub_prov)
+        finally:
+            tr.ForgeRun.__init__ = orig_init  # type: ignore[method-assign]
+        ok["upload_only_sam_keeps_live_link"] = (
+            [i["task_id"] for i in inits] == ["V2-selftest-sam"]
+            and inits[0]["cfg"].get("live_session_run_id") == "abc12345"
+            and inits[0]["cfg"].get("experiment_id") == "E03"
+            and str(inits[0]["cfg"].get("forge_session", "")).startswith("post-worker upload; live telemetry in run"))
+        refused = []
+        for bad in ({"upload_variant": "sam", "live_run_id": None, "mode": "online"},  # live link lost
+                    {"upload_variant": "both", "live_run_id": "abc12345"},  # raw variant is the live run itself
+                    {"upload_variant": "sam", "live_run_id": "ABC-1234"}):  # not a Forge run id
+            try:
+                check_live_run_id(argparse.Namespace(**{**vars(ns), **bad}))
+                refused.append(False)
+            except SystemExit:
+                refused.append(True)
+        ok["live_run_id_misuse_refused"] = all(refused) and len(refused) == 3
     good = all(ok.values())
     print(json.dumps({"eval_flowclas_self_test": "PASS" if good else "FAIL", "variants_tested": ["raw", "sam"],
                       **ok}, indent=2))
@@ -713,7 +794,7 @@ def _stub_prov(manifest_path: Path) -> Any:
     return collect_provenance(ckpt_paths={}, manifest_path=manifest_path)
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--manifest", type=Path, required=False)
@@ -742,6 +823,14 @@ def main() -> int:
     ap.add_argument("--clean-wait-min", type=float, default=90.0,
                     help="stage=exp Forge upload waits up to N min for a clean git tree (the council dirties "
                          "coord/ mid-cycle and commits at cycle end); results JSON is already on disk")
+    ap.add_argument("--live-run-id", default=None,
+                    help="--upload-only --upload-variant sam: the live F-raw (E02) run id that holds the DEC-009 "
+                         "telemetry; recorded as live_session_run_id on the E03 run (audit #65 corr. 2)")
+    return ap
+
+
+def main() -> int:
+    ap = build_parser()
     args = ap.parse_args()
     if args.agent is None:
         m_job = re.match(r"P\d-\d{8}T\d{6}Z-([a-z0-9]+)-", os.environ.get("ROADOBS_JOB_ID", ""))
@@ -790,12 +879,11 @@ def main() -> int:
         return drive_live(args, out_json, [*cmd, "--wait-go"])  # DEC-009: live for the whole GPU execution
 
     data = json.loads(out_json.read_text(encoding="utf-8"))
-    verify_upload_json(data, args)  # audit #62 corr. 3: before any wait / Forge session
-    if args.mode != "disabled" and args.stage == "exp":
-        _wait_clean_tree(args.clean_wait_min)
     if args.mode != "disabled":
-        for key in upload_variants(data, args.upload_variant):
-            _log_variant_to_forge(data, key, args, out_json)
+        upload_only(data, args, out_json)
+    else:
+        verify_upload_json(data, args)
+        check_live_run_id(args)
     return 0
 
 
