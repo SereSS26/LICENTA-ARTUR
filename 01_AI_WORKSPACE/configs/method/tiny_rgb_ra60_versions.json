@@ -24,7 +24,11 @@
           "reason": "TypeError in fisher_score (E05 reference) before any metric was computed; fixed in 33b2187; re-run 0c1qg6be with the identical checkpoint (same version)",
           "noted_by": "claude-iter077"
         }
-      ]
+      ],
+      "status": "consumed",
+      "result_forge_run": "0c1qg6be",
+      "kill_gate": "FAIL",
+      "erratum_audit077": "N1 PASS did not catch pilot1's known COCO-vs-CS domain shortcut either; N1 is not validated by a positive control (audit #77 corr. 2)."
     },
     {
       "version": 2,
@@ -43,7 +47,14 @@
       "n1_hit_rate": 0.07337883959044368,
       "n3_hit_rate": 0.07167235494880546,
       "coco_hit_rate": 0.8812,
-      "n2_hit_rate_in_generator": 0.5721
+      "n2_hit_rate_in_generator": 0.5721,
+      "status": "consumed",
+      "result_forge_run": "im74ij8r",
+      "kill_gate": "FAIL",
+      "n3_status": "non-informative",
+      "erratum_audit077": "Append-only erratum (audit #77 P1 point 2): N3 never flagged any model (pilot1 positive control N3 0.34% = N1), it imitates a patch-scale JPEG fingerprint unlike training pastes (INTER_AREA 2-40x downscale erases 8x8 blocks) and pilot2's apply_joint_domain_rand already applies frame-level JPEG q35-92 + x0.65-1.35 resize, so N3 is in-generator for pilot2. N3 PASS excludes nothing; gate_ra60 PASS was a non-validated gate. RA-60 v2 was also submitted (21:05:15Z) before the positive-control result (21:07:18Z)."
     }
-  ]
+  ],
+  "rule_audit077_corr2": "From version 3 on, an RA-60 version is accepted only if its registry entry carries gate_positive_control {control, json, json_sha256}: the named control must have returned is_shortcut=true on a different checkpoint trained with a deliberately planted shortcut (enforced in scripts/v2_tiny_rgb_eval.py verify_gate_positive_control). Consumed versions are refused.",
+  "v2_21_status": "stopped (kill-gate FAIL at v1 and v2; budget 2/3 consumed; the last version is reserved by AMD-V2-S2-H1-01)"
 }

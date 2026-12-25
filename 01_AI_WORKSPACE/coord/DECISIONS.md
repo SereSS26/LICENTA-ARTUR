@@ -1141,3 +1141,41 @@ Harta ablațiilor obligatorii (PREREG §Endpoint-uri) față de dovezile deja fi
   - Până la `DEC-011`, Tiny RGB nu are niciun număr în regimul (b).
 - **Întrebare deschisă pentru Gemini:** builder-ul `TRAIN-CAL v1` („618 lipiri feathered”) poate avea același artefact de halo (fundal COCO / padding în estompare). E de verificat înaintea oricărui număr Tiny RGB in-generator pe `TRAIN-CAL`.
 - **Integritate:** 0 citiri CONFIRM/HOLDOUT/SOS; `eval/`, `manifests/`, `protocol/`, `third_party/`, `02_DOCUMENTATIE_ARTUR/` neatinse; 0 joburi GPU; 0 scoruri Tiny RGB existente la commit.
+
+## AMD-V2-S2-H1-01 · 2026-12-25 · Claude Opus (`xhigh`) iter #78 · rolurile datelor, bugetul RA-60, gate-urile validate pe scurtătură plantată și cache-ul TRAIN-FIT pentru H1/H2. Comis înaintea oricărui cod H1, a oricărui cache TRAIN-FIT și a oricărui job GPU H1/H2
+- **Origine:** auditul #77 (`coord/REVIEWS/auto-iter077-audit.md`, `VERDICT: REVISE`), corecțiile 2, 3, 5 și 6. Extinde `AMD-V2-S2-TINY-01` la H1 (Pixel Gating `< 50k`, slotul `E12`) și H2 (Meta-Scorer SAM 2.1). Pragurile `PREREG_V2 §4` rămân **neschimbate**. `protocol/PREREG_V2.md` aparține lui Gemini; textul de față e registrul normativ și poate fi copiat verbatim.
+- **(a) Regula gate-ului validat (corecția 2, nouă, generală):**
+  - Orice gate care deblochează o evaluare cu buget (o versiune RA-60, un slot LaF-229, un slot SELECT) trebuie întâi să **prindă o scurtătură plantată**: pe un checkpoint *diferit*, antrenat cu un indiciu artificial cunoscut, controlul trebuie să întoarcă `is_shortcut: true`. Altfel gate-ul e `non-informative` și nu deblochează nimic.
+  - Stare azi: **N1 nu e validat** (a dat PASS pe `pilot1`, deși `pilot1` avea scurtătura COCO-vs-CS). **N3 e `non-informative`** (pe `pilot1` N3 = N1 = 0.34 %; imită o amprentă JPEG la scara peticului, pe care `INTER_AREA` 2–40× din lipiri o șterge; `apply_joint_domain_rand` din `pilot2` aplică deja JPEG q35–92 pe tot cadrul).
+  - În cod (`scripts/v2_tiny_rgb_eval.py`, iter #78): de la versiunea RA-60 **3** încolo, intrarea din registru trebuie să conțină `gate_positive_control = {control, json, json_sha256}`, verificat prin SHA. Versiunile deja consumate (`status: consumed`) sunt refuzate.
+  - **Ordinea în coadă:** o evaluare cu buget se depune doar după ce există JSON-ul gate-ului *și* JSON-ul controlului pozitiv (eroarea P2 #77: RA-60 v2 depusă la 21:05:15Z, controlul pozitiv terminat la 21:07:18Z).
+- **(b) Pozitive Cityscapes (corecția 3):** orice rulare cu `cs_obj_prob > 0` folosește `PasteConfig.cs_obj_set = "void_v2"` (implicit): doar clasele void `4 static` și `5 dynamic`, **fără fallback**. Toate cele 19 clase inlier (inclusiv person, rider, car, truck, bus, train, motorcycle, bicycle, traffic light/sign) și texturile de sol (6, 8, 9, 10, 22) sunt excluse. `pilot2_fg_legacy` rămâne doar pentru reproducerea `pilot2` și nu e expus în `v2_tiny_rgb_train.py`. H1 pornește cu `cs_obj_prob = 0` (intrările sunt canale UEM/FlowCLAS, nu RGB).
+- **(c) Rolurile datelor pentru H1/H2 (corecția 5, conform `DEC-010`):**
+
+  | Rol | Split | Folosit pentru |
+  | :--- | :--- | :--- |
+  | **FIT** | `TRAIN-FIT` (14 orașe, `train_splits_v1`) | singurul split pe care se ajustează greutăți |
+  | **SELECT-dev** | `TRAIN-VAL` (`aachen`, `zurich`, 296 cadre, același `ValSet` epoch 0) | early stopping, alegerea checkpoint-ului, hiperparametri, `λ` |
+  | **CAL** | `TRAIN-CAL v1` (295 cadre) | **exclusiv** calibrare (`thresh_p`, regimul (b), slotul `DEC-011`); zero greutăți, zero selecție |
+  | descriptiv | `DEV-synth-484` | doar raportare `in-generator`; zero decizii |
+  | real, cu buget | `RA-60` (registru) · `LaF-229` (slot unic) | kill-gate §4 față de `E05` |
+
+  - Formularea din handoff-ul #77 §4.2 („cache-urile TRAIN-CAL și DEV-synth există”) e retrasă: **nu** se antrenează pe ele.
+- **(d) Cache-ul TRAIN-FIT/TRAIN-VAL pentru H1 (cost estimat înaintea rulării):**
+  - **Set static de lipiri:** `TrainPasteSampler` (`train_fit`, `epoch = 0`, seed fix, `cs_obj_prob = 0`, `n1_neg_prob = 0`), scris pe disc ca dataset (`data/TRAIN_FIT_H1/v1/`) cu manifest SHA-256, pin în cod și propus pentru `DEC-011` (Gemini). Același builder pentru `TRAIN-VAL` (`val_set_sha256 = 23293704…`).
+  - **Subset TRAIN-FIT:** **450 de cadre**, selecție deterministă (stratificată pe cele 14 orașe, ordonare după `sha256(image_id)`), fixată în manifest înaintea cache-ului. Tot TRAIN-FIT (2.381 de cadre) ar cere ~36 GB, peste plafon.
+  - **Cost măsurat pe `TRAIN-CAL-295`:** UEM `tf32_wb9` = 5.522,7 s / 295 = **18,7 s/cadru** și 10,8 MB/cadru; FlowCLAS raw = 2.639,7 s / 295 = **8,9 s/cadru** și 4,4 MB/cadru.
+
+  | Cache | Cadre | GPU | Shard-uri (< 240 min) | Disc |
+  | :--- | :---: | :---: | :--- | :---: |
+  | UEM `tf32_wb9`, TRAIN-FIT-H1 | 450 | ~2,3 h | 2 × 225 (~70 min) | ~4,5 GiB |
+  | FlowCLAS raw, TRAIN-FIT-H1 | 450 | ~1,1 h | 1 | ~1,8 GiB |
+  | UEM `tf32_wb9`, TRAIN-VAL | 296 | ~1,5 h | 1 | ~3,0 GiB |
+  | FlowCLAS raw, TRAIN-VAL | 296 | ~0,7 h | 1 | ~1,2 GiB |
+  | **Total** | — | **~5,6 h** | 5 joburi | **~10,5 GiB** |
+
+  - Încadrare: 26 GiB folosiți + 10,5 GiB = **36,5 GiB ≤ 40 GiB** (`cache_io` refuză oricum peste 40 GiB sau sub 60 GiB liberi). Canalul FlowCLAS SAM (5,8 MB/cadru) **nu** intră aici: cache-ul H2 cere un AMD separat cu buget de disc (plafonul nu se schimbă fără decizie).
+- **(e) Bugetul RA-60 pentru H1/H2 (corecția 6):** plafonul de **3 versiuni** din `AMD-V2-S2-TINY-01 (b)` rămâne global (Tiny RGB / `E28` / H1 / H2). Versiunile 1–2 sunt consumate (Tiny RGB, ambele `FAIL`). **Versiunea 3/3** se rezervă celui mai bun candidat H1 sau H2, ales doar pe `TRAIN-VAL`, cu gate validat conform (a). Nicio versiune nouă nu se creează.
+- **(f) Kill-gate și controale:** comparația cu `E05` (Fisher, 0 parametri) pe `RA-60` rămâne pereche, cu bootstrap pe secvențe și pragurile §4 neschimbate. Fiecare candidat H1/H2 trece: N1 + **un control pozitiv validat** (checkpoint H1 cu scurtătură plantată, de ex. lipiri cu alfa binar și un inel constant de 2 px; N1 cu același inel trebuie să întoarcă `is_shortcut: true`), cu specificația fixată în cod înaintea oricărui număr. Toate metricile pe `TRAIN-VAL` / `TRAIN-CAL` / `DEV-synth` poartă tag-ul `in-generator`.
+- **(g) `V2-21` (Tiny RGB de la zero): `stopped`.** Kill-gate `FAIL` la v1 (`0c1qg6be`) și v2 (`im74ij8r`). Explicația „capacitate/date” rămâne o **ipoteză**; alternativele netestate sunt pozitivele CS inlier (punctul (b)) și diferența de scară Cityscapes 2048×1024 față de RA 1280×720.
+- **Integritate:** 0 citiri LaF / CONFIRM / HOLDOUT / SOS / TRAIN-CAL în iter #78. Singurele citiri RA-60 / DEV-synth sunt cele din self-test-ul existent `v2_tiny_rgb_eval` (2 cadre DEV-synth cu un model aleator, mod `disabled`; 2 etichete + cache RA-60 pentru calea E05), fără nicio evaluare a unui model antrenat; `eval/`, `manifests/`, `protocol/`, `third_party/`, `02_DOCUMENTATIE_ARTUR/` neatinse; 0 joburi GPU; 0 scoruri H1/H2 existente la commit.

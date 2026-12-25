@@ -43,6 +43,14 @@ OOD_SEG_TREE_SHA256 = "053003e69728e0c0c4619a050383698d54984c8881d8c30573cf3eee3
 OOD_SEG_N_FILES = 19485
 ROAD_ID, SKY_ID, OOD_ID = 7, 23, 254
 CS_FG_IDS: tuple[int, ...] = (12, 13, 17, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33)
+# Audit #77 corr. 3 (P2): CS_FG_IDS (pilot2 only) contains Cityscapes INLIER classes (person, rider, car, truck, bus,
+# train, motorcycle, bicycle, traffic light/sign, wall, fence, pole) that RA-60 / LaF / SMIYC label as normal, plus a
+# ground-texture fallback (sidewalk/parking/rail/terrain). Any run with cs_obj_prob > 0 now uses ``void_v2``: only the
+# Cityscapes void object classes 4 'static' and 5 'dynamic' (not among the 19 train classes, not ground, not vehicles),
+# with NO fallback. ``pilot2_fg_legacy`` only reproduces the pilot2 generator (no knob in v2_tiny_rgb_train.py).
+CS_VOID_OBJ_IDS: tuple[int, ...] = (4, 5)
+CS_TRAIN_INLIER_IDS: tuple[int, ...] = (7, 8, 11, 12, 13, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33)
+CS_OBJ_SETS: tuple[str, ...] = ("void_v2", "pilot2_fg_legacy")
 IGNORE = 255
 HALO_MIN_ALPHA = 0.02
 BINS: tuple[tuple[int, int], ...] = ((50, 256), (256, 1024), (1024, 4096), (4096, 16384))
@@ -136,6 +144,7 @@ class PasteConfig:
     cs_obj_prob: float = 0.0                   # pilot2: prob of Cityscapes non-road object crop (breaks COCO-vs-CS shortcut)
     n1_neg_prob: float = 0.0                   # pilot2: prob of adding N1 road-on-road hard negatives (target=0)
     n1_neg_range: tuple[int, int] = (1, 2)     # number of N1 hard-negative pastes when triggered
+    cs_obj_set: str = "void_v2"                # audit #77 corr. 3: CS positives exclude ALL Cityscapes inlier classes
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -282,17 +291,22 @@ class TrainPasteSampler:
                 if use_cs:
                     j = (index + 1 + int(rng.integers(len(self.frames) - 1))) % len(self.frames)
                     drgb, dlab, did = _get_donor(j)
-                    fg_mask = np.isin(dlab, CS_FG_IDS)
-                    spos = D.sample_position(fg_mask, m, rng)
-                    if spos is None:
-                        non_road = (dlab >= 4) & (dlab != ROAD_ID) & (dlab != SKY_ID) & (dlab != 255)
-                        spos = D.sample_position(non_road, m, rng)
+                    if self.cfg.cs_obj_set == "void_v2":
+                        spos = D.sample_position(np.isin(dlab, CS_VOID_OBJ_IDS), m, rng)   # no fallback
+                    elif self.cfg.cs_obj_set == "pilot2_fg_legacy":
+                        fg_mask = np.isin(dlab, CS_FG_IDS)
+                        spos = D.sample_position(fg_mask, m, rng)
+                        if spos is None:
+                            non_road = (dlab >= 4) & (dlab != ROAD_ID) & (dlab != SKY_ID) & (dlab != 255)
+                            spos = D.sample_position(non_road, m, rng)
+                    else:
+                        raise ValueError(f"cs_obj_set must be one of {CS_OBJ_SETS}, got {self.cfg.cs_obj_set!r}")
                     if spos is None:
                         continue
                     sy, sx = spos
                     obj = drgb[sy:sy + m.shape[0], sx:sx + m.shape[1]].copy()
                     src_tag = "cityscapes_non_road"
-                    src_extra = {"cs_donor_id": did, "cs_src_yx": [int(sy), int(sx)]}
+                    src_extra = {"cs_donor_id": did, "cs_src_yx": [int(sy), int(sx)], "cs_obj_set": self.cfg.cs_obj_set}
                 alpha, box, prm = _blend(rgb, obj, m, y, x, road, rng, self.cfg)
                 y0, x0, y1, x1 = (int(v) for v in box)
                 hm = np.zeros(lab.shape, bool)
@@ -496,6 +510,33 @@ def _self_test() -> int:
             ny, nx = hn["yx"]
             p2_role_ok &= int(tgt2[ny, nx]) in (0, IGNORE)
     c["pilot2_cs_obj_and_n1_hard_neg_ok"] = p2_cs > 0 and p2_n1 > 0 and p2_role_ok
+    # audit #77 corr. 3: default void_v2 CS positives never contain a Cityscapes inlier / ground pixel (no fallback)
+    s_v2 = TrainPasteSampler("train_fit", seed=23, cfg=PasteConfig(cs_obj_prob=1.0, bin_probs=(0.7, 0.3, 0.0, 0.0)),
+                             splits=sp)
+    v2_cs = 0
+    v2_ok = s_v2.cfg.cs_obj_set == "void_v2" and not set(CS_VOID_OBJ_IDS) & set(CS_TRAIN_INLIER_IDS)
+    for idx in range(8):
+        _rgb3, _tgt3, _ev3, m3 = s_v2.sample(0, idx)
+        for p in m3["pastes"]:
+            if p.get("dropped") or p.get("src") != "cityscapes_non_road":
+                continue
+            v2_cs += 1
+            don = next(i for i, f in enumerate(s_v2.frames) if f["image_id"] == p["cs_donor_id"])
+            dl = np.array(Image.open(_check_train_path(WS / s_v2.frames[don]["label"], s_v2.cities)))
+            cid = p["coco_id"]
+            src_m = load_coco_object(cid, s_v2.coco_set)
+            sc = ds().scale_object(src_m[0], src_m[1], int(src_m[1].sum()), p["target_area"], *BINS[p["bin"]])
+            mm = sc[1]
+            sy, sx = p["cs_src_yx"]
+            win = dl[sy:sy + mm.shape[0], sx:sx + mm.shape[1]]
+            v2_ok &= p["cs_obj_set"] == "void_v2" and bool(np.isin(win[mm], CS_VOID_OBJ_IDS).all())
+    c["cs_obj_void_v2_excludes_inliers"] = v2_cs > 0 and v2_ok
+    try:
+        TrainPasteSampler("train_fit", seed=1, cfg=PasteConfig(cs_obj_prob=1.0, cs_obj_set="bogus"),
+                          splits=sp).sample(0, 0)
+        c["cs_obj_set_unknown_refused"] = False
+    except ValueError:
+        c["cs_obj_set_unknown_refused"] = True
     good = all(c.values())
     print(json.dumps({"train_paste_self_test": "PASS" if good else "FAIL", "n_checks": len(c), "n_placed": n_placed,
                       "bins_seen": bins_seen, "halo_px_constant_case": n_halo_const, "real_halo_px": n_h,
