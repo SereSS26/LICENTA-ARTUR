@@ -182,9 +182,18 @@ def slot_dir(cache_root: Path, split: str, tag: str) -> Path:
 def _claim_slot(d: Path, split: str, tag: str, cache_key: str) -> str | None:
     """One slot = one config (audit #63 corr. 2). An existing slot holding another ``cache_key`` (or frames of an
     unknown config) is refused on any non-EXPLORE split (use a new ``--cache-tag``); on EXPLORE it is purged before
-    writing so two configs never share a slot. Returns the replaced key (EXPLORE) or None."""
+    writing so two configs never share a slot. Returns the replaced key (EXPLORE) or None.
+
+    Audit #66 corr. 2: a TRAIN-CAL slot with a committed pin (``train_cal_cache.SLOT_PINS``) is immutable: any write
+    into it (other key, or same key re-run whose npz bytes would break the frames pin) is refused; use a new tag."""
     from roadobs.governance import tier_of
 
+    if split == "TRAIN-CAL-v1":
+        from roadobs.train_cal_cache import SLOT_PINS
+
+        if tag in SLOT_PINS:
+            raise CachePolicyError(f"TRAIN-CAL slot {split}/{tag} is pinned (cache_key {SLOT_PINS[tag]['cache_key'][:12]},"
+                                   f" git {SLOT_PINS[tag]['git_sha'][:8]}); rewriting it is refused, use a new --cache-tag")
     meta = d / "cache_meta.json"
     old: str | None = None
     if meta.exists():
