@@ -67,3 +67,8 @@ Comparația e cu `results/v2/regime_b/*.json` comise (`1496629` / `f35afpdt`): m
    - self-test CPU, apoi un job pilot prin `gpu_queue_runner.py submit` (grup `V2-06-tiny-detector`).
 2. Cache-ul scorurilor Tiny RGB pe TRAIN-CAL (prag înghețat) + DEV-synth, apoi `Coverage@32` și fuziunea în Fisher (`E28` preview, EXPLORE). Kill-gate-ul din PREREG §4 rămâne față de `E05`.
 3. Apoi H1 (Pixel Gating `<50k`) pe aceleași eșantioane TRAIN.
+
+### Adăugire după commit-ul `4c5b084` (13:33Z)
+- **`verify-calibration`: 6/6 `equal=True`, `all_equal: true`.** `e05_fisher_tf32` 5.390625, identic.
+- **DEV-synth `e05_fisher_tf32`:** 76 metrici, **0 diferențe**, `per_image` și `per_component` identice, 968 npz / 484 etichete, AP 92.95 %, F1 64.61 → 64.91, `git_sha` `81cb325` (curat). `config` diferă doar prin textul `e05_fisher_spec`, corectat în `c2649ad`, cum era deja în iter #73.
+- **Încă în rulare:** DEV-synth `e03_flowclas_sam` și `e02_flowclas_raw` (`/tmp/iter074/p_devsynth_*.json`, comparația cu `/tmp/iter074/compare.py`).
