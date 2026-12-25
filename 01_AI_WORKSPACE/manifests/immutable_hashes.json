@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "algorithm": "sha256",
-  "generated_at_utc": "2026-12-15T10:41:11Z",
+  "generated_at_utc": "2026-12-25T05:52:12Z",
   "generated_by": "ai",
-  "decision": "DEC-007",
+  "decision": "DEC-010",
   "roots": {
     "eval": {
       "tree_sha256": "cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea",
@@ -13,8 +13,8 @@
       }
     },
     "manifests": {
-      "tree_sha256": "c30e5983e253047d1e4f825e8cbe97f45379b49842da9ec96f3df17b89088e1f",
-      "n_files": 8,
+      "tree_sha256": "7474c8028c257e5e8f4e777ffe9ff9dbdea268a70db1a75977dd29149f9a459d",
+      "n_files": 11,
       "files": {
         "manifests/dev_synth_v1.json": "303122aa2b560448020a0c6acf555b24912ca65d77f8b663146765ea6d77ccba",
         "manifests/laf_train_g2_stride5_229.json": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
@@ -23,7 +23,10 @@
         "manifests/road_anomaly_60.json": "57cb0a9b90e1d0a26327ddc17171ccc592c2666948bf705f012f7353a107ae25",
         "manifests/smiyc_at_val_10.json": "49fe6aa9fd14fb6581a228c98bea7f122e27c3bb264bae2250bdc5ee6721b2f3",
         "manifests/smiyc_ot_val_30.json": "b1c573e9c17907f6da199b09213da8c6c787c64a4fad2a0c2673caa4693a3939",
-        "manifests/third_party_pins.json": "a1a8a8c4d075897aceb443a33e8265f2d2fedf050dcae6de9997742710b755af"
+        "manifests/third_party_pins.json": "a1a8a8c4d075897aceb443a33e8265f2d2fedf050dcae6de9997742710b755af",
+        "manifests/train_cal_v1.manifest.json": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+        "manifests/train_cal_v1_slot_pins.json": "aefb8537eebf7467cfd22f4192753bc13cf3b8a8174e202c85d1d3d61c5220be",
+        "manifests/train_splits_v1.json": "dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90"
       }
     }
   }

@@ -1,0 +1,2377 @@
+{
+  "split": "TRAIN-CAL-v1",
+  "track": "obstacle",
+  "label_remap": {
+    "0": 255,
+    "1": 0,
+    "2": 1
+  },
+  "source_splits_json": "results/v2/train_splits_v1.json",
+  "source_splits_sha256": "dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90",
+  "seed": 20261224,
+  "n_items": 295,
+  "n_clean_negatives": 89,
+  "n_positive_frames": 206,
+  "items": [
+    {
+      "image_id": "cologne_000000_000019_tcal1",
+      "seq_id": "cologne_000000",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000000_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000000_000019_tcal1.png",
+      "sha256": "11ef4e8d3893ecdeb4f39814f67090c41da3ddc1e05ba145d3f952b822ac0db4",
+      "label_sha256": "c037320b1bade522cb5a8ca12c73b093236c019916d31f76cd6721b83ef38d3e"
+    },
+    {
+      "image_id": "cologne_000001_000019_tcal1",
+      "seq_id": "cologne_000001",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000001_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000001_000019_tcal1.png",
+      "sha256": "c9464966410a0d7f291b14c937b60f0900470f2ee1c8ada0b7cfa875a22dadfe",
+      "label_sha256": "717b391ab3ffeec5d0ccd5f2b397e561309e96a3f8c170b13baa8f3415f10de8"
+    },
+    {
+      "image_id": "cologne_000002_000019_tcal1",
+      "seq_id": "cologne_000002",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000002_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000002_000019_tcal1.png",
+      "sha256": "4e066a85a0cbc5aaff8c6f1359d35f395fae63b3a09cfb583e32308d3ab10bd7",
+      "label_sha256": "3d5004de09a9a9a915d72559cc4e16a536297af7235f2d47af08fc1dcb050e5a"
+    },
+    {
+      "image_id": "cologne_000003_000019_tcal1",
+      "seq_id": "cologne_000003",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000003_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000003_000019_tcal1.png",
+      "sha256": "981594a473b03f75b17dcc9a428a6d86a0e5ef307722ea5be261b7871ca85015",
+      "label_sha256": "5a2fdd4b4d882bb6ad70bd7587d92f54ce3a3d0de189466a01a9d910e266275f"
+    },
+    {
+      "image_id": "cologne_000004_000019_tcal1",
+      "seq_id": "cologne_000004",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000004_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000004_000019_tcal1.png",
+      "sha256": "2e9b2030826a0da4c6dc2bd093c4042464fb03a0f97cb1bc8e0d25ce6d78524b",
+      "label_sha256": "419da567c6e62920ee6a21378448fe60f377774b934eb290a6a4b2b39f8e5dca"
+    },
+    {
+      "image_id": "cologne_000005_000019_tcal1",
+      "seq_id": "cologne_000005",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000005_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000005_000019_tcal1.png",
+      "sha256": "17147807e9a97283688b368808c6807779a94c4feeedb2b41a62c459d07bbf2c",
+      "label_sha256": "53b250f6403baa1079cf4d29b1a4ae48edb02b33a9ab91bbb6091b234c261ed1"
+    },
+    {
+      "image_id": "cologne_000006_000019_tcal1",
+      "seq_id": "cologne_000006",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000006_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000006_000019_tcal1.png",
+      "sha256": "3bf4c8598a61f225d93fb82c2c845dafb398163a12f030e4876112c90584e02b",
+      "label_sha256": "d23aaf918fee129ccb981edd4cc20cf5fcdaf532353f767bf995f936fd1492aa"
+    },
+    {
+      "image_id": "cologne_000007_000019_tcal1",
+      "seq_id": "cologne_000007",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000007_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000007_000019_tcal1.png",
+      "sha256": "8def7fe796e889811cd8d38c2ad0a1b6c3e98b88d1888dc445d9691f09b971ca",
+      "label_sha256": "efeaa2a83552d4d8367ade58db351549b772a7ea085968fdae2064649f348c24"
+    },
+    {
+      "image_id": "cologne_000008_000019_tcal1",
+      "seq_id": "cologne_000008",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000008_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000008_000019_tcal1.png",
+      "sha256": "b446b5d4bdd829666676040eacfbb40d1f07b7c2265c452bdc59af3f00ce7310",
+      "label_sha256": "44ec0b184e0a8361446eb3488ebdbdb2be0c068906d5cfb115928a2a948ee7e9"
+    },
+    {
+      "image_id": "cologne_000009_000019_tcal1",
+      "seq_id": "cologne_000009",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000009_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000009_000019_tcal1.png",
+      "sha256": "01f75f1d61e272f6d3e8c26bf88b60cf8c91efaaaaaa6c0b01ccf24145727738",
+      "label_sha256": "46cf58cac8847784f93dc48dc22f01b8a8285376a7b89a0c139dba563b19716f"
+    },
+    {
+      "image_id": "cologne_000010_000019_tcal1",
+      "seq_id": "cologne_000010",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000010_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000010_000019_tcal1.png",
+      "sha256": "c188550a10d415cb4a44608406958c2395fc33d57c592a881fe1581c8859d627",
+      "label_sha256": "6bbc7215991fa2ddaaa41f435e25248ae435eb4ac30a04980182c1c8b52010a5"
+    },
+    {
+      "image_id": "cologne_000011_000019_tcal1",
+      "seq_id": "cologne_000011",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000011_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000011_000019_tcal1.png",
+      "sha256": "77e47946790c6ddb7e646644c56a7568192d5bd3e7bd81fd9e973ca166afaba8",
+      "label_sha256": "3bdec4f7731f0a99af8243590c26e5cf193369221f7d8a7afbc329da6a8fe9ef"
+    },
+    {
+      "image_id": "cologne_000012_000019_tcal1",
+      "seq_id": "cologne_000012",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000012_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000012_000019_tcal1.png",
+      "sha256": "2ab55f857de6df23fb299768c326b7f09c393ab676538007c81afab2fa108d50",
+      "label_sha256": "32c64ae67235bde36e4d27bb2271edaf476ee25618fd11104e9b57335e5ff1f5"
+    },
+    {
+      "image_id": "cologne_000013_000019_tcal1",
+      "seq_id": "cologne_000013",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000013_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000013_000019_tcal1.png",
+      "sha256": "ccf2dc11f70eea0d044ab99458c0fcc9e1029406acafe6d905926345a168a39a",
+      "label_sha256": "3c93bc2c8506401755dce099d693d82d3994fb35cb9c7382c2ec17482a748db4"
+    },
+    {
+      "image_id": "cologne_000014_000019_tcal1",
+      "seq_id": "cologne_000014",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000014_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000014_000019_tcal1.png",
+      "sha256": "f46aa39fec645b0a6f82919ed92539b426531c709e7c92dced5eaaaf3c756571",
+      "label_sha256": "f3f4e774619d864d4b607ec14927b2b4431e7e32b91240d22386e5c59c2d7614"
+    },
+    {
+      "image_id": "cologne_000015_000019_tcal1",
+      "seq_id": "cologne_000015",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000015_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000015_000019_tcal1.png",
+      "sha256": "e0eb7e593c0b2821061aeab3d83e76bd2b146aba06754fa0059c2be26434e61f",
+      "label_sha256": "00249e9d8a30a8f9bdefca1bb6e0e9e22b9619ced4cd24df30ffb595989211a6"
+    },
+    {
+      "image_id": "cologne_000016_000019_tcal1",
+      "seq_id": "cologne_000016",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000016_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000016_000019_tcal1.png",
+      "sha256": "cae0f13d1e6f277bdd672732f55253b66b4c6a2fc46f2f072f499b8d4e9ff19b",
+      "label_sha256": "786a8dfa72b89fba3b9284017649756c8aa803b7c3aa51871bc457fdafc2c188"
+    },
+    {
+      "image_id": "cologne_000017_000019_tcal1",
+      "seq_id": "cologne_000017",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000017_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000017_000019_tcal1.png",
+      "sha256": "a02ad25bbbb98a2245385421d4e5640c5321e653c8b97216d2b062d19bba632c",
+      "label_sha256": "76de4fb8f6486c6adced749adbaf8a5afa2f75ad07a1a800b5ec2d189672ee24"
+    },
+    {
+      "image_id": "cologne_000018_000019_tcal1",
+      "seq_id": "cologne_000018",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000018_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000018_000019_tcal1.png",
+      "sha256": "6e27228d1d948873144f0ddfb07a61276fa69baabeeaed2d61e7480bfd8f751e",
+      "label_sha256": "e559444aede581d4af2e98e0901219c5cce6fe2f3151836e64f2e0aa22cb9a7c"
+    },
+    {
+      "image_id": "cologne_000019_000019_tcal1",
+      "seq_id": "cologne_000019",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000019_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000019_000019_tcal1.png",
+      "sha256": "51c73e29687f166332eac558d0b6ae9a85074556fc9bf2c0e0a811b05967f0d4",
+      "label_sha256": "e55dcede6316a9751669a3caebc1b7321c85c309592aa8ac21e275b43b128d84"
+    },
+    {
+      "image_id": "cologne_000020_000019_tcal1",
+      "seq_id": "cologne_000020",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000020_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000020_000019_tcal1.png",
+      "sha256": "2fe45354e23bf98f423a8837bec79156da0b4973abbb91c951ca351f14ebe9b0",
+      "label_sha256": "9ccde0e20c2f3e6eac4487940501c389bec3b17de7c6f60f59213ca104fb1c18"
+    },
+    {
+      "image_id": "cologne_000021_000019_tcal1",
+      "seq_id": "cologne_000021",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000021_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000021_000019_tcal1.png",
+      "sha256": "28323395a90be3e59bd5b3ad4b1f419a77170188691caf2532ba7b12cdf02f7b",
+      "label_sha256": "404a6509ee8644953826bb4ad3ca13ae533f1d175069dc44a513eb113183793f"
+    },
+    {
+      "image_id": "cologne_000022_000019_tcal1",
+      "seq_id": "cologne_000022",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000022_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000022_000019_tcal1.png",
+      "sha256": "c417178f7d7a672aaf6bee0de1423b9c3a5d0572bba1c8d5eb5c1b5931b376b1",
+      "label_sha256": "088e8d7325817918fd750a9d347fafbed6ccb09fbac6e3ec38b9765b8aa585b7"
+    },
+    {
+      "image_id": "cologne_000023_000019_tcal1",
+      "seq_id": "cologne_000023",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000023_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000023_000019_tcal1.png",
+      "sha256": "c2fced150b8f5877b352de568701dc753b36621a7908143f50c3b9ac9b45ecf7",
+      "label_sha256": "96cf2b25345b71d2f50ff1201ded1797be3089e937a66e34139e87462936ca41"
+    },
+    {
+      "image_id": "cologne_000024_000019_tcal1",
+      "seq_id": "cologne_000024",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000024_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000024_000019_tcal1.png",
+      "sha256": "27ae189ddad2c251d1d03da27aaded6a19646770eeba44660c8186f1a05894c2",
+      "label_sha256": "fc93743f95c888af63fcdd6260014bee0aba1779e6e77ef8174274ef5d01bab0"
+    },
+    {
+      "image_id": "cologne_000025_000019_tcal1",
+      "seq_id": "cologne_000025",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000025_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000025_000019_tcal1.png",
+      "sha256": "fa03eafe8d5bb5b54f8018c4384244fa08691c52064ac8bd67b90e0125b5fccd",
+      "label_sha256": "1d01ecbea8fc8836208e3c671d748be0135f5f8fad82fa6a8c7d84b69c2a87c8"
+    },
+    {
+      "image_id": "cologne_000026_000019_tcal1",
+      "seq_id": "cologne_000026",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000026_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000026_000019_tcal1.png",
+      "sha256": "a77c5d8361aed137e0ddcb0282f7c0c5f90a7d143f6aa53e6e3de836c32a988d",
+      "label_sha256": "ef7950c42aed0eb7f49ac80885e28f038886f7e51fc5dee5d50a1d074ae20ee3"
+    },
+    {
+      "image_id": "cologne_000027_000019_tcal1",
+      "seq_id": "cologne_000027",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000027_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000027_000019_tcal1.png",
+      "sha256": "09609fa0686e45aa6342d39c34da8f5c0dde5b196fc9ce369721392ba5d77ebe",
+      "label_sha256": "be59ec1838b03c191481e007682e09a9616318017a60110fd316eebd0deba4c8"
+    },
+    {
+      "image_id": "cologne_000028_000019_tcal1",
+      "seq_id": "cologne_000028",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000028_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000028_000019_tcal1.png",
+      "sha256": "34caf1f2cc14eb42fa1e251217b41e08d9c095bdf9064022ab1b564310f27958",
+      "label_sha256": "d3dbca80648b8977e293a44f73de6c64ff01f289eb0f3d7324068b21602f7873"
+    },
+    {
+      "image_id": "cologne_000029_000019_tcal1",
+      "seq_id": "cologne_000029",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000029_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000029_000019_tcal1.png",
+      "sha256": "38069e3d15d9fe795ca0df49457ad892cec163a90de16fa0fca2544b76e6e717",
+      "label_sha256": "f1edf723a74ee225232d4ce03b37ebfb9a7734ea4b961471bbb8a6fb3645ae3f"
+    },
+    {
+      "image_id": "cologne_000030_000019_tcal1",
+      "seq_id": "cologne_000030",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000030_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000030_000019_tcal1.png",
+      "sha256": "fc4ddba58f8385bcfceb4558b90bbbd7306032c3bf44a172c46f31ea02175bc4",
+      "label_sha256": "eae7bd5d705842426d19c3c2c55c10fc264992c814d5ecced22da14fc2823c3a"
+    },
+    {
+      "image_id": "cologne_000031_000019_tcal1",
+      "seq_id": "cologne_000031",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000031_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000031_000019_tcal1.png",
+      "sha256": "f87fc2fbae94d71f264a37b5d59cc69f09a80151c585de4c71d283101c7dd1b6",
+      "label_sha256": "bb24a64dfa56dba524766a8e8e33590dc4ebb8aa542c390b07fd970d21ce9d02"
+    },
+    {
+      "image_id": "cologne_000032_000019_tcal1",
+      "seq_id": "cologne_000032",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000032_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000032_000019_tcal1.png",
+      "sha256": "4d18509c1cffa92f6ac247f5acfeb70170097a86c5f11c92fdd69f58d65dd2a3",
+      "label_sha256": "aa651bfd2cc01ab03379e7e6c6ca60a383fec3853445cc5b8e2cc39eb0014df7"
+    },
+    {
+      "image_id": "cologne_000033_000019_tcal1",
+      "seq_id": "cologne_000033",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000033_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000033_000019_tcal1.png",
+      "sha256": "ee87c6d848db14ff7536e473e0b2fd4aad64491b2b5d7af10c140072dda3b271",
+      "label_sha256": "d3a0b8c631959bc61cc36ebdd794f74128ddda33552ffec63c4e02019d47c042"
+    },
+    {
+      "image_id": "cologne_000034_000019_tcal1",
+      "seq_id": "cologne_000034",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000034_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000034_000019_tcal1.png",
+      "sha256": "bdace9500085591e889e1c6caa38f0c1bf7041b7736c0ae15a7c651bedb5effb",
+      "label_sha256": "119462ec1085a663f7e6fab7fb50913ac6bbf9bbcfb573b39a2f425710d466c0"
+    },
+    {
+      "image_id": "cologne_000035_000019_tcal1",
+      "seq_id": "cologne_000035",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000035_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000035_000019_tcal1.png",
+      "sha256": "774196e158f6d572c227e8ac611934a4267bb79a6e8511d43de6c5b1c8d88546",
+      "label_sha256": "8cac4d29ccf41bb7aa78484748d46d42ef89459df73481205b68247524de0893"
+    },
+    {
+      "image_id": "cologne_000036_000019_tcal1",
+      "seq_id": "cologne_000036",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000036_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000036_000019_tcal1.png",
+      "sha256": "2a5da0fb857e62677bb5829faddf85e4ec9e1638a751de5baf61594305dc9781",
+      "label_sha256": "bb8d569ed260eac0bef453b93d77cf9c149ec03b6617673349c474d33da7f980"
+    },
+    {
+      "image_id": "cologne_000037_000019_tcal1",
+      "seq_id": "cologne_000037",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000037_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000037_000019_tcal1.png",
+      "sha256": "f21a3026d0396789b0d3400acb1223dbe3c0b0cf72af59dbc2e8be2438d8f439",
+      "label_sha256": "58e355d28e6d20f26c376bb9fc0a0bd8a6cbafdfd8b7ad32559e25e29905948c"
+    },
+    {
+      "image_id": "cologne_000038_000019_tcal1",
+      "seq_id": "cologne_000038",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000038_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000038_000019_tcal1.png",
+      "sha256": "b3d76246f90fa749ecc6f9eb70593916edccbcde18cfa418d7494ebf1d4a31f7",
+      "label_sha256": "bd69d8c792f3f93441b3aee14b6762efeef711e0b646a379cfa0b70406b40233"
+    },
+    {
+      "image_id": "cologne_000039_000019_tcal1",
+      "seq_id": "cologne_000039",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000039_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000039_000019_tcal1.png",
+      "sha256": "81ebe86a42c573a03e559efaf52c114c72a08895b6129aba57801fd91214f163",
+      "label_sha256": "408f87b1ddbf6ea4944623da3dfccc7252f6213d03f1cc0350896516c9e51f6a"
+    },
+    {
+      "image_id": "cologne_000040_000019_tcal1",
+      "seq_id": "cologne_000040",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000040_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000040_000019_tcal1.png",
+      "sha256": "50d18908e0d59a153f6d284c1b0a989439ff3b5f887d7a9557ec084d9fb37fc0",
+      "label_sha256": "7b9f64e1b17824ed15395ffe0b71221bedd4cea171193a56baa2ef3e2f2f243f"
+    },
+    {
+      "image_id": "cologne_000041_000019_tcal1",
+      "seq_id": "cologne_000041",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000041_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000041_000019_tcal1.png",
+      "sha256": "6c9baf1720249ab3b9f1147d4c691b7186e7202cdeef0da4389ec14d72cfb864",
+      "label_sha256": "952fd24f3291e32caaee8d2817c16b0a573778308b3377a70705354e18f03513"
+    },
+    {
+      "image_id": "cologne_000042_000019_tcal1",
+      "seq_id": "cologne_000042",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000042_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000042_000019_tcal1.png",
+      "sha256": "6293dee535328eff0ac98bcc7895fd11958d6b35b144e95456c0fe4695bdc51f",
+      "label_sha256": "c086edeca27ba17c06be42c6dc49b04272c27fb560d108547ddc79c7a8de600a"
+    },
+    {
+      "image_id": "cologne_000043_000019_tcal1",
+      "seq_id": "cologne_000043",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000043_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000043_000019_tcal1.png",
+      "sha256": "38d4dd530d29327098398e78ab50f38d8f974a638d1054a27edd439ff1e20c52",
+      "label_sha256": "79831c8371a881c275b0b7f9c096da80efcae3fd27230454ff30259ae5850e49"
+    },
+    {
+      "image_id": "cologne_000044_000019_tcal1",
+      "seq_id": "cologne_000044",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000044_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000044_000019_tcal1.png",
+      "sha256": "abb4de06bc60797c1d31f1c948ae0700f28a7e324ef077559c935e9aee2c2474",
+      "label_sha256": "3804037b5a2bd2a64e3a036fca9eb0fdc3d923a87c92480e9fe0b04a91f6bb90"
+    },
+    {
+      "image_id": "cologne_000045_000019_tcal1",
+      "seq_id": "cologne_000045",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000045_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000045_000019_tcal1.png",
+      "sha256": "730bcbed01ddec3e9bc8ca9d3a132032a14bcf7959440200f1664c6ae072dde2",
+      "label_sha256": "b28ee2b3512f4f19d16be3f3ce373ca6e30c3326705410a6850e2f078b29b4a1"
+    },
+    {
+      "image_id": "cologne_000046_000019_tcal1",
+      "seq_id": "cologne_000046",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000046_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000046_000019_tcal1.png",
+      "sha256": "681936069f578f23e7c34ba1c82287c89057255c82f733152870c60515e56923",
+      "label_sha256": "0c537ac3ee1dae85fbc268fba7269ade6028f423d0b5bcbc6f952a918de0b5e3"
+    },
+    {
+      "image_id": "cologne_000047_000019_tcal1",
+      "seq_id": "cologne_000047",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000047_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000047_000019_tcal1.png",
+      "sha256": "420da457aabe0bd280f99abb44f4408574040af8bc78bbed89598d6bb0cb1212",
+      "label_sha256": "8558f848959c8e88ed6a927f1230af887ab436f8a7eb0377e8258fb460d623f9"
+    },
+    {
+      "image_id": "cologne_000048_000019_tcal1",
+      "seq_id": "cologne_000048",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000048_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000048_000019_tcal1.png",
+      "sha256": "847abe1e192e192cac2b0e2f373b2158a506198c124f1e5045f00b2de5bcd8ab",
+      "label_sha256": "4e8f4c2e8d4a3ad773881c115eaa47eb3bfcc1bca7f6edbbb8a3dc0b0ea55ab0"
+    },
+    {
+      "image_id": "cologne_000049_000019_tcal1",
+      "seq_id": "cologne_000049",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000049_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000049_000019_tcal1.png",
+      "sha256": "69f4146b4be176ca7e87ea0f33469a7613907ee7a7c40709ef23b641accdd161",
+      "label_sha256": "bfb7b5e86a0eadf0945301494d1b615f958fe8933d0fffcbf52de44a46fa21bc"
+    },
+    {
+      "image_id": "cologne_000050_000019_tcal1",
+      "seq_id": "cologne_000050",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000050_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000050_000019_tcal1.png",
+      "sha256": "6f2a7f5160509e4c337e8ed0f1f8d6c28e63e71ebf8d6ee650fd19e06e69dfaa",
+      "label_sha256": "10fda2c9712248059ca5f6010de03218421681384f0a37a475ccc6a659be1d0b"
+    },
+    {
+      "image_id": "cologne_000051_000019_tcal1",
+      "seq_id": "cologne_000051",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000051_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000051_000019_tcal1.png",
+      "sha256": "9faf01b636cb11d37a23fc76fc344012820b643be832474373bee1bf9e0ad7ca",
+      "label_sha256": "f2378226eb129c80157120c0e32496a7e09d090170c79d6eef92af57e946a00e"
+    },
+    {
+      "image_id": "cologne_000052_000019_tcal1",
+      "seq_id": "cologne_000052",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000052_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000052_000019_tcal1.png",
+      "sha256": "58a251ba02a32961c2047fca260106c13f9a6ab00392f3d9e46f17f35cc962e3",
+      "label_sha256": "6d57bdef2a75c31d2843a5083dec059599f4b53abf83bbc8dfdc4a3de271ce8d"
+    },
+    {
+      "image_id": "cologne_000053_000019_tcal1",
+      "seq_id": "cologne_000053",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000053_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000053_000019_tcal1.png",
+      "sha256": "10c75d889d59986608675a4d1e6b4ccd88636ff13576f0feedecf0f38b524d95",
+      "label_sha256": "8e48a23da08eb88268385e73f7bbe4be150458266da66f42d942ab3dec6bd770"
+    },
+    {
+      "image_id": "cologne_000054_000019_tcal1",
+      "seq_id": "cologne_000054",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000054_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000054_000019_tcal1.png",
+      "sha256": "799ccc404a12e0e5cb88c522222ba044d4c45b473e76fbc3e701c8db0f290fe9",
+      "label_sha256": "122581a9045a426348cb105c701b50db052360f28889541761c32dbdbc1f9bfb"
+    },
+    {
+      "image_id": "cologne_000055_000019_tcal1",
+      "seq_id": "cologne_000055",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000055_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000055_000019_tcal1.png",
+      "sha256": "cc802f72e7c70e318d5733e32104c1eda716e00037b218bc88e064104340de3f",
+      "label_sha256": "755a405ed48c196d0b4b80a1c185e8cc0cde00281e1e064d0d98ede0fe67056d"
+    },
+    {
+      "image_id": "cologne_000056_000019_tcal1",
+      "seq_id": "cologne_000056",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000056_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000056_000019_tcal1.png",
+      "sha256": "e28615461834eb7514a70666837cc95b7b731b784ba14bb4c587cd6b4caaefee",
+      "label_sha256": "d764c80710389bcebf77bd70a3ca6f796610a7125a9fcd6bcf7e9142fe468f21"
+    },
+    {
+      "image_id": "cologne_000057_000019_tcal1",
+      "seq_id": "cologne_000057",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000057_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000057_000019_tcal1.png",
+      "sha256": "d497c533f83dcdfd21aff902598ba1c90dde147b27439e4e03e38a59e64f4b4d",
+      "label_sha256": "21f3f26b8ee025a57f5c800f59eee159a4da707a6d0fda406a6522d347639d0d"
+    },
+    {
+      "image_id": "cologne_000058_000019_tcal1",
+      "seq_id": "cologne_000058",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000058_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000058_000019_tcal1.png",
+      "sha256": "25d7575733e90e8927710cbf7f05796337b4050e6add0abd258cfd8dc4b8e693",
+      "label_sha256": "808c93e01678855131da2aaae3fc362ca39fc12ff1d2253691cd26492121aedf"
+    },
+    {
+      "image_id": "cologne_000059_000019_tcal1",
+      "seq_id": "cologne_000059",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000059_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000059_000019_tcal1.png",
+      "sha256": "125268a49c95ad0f4418a6a75e5e704754a452759ae1f817ee59fe3404f8e677",
+      "label_sha256": "6a25ffb6a433f28210723652da96dc6df4211ac07a4c2bcb2bf5a9a60ff12c98"
+    },
+    {
+      "image_id": "cologne_000060_000019_tcal1",
+      "seq_id": "cologne_000060",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000060_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000060_000019_tcal1.png",
+      "sha256": "6b09b36699be5e4f3bc4c8ddbe23266d3e8338745b4f604654b62f98c5204eb1",
+      "label_sha256": "26ebe817ef7a024f7e6afb9a970395afbd9caf9b34330a07de8618b1c5de2b3d"
+    },
+    {
+      "image_id": "cologne_000061_000019_tcal1",
+      "seq_id": "cologne_000061",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000061_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000061_000019_tcal1.png",
+      "sha256": "bc966d4de4b3c685ec80e9e55b3007f6448ce4bea7b721d6e83b45e744e2f407",
+      "label_sha256": "d93157dd4b9d6f2a05e7727c66ad71bc85311346e4853225e0a7fd4afde75c36"
+    },
+    {
+      "image_id": "cologne_000062_000019_tcal1",
+      "seq_id": "cologne_000062",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000062_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000062_000019_tcal1.png",
+      "sha256": "d471ab8deac635e5737e3a0405058cfa46286dc378b78504a5d251d15db21893",
+      "label_sha256": "6385dadf65a9e4a9df02f71d5225728fe86c4a5a271f90ad027233827f857726"
+    },
+    {
+      "image_id": "cologne_000063_000019_tcal1",
+      "seq_id": "cologne_000063",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000063_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000063_000019_tcal1.png",
+      "sha256": "d4c2b0d04d30341dd571516837455a4c6bc555acf4cd9f4a1ccee87dea21a60b",
+      "label_sha256": "cc4e8987b4c3741d9e74da22fcb0b6835cff65da714726a7dcc3146edb30cfeb"
+    },
+    {
+      "image_id": "cologne_000064_000019_tcal1",
+      "seq_id": "cologne_000064",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000064_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000064_000019_tcal1.png",
+      "sha256": "fa3a1794fc8eca9162c564f7005d608cc690ed96884a26c5370b20c37617bbc1",
+      "label_sha256": "9201da9f9c5e891c2b5e24ec1f5ee6386e9d983b02a4dc9b5d700a1c16b3ee13"
+    },
+    {
+      "image_id": "cologne_000065_000019_tcal1",
+      "seq_id": "cologne_000065",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000065_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000065_000019_tcal1.png",
+      "sha256": "4fadd663ecb6149916d101d3c18b0ebb3fc6d3b0aa46f1357b7426f8d6c23564",
+      "label_sha256": "bb39b4b4248ac7e0864ddbdfae5f5f0c4cf4c6b468a2edd0896dec1777b9d3e4"
+    },
+    {
+      "image_id": "cologne_000066_000019_tcal1",
+      "seq_id": "cologne_000066",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000066_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000066_000019_tcal1.png",
+      "sha256": "f1f7f5d0b8d59c58de80337044ec9295e36dde2cdaca10c322eeab59d71da387",
+      "label_sha256": "2a25fd8ce29fdb90c133f322b50fc2707577ab360202a31bdebd38c703b9d82e"
+    },
+    {
+      "image_id": "cologne_000067_000019_tcal1",
+      "seq_id": "cologne_000067",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000067_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000067_000019_tcal1.png",
+      "sha256": "6ec0285b328573d06c37a7be5a384ff5faaa9cf06aa393894ce28039d75c6c96",
+      "label_sha256": "42439e4c4ac8faf0b33fc2e3926455e154e26e5969ad372a6b35120548cf9785"
+    },
+    {
+      "image_id": "cologne_000068_000019_tcal1",
+      "seq_id": "cologne_000068",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000068_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000068_000019_tcal1.png",
+      "sha256": "b22a318ceb4091b874f0ae277a4469df577d1fd5db7dfee0f669aa938d8fd384",
+      "label_sha256": "c08ce1514434246d4f773445837ff1570395366db1beb5b3735a6e218b9fc432"
+    },
+    {
+      "image_id": "cologne_000069_000019_tcal1",
+      "seq_id": "cologne_000069",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000069_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000069_000019_tcal1.png",
+      "sha256": "9a0eff4b9dfcb7bb06f95a58ad59ad729a6eaef8c623c2aac7fa93ceb9ff8330",
+      "label_sha256": "7a05fe96a41a0cc088b210da4435aa6dc8deae6850bc1c1797b98df628a949bd"
+    },
+    {
+      "image_id": "cologne_000070_000019_tcal1",
+      "seq_id": "cologne_000070",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000070_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000070_000019_tcal1.png",
+      "sha256": "49b47a813259ad9c3b193ad46fcf218c68b1a625ca36cd199a3b6c852bd2219c",
+      "label_sha256": "350b154db964366945e579d0a393ba4de3a3dd106f2b754bb596a955617ac543"
+    },
+    {
+      "image_id": "cologne_000071_000019_tcal1",
+      "seq_id": "cologne_000071",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000071_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000071_000019_tcal1.png",
+      "sha256": "e3c2d170eb07c3454feca4440445dd77407fbbcfea8c072ad3388583ec20d4d2",
+      "label_sha256": "f4d708a9312f6c566e8f88981de34545e5835daf7214ad738e3923ae2dfac888"
+    },
+    {
+      "image_id": "cologne_000072_000019_tcal1",
+      "seq_id": "cologne_000072",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000072_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000072_000019_tcal1.png",
+      "sha256": "c9b59ef8514892e685fbf024b471505c92cc62cce19458f05353e44577f4a8a2",
+      "label_sha256": "bf9e5173a3235794d3ed4224765997cdfa41978f09fe1daa9c0660c90119de6f"
+    },
+    {
+      "image_id": "cologne_000073_000019_tcal1",
+      "seq_id": "cologne_000073",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000073_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000073_000019_tcal1.png",
+      "sha256": "a8f8159d024b408359e0df87cd1493cc11a45ef424c880290950e9a15d2eb97e",
+      "label_sha256": "d8f931eb8c531ae0de71df4a82bad3ac2ab82b151042d5dcfe837d019a3651df"
+    },
+    {
+      "image_id": "cologne_000074_000019_tcal1",
+      "seq_id": "cologne_000074",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000074_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000074_000019_tcal1.png",
+      "sha256": "6c953fead5991da1bd3e4019b049d7aad92d7f3d312c7f0b42d9292678ae5c34",
+      "label_sha256": "e651a9a042fb14469d73649e0756b552ba093dd8d1fcf9b21b6a9aeae2c77da0"
+    },
+    {
+      "image_id": "cologne_000075_000019_tcal1",
+      "seq_id": "cologne_000075",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000075_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000075_000019_tcal1.png",
+      "sha256": "2367fa45f81d892fcf75ba6ae4630af5dbe7cc2ef113580fc9060b443bb9d5cd",
+      "label_sha256": "5305433e244afc49109b1680caf0721f7abf34f52ba223494e81fcc0338c7b8b"
+    },
+    {
+      "image_id": "cologne_000076_000019_tcal1",
+      "seq_id": "cologne_000076",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000076_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000076_000019_tcal1.png",
+      "sha256": "342ae0b4892b1a1a27641116f07ae3f8922dcd06e1922eb4d1565a058c5ee813",
+      "label_sha256": "67a4266cabe9452c39773982dce21f833efdfdaf098aeaa5a694fd4516357342"
+    },
+    {
+      "image_id": "cologne_000077_000019_tcal1",
+      "seq_id": "cologne_000077",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000077_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000077_000019_tcal1.png",
+      "sha256": "bb2d909a4e50018f093b511d4ff258e80c5814275e0010fc73649af62bfe331e",
+      "label_sha256": "46a096dfef52f98f976091f533c9d42c850bafee2f9dd5686ab6e7f54e8fa266"
+    },
+    {
+      "image_id": "cologne_000078_000019_tcal1",
+      "seq_id": "cologne_000078",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000078_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000078_000019_tcal1.png",
+      "sha256": "4761e645f93d55d726d4e5b1ccdc9dda41d67b46649275519ecc17b77cc5182c",
+      "label_sha256": "bdab16fa8cf991c5ba7a39bd73fc189c4804699e450e8fe3a253bdd12d5a5420"
+    },
+    {
+      "image_id": "cologne_000079_000019_tcal1",
+      "seq_id": "cologne_000079",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000079_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000079_000019_tcal1.png",
+      "sha256": "8d39ec5a873e5929151d86063f7e4ed78b87aa5ff4ffb9160725ad8ebd2fdf9e",
+      "label_sha256": "f460ec468ed228ecf56d70b94333c53bc609335a653dac6c6020a4257ac3bb39"
+    },
+    {
+      "image_id": "cologne_000080_000019_tcal1",
+      "seq_id": "cologne_000080",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000080_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000080_000019_tcal1.png",
+      "sha256": "ebcfd658fd6e655038be5566f7f5281cc7dd30b89215804e4fac921bd850ea6d",
+      "label_sha256": "c34f2f85199e1837f310480fb42378df8b35f4be558ca1cf2b215f5c80a0c5fb"
+    },
+    {
+      "image_id": "cologne_000081_000019_tcal1",
+      "seq_id": "cologne_000081",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000081_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000081_000019_tcal1.png",
+      "sha256": "1f2b3a8d3f0c17d9bee0b416f13116200625f4b5639525dec1fc38cdcac00cbd",
+      "label_sha256": "616cb5555109314007a77b92006951ed20f22573ed4153ef5b92f070d4ea9c81"
+    },
+    {
+      "image_id": "cologne_000082_000019_tcal1",
+      "seq_id": "cologne_000082",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000082_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000082_000019_tcal1.png",
+      "sha256": "fec700794a019177a08429ddac13fd595ca50dfb96d7cbf4929706f12341924c",
+      "label_sha256": "9d51e077b8980d38fd8960cbdf77566afd42cae92531fbd5ec27dd0a10317676"
+    },
+    {
+      "image_id": "cologne_000083_000019_tcal1",
+      "seq_id": "cologne_000083",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000083_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000083_000019_tcal1.png",
+      "sha256": "b2be3587714f93a94c14037611a356eb99fc2ef2452f241dc217ac4ccc8de1a6",
+      "label_sha256": "beb4e125cc3a3e837aa433fd20a97992bc7b12dc8226374c3431002f1c4e78e2"
+    },
+    {
+      "image_id": "cologne_000084_000019_tcal1",
+      "seq_id": "cologne_000084",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000084_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000084_000019_tcal1.png",
+      "sha256": "19cbd05181fd4cb4fd64ad89494bf0a27bcf17ffdd627dafdb4c6de0854b2fef",
+      "label_sha256": "2d5136718874e34de3796a53f4d6b0cfcaae5d923cbe7bdfce3b998bd1085a1c"
+    },
+    {
+      "image_id": "cologne_000085_000019_tcal1",
+      "seq_id": "cologne_000085",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000085_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000085_000019_tcal1.png",
+      "sha256": "eb9cdf3004c6c316b7eb72dfb7a641f8b708c94e1fa65a5ae00b90a0b0c7a41f",
+      "label_sha256": "bd69a7ea49b3a9aa9a2fd4a6f079c847169aa5d167fcb3d42f9ece9a85c7cd77"
+    },
+    {
+      "image_id": "cologne_000086_000019_tcal1",
+      "seq_id": "cologne_000086",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000086_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000086_000019_tcal1.png",
+      "sha256": "a02fb7a0c4c1b4408c7143d5dd0e81d5b13371e43cfe038893728dee44e92af5",
+      "label_sha256": "9c19d229a8b0ad70eae6009e3040618d8332ef67e9db60175d8de2cb92660ddf"
+    },
+    {
+      "image_id": "cologne_000087_000019_tcal1",
+      "seq_id": "cologne_000087",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000087_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000087_000019_tcal1.png",
+      "sha256": "6c155e68cae8c9d30fda65f1e3fd755b779def7316702bdd16c723f03dd7d7e3",
+      "label_sha256": "85b61702da2c4f980582acbdec9a26ce44b702a59039897d3335eae541cfa42b"
+    },
+    {
+      "image_id": "cologne_000088_000019_tcal1",
+      "seq_id": "cologne_000088",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000088_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000088_000019_tcal1.png",
+      "sha256": "0d1e37c6ae612ac8bdbcb730e9db42fdc07e187615634d6e5bc7a087402f11c9",
+      "label_sha256": "862f2275ef505119721f5da16a4dc6e9709ff9181d9ead2697732a0f1d68f6a2"
+    },
+    {
+      "image_id": "cologne_000089_000019_tcal1",
+      "seq_id": "cologne_000089",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000089_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000089_000019_tcal1.png",
+      "sha256": "38685ab848116ff1026725b5a13d930ab54ba5702a39cbba4efb732501705d98",
+      "label_sha256": "fb548c8797013045f1ae3b4a200ae10da083b21381b6661479d84792ab6af453"
+    },
+    {
+      "image_id": "cologne_000090_000019_tcal1",
+      "seq_id": "cologne_000090",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000090_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000090_000019_tcal1.png",
+      "sha256": "85dde02b5942f93cc73c2b8ddadb9c5abaad09883e0e0e2638a4817188636938",
+      "label_sha256": "0b72fd0d580dc64c74d85e500cf80a589ae7f06d299a4f67d9534a5ed2657bb0"
+    },
+    {
+      "image_id": "cologne_000091_000019_tcal1",
+      "seq_id": "cologne_000091",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000091_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000091_000019_tcal1.png",
+      "sha256": "bd38d4b597ab42d7bb5c0842c0c07170d30e9623f90ccb81a607990fd94b0af7",
+      "label_sha256": "28bfc44500b544e3c1210e121003f5e516d44a602d2a998e2756048fee7c2367"
+    },
+    {
+      "image_id": "cologne_000092_000019_tcal1",
+      "seq_id": "cologne_000092",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000092_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000092_000019_tcal1.png",
+      "sha256": "baf2f4e5758d6a583875c66f6022f35aca2e9d959a7f4773716d8b1fa74902e1",
+      "label_sha256": "2f4c43a05c46bf0b3efa2f9563900526ffa43a73b6a3ee6a660242f596a06b1d"
+    },
+    {
+      "image_id": "cologne_000093_000019_tcal1",
+      "seq_id": "cologne_000093",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000093_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000093_000019_tcal1.png",
+      "sha256": "6dcc5463fe9568a688720211b1d61aeeb6f85111fcd3da01edd6ab7ac0ed4567",
+      "label_sha256": "0463b2ae3823dafab67bd694fc830483c34d2867799aaf6ccd9c1932482618a5"
+    },
+    {
+      "image_id": "cologne_000094_000019_tcal1",
+      "seq_id": "cologne_000094",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000094_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000094_000019_tcal1.png",
+      "sha256": "d7c64d6759e4024e43abd5550a0e2a9f5ca61c2015f047d4b3ea7d773cbc049d",
+      "label_sha256": "f1b8e4a4cdb51d3ff65b79ed79b9179c4db91e2e7af4f72b532bcc6ee25c5335"
+    },
+    {
+      "image_id": "cologne_000095_000019_tcal1",
+      "seq_id": "cologne_000095",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000095_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000095_000019_tcal1.png",
+      "sha256": "2c3859762652c3e03c73a287d1fdc42e7cb4abaebd3425cf6df579f50936d11d",
+      "label_sha256": "3a642a1effcc40fd1721e435b12e0c9e7275038b415b7e43192dd7d33ebdcda6"
+    },
+    {
+      "image_id": "cologne_000096_000019_tcal1",
+      "seq_id": "cologne_000096",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000096_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000096_000019_tcal1.png",
+      "sha256": "b39e723218f4dffd0b43aaade5f6be4a525c896226034fbc212419fd51bde670",
+      "label_sha256": "6913179274fe4fdf4c2d837545a0cac02e482669ed4bf6001a7a825e0f61eabf"
+    },
+    {
+      "image_id": "cologne_000097_000019_tcal1",
+      "seq_id": "cologne_000097",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000097_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000097_000019_tcal1.png",
+      "sha256": "ce0a2c35c661e2769609cdf0657d7e6a7c4e9733565b0dff350c8cde71cbe349",
+      "label_sha256": "0f0e8ab2043f09352d81269d007fc170c039b29ab6679eae5c0318aecf4123a1"
+    },
+    {
+      "image_id": "cologne_000098_000019_tcal1",
+      "seq_id": "cologne_000098",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000098_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000098_000019_tcal1.png",
+      "sha256": "63cc9e66516e388153895fa25e5ef3e5472b8f664eff7712bf5822b07e41e5e6",
+      "label_sha256": "b5f44bf0faba941580a3be1a5abc4a938f0fd0523fd70cb238053d0577a16b4d"
+    },
+    {
+      "image_id": "cologne_000099_000019_tcal1",
+      "seq_id": "cologne_000099",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000099_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000099_000019_tcal1.png",
+      "sha256": "37ad546dd44328dd92eb72edb9761c1c65b06a46d9232d32db594a327b4cee5c",
+      "label_sha256": "c6fe08e928e683a5029ed82a4d0ec323aafb343f269df992175ac1541c2084d7"
+    },
+    {
+      "image_id": "cologne_000100_000019_tcal1",
+      "seq_id": "cologne_000100",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000100_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000100_000019_tcal1.png",
+      "sha256": "65fa5f44cc83f947b8cfc2524ce354ebac07ca7ff8a36e4d384db98d2595d7f1",
+      "label_sha256": "1a0713d0666f0ece6cfa8bbc009a17f8700ae64d0124d8bd11f79f15641eda0c"
+    },
+    {
+      "image_id": "cologne_000101_000019_tcal1",
+      "seq_id": "cologne_000101",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000101_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000101_000019_tcal1.png",
+      "sha256": "eecbb025fd14e69bd532bc369098752cd45793374d5d3ce9010835f6852645bb",
+      "label_sha256": "9d7dc01339da8b266ab0f5df13e8899c590c66fdd35164c53f371effe0c3330c"
+    },
+    {
+      "image_id": "cologne_000102_000019_tcal1",
+      "seq_id": "cologne_000102",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000102_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000102_000019_tcal1.png",
+      "sha256": "faead7601574804d0592f7c256a2b306e48f975bea4e07c46dfdb83328cdcbaa",
+      "label_sha256": "543101b451bf2f871b53a682c210387798b16e0d9203c68efa5535cd294b0e8f"
+    },
+    {
+      "image_id": "cologne_000103_000019_tcal1",
+      "seq_id": "cologne_000103",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000103_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000103_000019_tcal1.png",
+      "sha256": "6bb3064996296be936cac59bf9cf465c866868e7f5cb66f2add1d96429ff6d71",
+      "label_sha256": "f8d79440f7a6b48113127aa06046a48a4f7da0c2f24fc332ea11fade5dacc0c9"
+    },
+    {
+      "image_id": "cologne_000104_000019_tcal1",
+      "seq_id": "cologne_000104",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000104_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000104_000019_tcal1.png",
+      "sha256": "3e1d2d65d79fb930fd099224677d608bd466bb570d405bfcce2878f503cb106d",
+      "label_sha256": "a289310963e3ea18c24a9d0ffbc7f6bdb6beb8a38b9d91bbe8f74b25acc6f4dd"
+    },
+    {
+      "image_id": "cologne_000105_000019_tcal1",
+      "seq_id": "cologne_000105",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000105_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000105_000019_tcal1.png",
+      "sha256": "0bc08b46c9318b86a0dcc5027485c410c9b9790acba69ad374412cdb3135cc97",
+      "label_sha256": "0451ae33e6af9c5e768fddfb775d8ae83614b393ee143cfb50c17e5246a21872"
+    },
+    {
+      "image_id": "cologne_000106_000019_tcal1",
+      "seq_id": "cologne_000106",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000106_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000106_000019_tcal1.png",
+      "sha256": "6cd1c989600a1cd342a37a8116401e473c682cd6c24b3bc287451a79b91906e8",
+      "label_sha256": "28b758c9fdf31a6fe6b4712f4eeaaa46407a35bf24fcf4ae896066718e66e7de"
+    },
+    {
+      "image_id": "cologne_000107_000019_tcal1",
+      "seq_id": "cologne_000107",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000107_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000107_000019_tcal1.png",
+      "sha256": "bf7ccfb10712cb42f2f96deca6bc0deea358680c579dc7aeb314b6ea9362d3ee",
+      "label_sha256": "f40f08ea8c7cf1ad73cb49120444cd601224513540cee4e727faecc8bdc58cdf"
+    },
+    {
+      "image_id": "cologne_000108_000019_tcal1",
+      "seq_id": "cologne_000108",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000108_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000108_000019_tcal1.png",
+      "sha256": "224e0db2493975fec028c2a97063dacbf8c16c65d9632a679c80e4b801a55e6f",
+      "label_sha256": "053a797bd8a641e3a2079cc0d5df9d58bb5defc3dd53d19108727946355b307b"
+    },
+    {
+      "image_id": "cologne_000109_000019_tcal1",
+      "seq_id": "cologne_000109",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000109_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000109_000019_tcal1.png",
+      "sha256": "e773faa14400dfb95ad0cebab2e6921a0aaeb0e8fecf34e9137ba0e6dbe55399",
+      "label_sha256": "0d5fe189cbe1df4a8d0e730082490e81c54507cdaf9dcc9d4bb57a2936aa6367"
+    },
+    {
+      "image_id": "cologne_000110_000019_tcal1",
+      "seq_id": "cologne_000110",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000110_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000110_000019_tcal1.png",
+      "sha256": "9af11e3943546533e5f8050a66bb73dad09f6808bad17afe4de2be41d000bfe5",
+      "label_sha256": "610168a4af23d95c0c92c4bbe6b2a49419ddc92d43a80a2060d259cb80e7a972"
+    },
+    {
+      "image_id": "cologne_000111_000019_tcal1",
+      "seq_id": "cologne_000111",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000111_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000111_000019_tcal1.png",
+      "sha256": "dbdeaaa2e52463da38a38ceb2d39ae0d57a0fdafcb69a4f7f7262850231ae590",
+      "label_sha256": "5383925590d28f6f051392e1fec23761f6bd625432f71ce38d7bec71a4b9f097"
+    },
+    {
+      "image_id": "cologne_000112_000019_tcal1",
+      "seq_id": "cologne_000112",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000112_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000112_000019_tcal1.png",
+      "sha256": "45357d43382d15e745cf95236d4596ee04b3d8057de79a8c3df6138dea57206d",
+      "label_sha256": "329a3c1a91972a48dd806daacc1f293cd987105ee47f64f513a84357c91dc216"
+    },
+    {
+      "image_id": "cologne_000113_000019_tcal1",
+      "seq_id": "cologne_000113",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000113_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000113_000019_tcal1.png",
+      "sha256": "693e82dc6e4a3420c2221503bbb2eb8e05df0a1e716fe8c1ea83b8f7ee6a6300",
+      "label_sha256": "192b27b7affda78906306e5b0c96a47890aad56535336b13d5424382cf5214ad"
+    },
+    {
+      "image_id": "cologne_000114_000019_tcal1",
+      "seq_id": "cologne_000114",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000114_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000114_000019_tcal1.png",
+      "sha256": "0153b05bc46745a620d31e5ffd6a1d36fdd13c0931fe0c4903cc92beb9a01545",
+      "label_sha256": "1db57e695356043e5911186d61e4b60d7f6688f08e531816fb2f7f3dfa7f1c30"
+    },
+    {
+      "image_id": "cologne_000115_000019_tcal1",
+      "seq_id": "cologne_000115",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000115_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000115_000019_tcal1.png",
+      "sha256": "7abe14faa36dfacc6add00b4f6286d47fe97d415d880a1ee245f696567aa3693",
+      "label_sha256": "50bc6a40251f979809bf903553bf14d9cf7fa049895465f99ec74d80a661d27f"
+    },
+    {
+      "image_id": "cologne_000116_000019_tcal1",
+      "seq_id": "cologne_000116",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000116_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000116_000019_tcal1.png",
+      "sha256": "b64ad23f449f64565d7efc2ef1adbe366d802b62fe520cdd576958c7e32014cd",
+      "label_sha256": "10b67972932ea85a34d1c43857aa0380126b2cb99f05dd837c302d3975e01284"
+    },
+    {
+      "image_id": "cologne_000117_000019_tcal1",
+      "seq_id": "cologne_000117",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000117_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000117_000019_tcal1.png",
+      "sha256": "29a726430352d3e8aaf657256a4e7a3cfe1af451029352b6f44ec473dd7a4560",
+      "label_sha256": "07eca30a78fef5b16ccdf567dea05423d7c1460278beec782c97a4f64e8be4cb"
+    },
+    {
+      "image_id": "cologne_000118_000019_tcal1",
+      "seq_id": "cologne_000118",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000118_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000118_000019_tcal1.png",
+      "sha256": "3d74fcf4db10ee4f8548c20882b96f378574bf70e2f429e7f7f4ece9a02e1f33",
+      "label_sha256": "c8aa00163a2729577378f57dab3e63121c90f448deb60883390921fbca22d200"
+    },
+    {
+      "image_id": "cologne_000119_000019_tcal1",
+      "seq_id": "cologne_000119",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000119_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000119_000019_tcal1.png",
+      "sha256": "57bd599f2a2447288a3ae5eecf0a3db788e086ca4785ab2c2c9ff8aa9479d879",
+      "label_sha256": "3cfd8e84a8efdcb047de999746525b403fe0a18cf0a8303d5abc648b69e76a6a"
+    },
+    {
+      "image_id": "cologne_000120_000019_tcal1",
+      "seq_id": "cologne_000120",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000120_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000120_000019_tcal1.png",
+      "sha256": "8fbf2ac70646944d334d05679844ebe0d92d7f245ef0022fb642986d3f085c63",
+      "label_sha256": "5da6f3e57473c13bb765a1282b8d3472a66a96bcc112638f21364f553bdf359b"
+    },
+    {
+      "image_id": "cologne_000121_000019_tcal1",
+      "seq_id": "cologne_000121",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000121_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000121_000019_tcal1.png",
+      "sha256": "1f0f27504825e28b064b0e91f18a8ada8227eb178ebf8edb6e3cb2fe97fb3550",
+      "label_sha256": "57e7525689f57bfb838808a65ce395127eb7cae12631f59d782bb839485eedc3"
+    },
+    {
+      "image_id": "cologne_000122_000019_tcal1",
+      "seq_id": "cologne_000122",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000122_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000122_000019_tcal1.png",
+      "sha256": "6fc5f4d1fbe13a576e230d94b5f30063eef129addd6de11b602e4d7692b798fd",
+      "label_sha256": "a8515d504c6389874e149331b504c216c8900f404325c90d67545f0e4664ca35"
+    },
+    {
+      "image_id": "cologne_000123_000019_tcal1",
+      "seq_id": "cologne_000123",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000123_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000123_000019_tcal1.png",
+      "sha256": "e7c41436aeaf3f51fec0fcd2a9a3bac28281f22c8f86c9d3e0d66d85bddcd847",
+      "label_sha256": "44e22ead68e1d29776ccb46fbbd181a7a9e44b42b02402c532898c1edccdc446"
+    },
+    {
+      "image_id": "cologne_000124_000019_tcal1",
+      "seq_id": "cologne_000124",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000124_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000124_000019_tcal1.png",
+      "sha256": "94d2d7460f4d83bc6b90899b35ac8722e00e9a8a40db8a9aa1c8e96ac0d03581",
+      "label_sha256": "6de92fdbcf31db06bb236b72c03e683dd0ab68d183cb74b8b564c0939be8cd6b"
+    },
+    {
+      "image_id": "cologne_000125_000019_tcal1",
+      "seq_id": "cologne_000125",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000125_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000125_000019_tcal1.png",
+      "sha256": "429943212f41f9a2eed01f053830afede5c3720f6d3eab3aa54df85ebac35b38",
+      "label_sha256": "54421e97ec729090ac8cc16664186ad3f434250de64c49a0bdd575864b58ca0c"
+    },
+    {
+      "image_id": "cologne_000126_000019_tcal1",
+      "seq_id": "cologne_000126",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000126_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000126_000019_tcal1.png",
+      "sha256": "9548435862287f5e3ce59d5bef8ecd87a1cae3a3c7db0cc0fdca4cf12c0f283c",
+      "label_sha256": "7d893fbbd106708c992ffd2e19abda5d20d10297a46cb9bf6a71e896398920fa"
+    },
+    {
+      "image_id": "cologne_000127_000019_tcal1",
+      "seq_id": "cologne_000127",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000127_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000127_000019_tcal1.png",
+      "sha256": "9a1c180fdee76251303189a7447d382df0efa122468d309e05f9794d446898ee",
+      "label_sha256": "f268abac9d0c0a75efa83a073481dc0abae7e7a013b48611b7640de6bee43e19"
+    },
+    {
+      "image_id": "cologne_000128_000019_tcal1",
+      "seq_id": "cologne_000128",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000128_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000128_000019_tcal1.png",
+      "sha256": "c5a96dc7d19be4516b589e5c1bb5083d060925ab30f7799a69106844eb3bafe4",
+      "label_sha256": "257ba6ba81c287a8062bcd8bce0364590d2c54dcac0cdbccd0f6ad3926d64a64"
+    },
+    {
+      "image_id": "cologne_000129_000019_tcal1",
+      "seq_id": "cologne_000129",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000129_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000129_000019_tcal1.png",
+      "sha256": "9683569fc56b9d21f856450263ef0173a6d835735ef9184cf82f50f01c13bae0",
+      "label_sha256": "d968720ab3924b48172c63f57d9fa13230c5e66b3bbf0e4f77cad4176b3b7dd0"
+    },
+    {
+      "image_id": "cologne_000130_000019_tcal1",
+      "seq_id": "cologne_000130",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000130_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000130_000019_tcal1.png",
+      "sha256": "65a2188e339f9a30e46b5553df8281052eda7cd31076f42a5633c98a11e44f54",
+      "label_sha256": "5e033294f40bdaa0f028b4220b033ff7e69b4b9bc624344e6ab89dacbb870fa4"
+    },
+    {
+      "image_id": "cologne_000131_000019_tcal1",
+      "seq_id": "cologne_000131",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000131_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000131_000019_tcal1.png",
+      "sha256": "ebd26e52e262e3e45c2b886448f791dd21b8fb1eac65034814b498e4cc6f0d95",
+      "label_sha256": "9f670714a82573c730cfb85f641a15534d7807bc33843e4ea7217be4ef25e051"
+    },
+    {
+      "image_id": "cologne_000132_000019_tcal1",
+      "seq_id": "cologne_000132",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000132_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000132_000019_tcal1.png",
+      "sha256": "678879b86afd7fc7aaae67e99c020568822991286daf5d4961c50261104321d6",
+      "label_sha256": "9440183683b20318b57a34cee026b8678b50ec5e5177236f4989b4f209708d37"
+    },
+    {
+      "image_id": "cologne_000133_000019_tcal1",
+      "seq_id": "cologne_000133",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000133_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000133_000019_tcal1.png",
+      "sha256": "483ba7900f8ebc514420609b565548ea08acec6f2a85486fa5100a8b037c41c4",
+      "label_sha256": "ae36d6518648d348bf006c3a83766ef016b2bb2f1ddf1f6f2ceafcbd0735906f"
+    },
+    {
+      "image_id": "cologne_000134_000019_tcal1",
+      "seq_id": "cologne_000134",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000134_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000134_000019_tcal1.png",
+      "sha256": "a92c4e4a546521e46fc5ebb59091aeec26cf757c0ba1d1dc945e0f7f70ed0ed3",
+      "label_sha256": "53ee63b87773fe74f984f63bf19181ce0e48d1c75c1aeec9e7962a46c8d46ee7"
+    },
+    {
+      "image_id": "cologne_000135_000019_tcal1",
+      "seq_id": "cologne_000135",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000135_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000135_000019_tcal1.png",
+      "sha256": "73f58be31c0c6041a952893725dc552434f4b9333cdda8332856276b6720cb06",
+      "label_sha256": "9c27c8cd191f9e5bed40863af563519478fb5eb43b98ee332a475924226cf0d2"
+    },
+    {
+      "image_id": "cologne_000136_000019_tcal1",
+      "seq_id": "cologne_000136",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000136_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000136_000019_tcal1.png",
+      "sha256": "1a9a033f01cbd21607af125ff44d8b70a03f9127c42eda12093e011f47775fb1",
+      "label_sha256": "6431754172dcc52a950d90d7ce7d459d31d9170a08896be7f641dafc2497ed73"
+    },
+    {
+      "image_id": "cologne_000137_000019_tcal1",
+      "seq_id": "cologne_000137",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000137_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000137_000019_tcal1.png",
+      "sha256": "fe0080b8e2e9b21deef6145885aefdd79e356ed820456784e1338d83d2ed3056",
+      "label_sha256": "75cea742ae785ecb907899d586e8b42a7b9ae3208006d4d08ab7fedc7f75d38d"
+    },
+    {
+      "image_id": "cologne_000138_000019_tcal1",
+      "seq_id": "cologne_000138",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000138_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000138_000019_tcal1.png",
+      "sha256": "67e1e28fdae0009ff417c081f08b8d96e4d47bcbb967c2c91aee174d419f73b7",
+      "label_sha256": "f77c4835a1600426bdd2901d31887e41f8f25f4d4d292c12f055fd5d7d16d7d4"
+    },
+    {
+      "image_id": "cologne_000139_000019_tcal1",
+      "seq_id": "cologne_000139",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000139_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000139_000019_tcal1.png",
+      "sha256": "ae41647237d85685423f3e8fbbb121433eca98c82ad3b4dc80fa75d8168a6cd6",
+      "label_sha256": "d6b2dda0dc78aab4538544c4ffbf371d8a7d5a2ec99b300d3aee02520eaa2549"
+    },
+    {
+      "image_id": "cologne_000140_000019_tcal1",
+      "seq_id": "cologne_000140",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000140_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000140_000019_tcal1.png",
+      "sha256": "2200d5d5297dc83b45fe13f7ded5e0e64b8f055d2af9ca2b7a138f741b1a752a",
+      "label_sha256": "69e1714836538b686fac9578a17328d04c781342add899c4c073863395faed00"
+    },
+    {
+      "image_id": "cologne_000141_000019_tcal1",
+      "seq_id": "cologne_000141",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000141_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000141_000019_tcal1.png",
+      "sha256": "f2dd1bb919be0770fece0f66e7aa4b6bc208d144ed6dac8bc69776fbea295e3a",
+      "label_sha256": "a1d075f0243af9512537abeae9bc2bae33f64ffb4c8250b607b1a9c8f8e7f41c"
+    },
+    {
+      "image_id": "cologne_000142_000019_tcal1",
+      "seq_id": "cologne_000142",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000142_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000142_000019_tcal1.png",
+      "sha256": "55a7dec7f145edb90216c9388effa2c7a665e1a36fc913766e251911c7ee2bce",
+      "label_sha256": "0ea187dc404a5bc9907c3d7c9ba1b4e33b435b6bcedd87cc7ba361d39df74806"
+    },
+    {
+      "image_id": "cologne_000143_000019_tcal1",
+      "seq_id": "cologne_000143",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000143_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000143_000019_tcal1.png",
+      "sha256": "f711e9b0f6904b3202ad1427cfa80ecdb11cdd7651c9d5b892009369b3a88c34",
+      "label_sha256": "73393849f770f15bb7235c1cefa730f7d2ac7460a7705247d3927014d7742ebb"
+    },
+    {
+      "image_id": "cologne_000144_000019_tcal1",
+      "seq_id": "cologne_000144",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000144_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000144_000019_tcal1.png",
+      "sha256": "6e1c5eb38dbf9f18f7a1dcfc414cd9c04241bfa7e8ac6cd65a193a233e2670f6",
+      "label_sha256": "711ae06f72117deb10d88d7eb735f8df1b82c455621647826857e5f002feeb2e"
+    },
+    {
+      "image_id": "cologne_000145_000019_tcal1",
+      "seq_id": "cologne_000145",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000145_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000145_000019_tcal1.png",
+      "sha256": "1bc60e7ee49c70e0ace1bfeebf78c8d5fc3b6035ac0480fe34f70aa9ad5cb643",
+      "label_sha256": "a18c5617135fe49e05096d799d115556269670045d7955783be12b68777b23ed"
+    },
+    {
+      "image_id": "cologne_000146_000019_tcal1",
+      "seq_id": "cologne_000146",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000146_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000146_000019_tcal1.png",
+      "sha256": "6949c7e8a21dc76dbb942a34e717c0e6abda21ef02d7578fef196938359f050d",
+      "label_sha256": "00f724c32f1c7a102fff37f63b9a8b710eab1a2fe49ac3841afbd813b97aab17"
+    },
+    {
+      "image_id": "cologne_000147_000019_tcal1",
+      "seq_id": "cologne_000147",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000147_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000147_000019_tcal1.png",
+      "sha256": "e9a8b1815ca195a0a9a63b29663e37da4bd64a11accc111ff8351b38131c8e83",
+      "label_sha256": "c720b2fb1a0199ea22ac9755e3d84613105d67f35d141a667dde2e97782ffb07"
+    },
+    {
+      "image_id": "cologne_000148_000019_tcal1",
+      "seq_id": "cologne_000148",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000148_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000148_000019_tcal1.png",
+      "sha256": "ed55d22473aff001c18770db5f8890e8884a96cd51a12a9a112927f1cf64e1bb",
+      "label_sha256": "e4c106e2f488c23174eb0393c92593507354719f9eb2d4699580fae74d6a206b"
+    },
+    {
+      "image_id": "cologne_000149_000019_tcal1",
+      "seq_id": "cologne_000149",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000149_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000149_000019_tcal1.png",
+      "sha256": "13c957754e82b56486c09d6fe68436c49675e5e45f5ae500e4869c3b89a719cf",
+      "label_sha256": "4d40c0ef73e47a718d3c47fd23b394a624b0995c8fa5389feaf64460cf85c7e2"
+    },
+    {
+      "image_id": "cologne_000150_000019_tcal1",
+      "seq_id": "cologne_000150",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000150_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000150_000019_tcal1.png",
+      "sha256": "2958c0c1e4b9c74e8b85364ceabeac37daca8d01788368c95fe613c952c1e110",
+      "label_sha256": "91c15dd3e17c6d425e9dde279082e3c02a560bc13830568ef5de3a7c4cb99a06"
+    },
+    {
+      "image_id": "cologne_000151_000019_tcal1",
+      "seq_id": "cologne_000151",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000151_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000151_000019_tcal1.png",
+      "sha256": "cbd6552032196f742c27b1196c90a4b5953baa75013cdbb610b9b32bcadc56ef",
+      "label_sha256": "7662e7922456ca9fc4673dd554a2bc53fc267c0204123530979ee8ec5ad7b093"
+    },
+    {
+      "image_id": "cologne_000152_000019_tcal1",
+      "seq_id": "cologne_000152",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000152_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000152_000019_tcal1.png",
+      "sha256": "2e841567889359252e70b0b1da9115a0aa32429bfba2e7731bc1bde7987ae52e",
+      "label_sha256": "a6ed1f875d44a3b854a6b5b7692f0cb64b391932d16b9c3c2e6751cecf7ce0b6"
+    },
+    {
+      "image_id": "cologne_000153_000019_tcal1",
+      "seq_id": "cologne_000153",
+      "image": "data/TRAIN_CAL/v1/images/cologne/cologne_000153_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/cologne/cologne_000153_000019_tcal1.png",
+      "sha256": "18aef09c4137fa08895b4bc0a93c2600a76975c5aa1ea472493590e8a945c718",
+      "label_sha256": "c3583b9058659467bd769a9086dade2d85143734bd1f810722379c40a92c4c91"
+    },
+    {
+      "image_id": "tubingen_000000_000019_tcal1",
+      "seq_id": "tubingen_000000",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000000_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000000_000019_tcal1.png",
+      "sha256": "5714177c9cb5e241e495d8a29689622711e7b56a284f3bd13236f1426b00df91",
+      "label_sha256": "9866dd8da72bf500210a1868e2d5443b8f844fac1a4a0093f1bb299ab2fa04fd"
+    },
+    {
+      "image_id": "tubingen_000001_000019_tcal1",
+      "seq_id": "tubingen_000001",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000001_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000001_000019_tcal1.png",
+      "sha256": "dc7e7a177829e3e99dbfe409abc1e1617d98e63a5ea078e6fda303a1f54e2101",
+      "label_sha256": "f3c7dd5a3d83986b312842541cd36b067dd804309fdf53678c41493cf52bf5b3"
+    },
+    {
+      "image_id": "tubingen_000002_000019_tcal1",
+      "seq_id": "tubingen_000002",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000002_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000002_000019_tcal1.png",
+      "sha256": "c9c1a88624741cedc3ba7e682894f59626b7e224d8e2a61a9ccf1fae05d2448f",
+      "label_sha256": "e1314d3b75af1e7781c8e0003ce34c0f8041c74e1bf210f0cb46f12d1c8170b1"
+    },
+    {
+      "image_id": "tubingen_000003_000019_tcal1",
+      "seq_id": "tubingen_000003",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000003_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000003_000019_tcal1.png",
+      "sha256": "8db6941a289501fa5c6e09404e49ea8a532cfcc3189e5504f3f1c67c3cdc63e0",
+      "label_sha256": "da0e2ebf799241839fc84c2d9fd0a032354d5cd3aa68bb7d76ade78a3dd43080"
+    },
+    {
+      "image_id": "tubingen_000004_000019_tcal1",
+      "seq_id": "tubingen_000004",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000004_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000004_000019_tcal1.png",
+      "sha256": "aa59b5fea4522c646a6f7fae3e22aea5ad37f067b36aa488d4144ad4cb41652f",
+      "label_sha256": "0c441946a0478805d4c2dabdaca42b1b9e799ae56729e3fa254f1fa142eefb99"
+    },
+    {
+      "image_id": "tubingen_000005_000019_tcal1",
+      "seq_id": "tubingen_000005",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000005_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000005_000019_tcal1.png",
+      "sha256": "870288f93ad08e622cb7ef46555b7025a8f742139dd97fbf04538b8f090806c6",
+      "label_sha256": "4a8394fc56b64348f61ae7be592ab2029d4d3899ff2ddca255aef3058342b1d9"
+    },
+    {
+      "image_id": "tubingen_000006_000019_tcal1",
+      "seq_id": "tubingen_000006",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000006_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000006_000019_tcal1.png",
+      "sha256": "01d57130b567408b732c8cae29246f1bde01d3eb5c3fe883b48ed600e71e2ad5",
+      "label_sha256": "b8d37e0cb807d4a87ffc97a944a8aee9d74d8cbe9ec499732f7936ca5cbb26e3"
+    },
+    {
+      "image_id": "tubingen_000007_000019_tcal1",
+      "seq_id": "tubingen_000007",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000007_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000007_000019_tcal1.png",
+      "sha256": "29b9f03c94b54679a238922c682991907be577d2d41fdf70521974d5a179beab",
+      "label_sha256": "78c06fc06c1ef89666e2c1fc8604d31a19afd83ab5a9b70a73d414596354cabd"
+    },
+    {
+      "image_id": "tubingen_000008_000019_tcal1",
+      "seq_id": "tubingen_000008",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000008_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000008_000019_tcal1.png",
+      "sha256": "a1e1b3b9dab4c4cc37ca2da5bba86e3812804dbc64cc993bdc6d8131cd9cf405",
+      "label_sha256": "3b047a1b5d03a555352d723c2c46872576cc4d9607e4dc019eb1543aa89a1379"
+    },
+    {
+      "image_id": "tubingen_000009_000019_tcal1",
+      "seq_id": "tubingen_000009",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000009_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000009_000019_tcal1.png",
+      "sha256": "7a3352dbf823316c6829fe5cce08a75707e4d5c4617d308721e24001b85d9239",
+      "label_sha256": "a89f61bd41b00369f62409dd7346a6b2245bd83491fc7cfdc6ba5885a3d0e053"
+    },
+    {
+      "image_id": "tubingen_000010_000019_tcal1",
+      "seq_id": "tubingen_000010",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000010_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000010_000019_tcal1.png",
+      "sha256": "b169e40528456b8307e0309b862d62d3cbaf47fd85fa2756ffecfc70d8d70c5b",
+      "label_sha256": "adb438b0dc9aee8b5063b553ee8e314521918d98f829bcea5724c19fb0af76a1"
+    },
+    {
+      "image_id": "tubingen_000011_000019_tcal1",
+      "seq_id": "tubingen_000011",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000011_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000011_000019_tcal1.png",
+      "sha256": "63c1dc944f52802c732efa69295ce73f149f9874ddc658cf50af226489a4e5d2",
+      "label_sha256": "168b4cf6eeb1cbe9ebed91faf4a3efcedf14b35f55c62a6ab51f847a5c0e1400"
+    },
+    {
+      "image_id": "tubingen_000012_000019_tcal1",
+      "seq_id": "tubingen_000012",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000012_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000012_000019_tcal1.png",
+      "sha256": "1f523a44912a39b6b2aeb74eabdb3520b16d24d5d738002867d0e5a153a67812",
+      "label_sha256": "eceed5eda5d51c7f3aa2dcd4efb1a19867775a6f46ad85fdef8dffce94ee5d87"
+    },
+    {
+      "image_id": "tubingen_000013_000019_tcal1",
+      "seq_id": "tubingen_000013",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000013_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000013_000019_tcal1.png",
+      "sha256": "db4efe0027c0ac3314fcdac98133943e4a21b7496993e904a4e2762bf92159af",
+      "label_sha256": "022ee34d345fa985dbe7a31e8f5d0b77c6b837d86d7f34b40b1d978dffe3fce4"
+    },
+    {
+      "image_id": "tubingen_000014_000019_tcal1",
+      "seq_id": "tubingen_000014",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000014_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000014_000019_tcal1.png",
+      "sha256": "71c64e41b100ed42d88cd849e744ab8c0aff5d7d09d0e2de09bef747c07770c2",
+      "label_sha256": "ca16ef0a051ff7cd57cf4267403d936b682c63c0d160ed6dbe1577dab195c2cf"
+    },
+    {
+      "image_id": "tubingen_000015_000019_tcal1",
+      "seq_id": "tubingen_000015",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000015_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000015_000019_tcal1.png",
+      "sha256": "deef1a74834c481f65d1475293e3294b9669cc38a623386dcfced65c2d715023",
+      "label_sha256": "6018aae4780ba650c8f6360ec9c5243e70940ed10060cee77766bce1f175903a"
+    },
+    {
+      "image_id": "tubingen_000016_000019_tcal1",
+      "seq_id": "tubingen_000016",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000016_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000016_000019_tcal1.png",
+      "sha256": "0e7f0ef9d60cd3fa3f46f1477f71fffbbfbd4e5a462993bb3f8c67c9734006b3",
+      "label_sha256": "3c91b79a38dd159f79b7e8505f3be68ea530bc5021477370bbfe367d40541a95"
+    },
+    {
+      "image_id": "tubingen_000017_000019_tcal1",
+      "seq_id": "tubingen_000017",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000017_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000017_000019_tcal1.png",
+      "sha256": "75f2cfbf1d7ce61bf05c4a097bc585e4881ef7204927b4e831bb270082098ab6",
+      "label_sha256": "c2efdd45c774f34f876a1dae954030c987b36df4f24a7ce6439d4a551011265c"
+    },
+    {
+      "image_id": "tubingen_000018_000019_tcal1",
+      "seq_id": "tubingen_000018",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000018_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000018_000019_tcal1.png",
+      "sha256": "872d8119e423bab22588be20911f6f463a922d239c33a3d1b4e8973cecf5681a",
+      "label_sha256": "459a866426fb6a2dc43b465aaa69964ea6e6d3930535cd99b83cc91881bea904"
+    },
+    {
+      "image_id": "tubingen_000019_000019_tcal1",
+      "seq_id": "tubingen_000019",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000019_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000019_000019_tcal1.png",
+      "sha256": "bf7672e29e816ba14d4b069f487c45fe87adb894742f03656963cdf9fd03600b",
+      "label_sha256": "9017b833552e23b45c8eb2e81edf1d99b043040172be822ef30a42d6289cccbe"
+    },
+    {
+      "image_id": "tubingen_000020_000019_tcal1",
+      "seq_id": "tubingen_000020",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000020_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000020_000019_tcal1.png",
+      "sha256": "0cc83d8d5cb14c1508debac9d4378f38269e8123aa0ca89df61122ee27521e48",
+      "label_sha256": "386aa15b8e390096eaed0de194de27ed6b3b052d7ea67e9011350b3ab63c3abf"
+    },
+    {
+      "image_id": "tubingen_000021_000019_tcal1",
+      "seq_id": "tubingen_000021",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000021_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000021_000019_tcal1.png",
+      "sha256": "aa91424424650a78db884f8d1d72b4309e97e33c113ae3b331f56954b7d9c195",
+      "label_sha256": "431258efd5c3caf0aecfd63e530e27c7056ef7d8c3b2ceed6489d1abd5b3b744"
+    },
+    {
+      "image_id": "tubingen_000022_000019_tcal1",
+      "seq_id": "tubingen_000022",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000022_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000022_000019_tcal1.png",
+      "sha256": "42d0416b77d92528e8b0bc85de177982d09da64dbc34c1d0ea5ed37e01be44e2",
+      "label_sha256": "0604b31e74bacd1bf6a53263202636e176e00cd44d520bfbda7ba44ee935bdf6"
+    },
+    {
+      "image_id": "tubingen_000023_000019_tcal1",
+      "seq_id": "tubingen_000023",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000023_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000023_000019_tcal1.png",
+      "sha256": "ed9e0f08dcd828b3bb09bbe8b305939f6fe12804a8167fa873b04505822f4eec",
+      "label_sha256": "c523e7656a861760e0350cd25b3bd946ad18c6d9b10b05ea66102b9f8c70cde6"
+    },
+    {
+      "image_id": "tubingen_000024_000019_tcal1",
+      "seq_id": "tubingen_000024",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000024_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000024_000019_tcal1.png",
+      "sha256": "2f79cdf9a84c1edf86f5ec7ec61dfbc7fd255e83948257bd2edcf0ff26854c4a",
+      "label_sha256": "e3ea5b901c2b0df2c0a02eb837c6c8b4ca7fa30dc1aba9cc0c35a255a1e772bd"
+    },
+    {
+      "image_id": "tubingen_000025_000019_tcal1",
+      "seq_id": "tubingen_000025",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000025_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000025_000019_tcal1.png",
+      "sha256": "b9b2a17eef362ab9a3d38d0e3a987d713a3f2719ebe5b8efe8481ce8717851f7",
+      "label_sha256": "1e54a5957a0490a895d9880b20c7b64d8753d9ec4b661b420ec5d6166b1d4be6"
+    },
+    {
+      "image_id": "tubingen_000026_000019_tcal1",
+      "seq_id": "tubingen_000026",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000026_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000026_000019_tcal1.png",
+      "sha256": "261e7e1fd344bb5a37a155eb6ce61a852a1826dccca1ea661acdb6170c51bc0b",
+      "label_sha256": "5ab30feddc77f48f7b395598fb2ee179acd0fbc052f5d2794eb86dc2168bcd76"
+    },
+    {
+      "image_id": "tubingen_000027_000019_tcal1",
+      "seq_id": "tubingen_000027",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000027_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000027_000019_tcal1.png",
+      "sha256": "5532caf3466f7fe43c7c6f07ee90a33c46925dc8ce80ed29bbe2cd4e4fa67b96",
+      "label_sha256": "4dbc300f313c2fc832c113c563bae947ffc9336e5b4e5ecd1625f474e809744d"
+    },
+    {
+      "image_id": "tubingen_000028_000019_tcal1",
+      "seq_id": "tubingen_000028",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000028_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000028_000019_tcal1.png",
+      "sha256": "94c44a4e8dbcad4cd5158bc8d40ac1bfb1d7f035e5c6d75ff3589db5d86717b7",
+      "label_sha256": "acf6812504f606ee3e688817ab5ca1e8fc2cbedc4ec62d71589b555c76b2d599"
+    },
+    {
+      "image_id": "tubingen_000029_000019_tcal1",
+      "seq_id": "tubingen_000029",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000029_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000029_000019_tcal1.png",
+      "sha256": "f072b558de9aed23f362a0d2c422454192c683cf23101935ab052c7c2bad87b1",
+      "label_sha256": "1f860853889c601247344bbe7602ea380c9f8917bc254ff1e77bbe611f08c873"
+    },
+    {
+      "image_id": "tubingen_000030_000019_tcal1",
+      "seq_id": "tubingen_000030",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000030_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000030_000019_tcal1.png",
+      "sha256": "ec09c290601df6736e2517c5f4350cd432b285cd09858a55564a42d75aeeeb09",
+      "label_sha256": "c1cdac2eb9f1280a6627de6ac540b3aa40e90215bcab48b35deaf0728ab2b2c0"
+    },
+    {
+      "image_id": "tubingen_000031_000019_tcal1",
+      "seq_id": "tubingen_000031",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000031_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000031_000019_tcal1.png",
+      "sha256": "dc592cd6d44b45976f6e991cbdbb23dcb824918df754d883a0b3801403f8074c",
+      "label_sha256": "095f18e00e7ed42b67bfec0c0bf7a4139bcb239642bd64abb8e0547accae11b5"
+    },
+    {
+      "image_id": "tubingen_000032_000019_tcal1",
+      "seq_id": "tubingen_000032",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000032_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000032_000019_tcal1.png",
+      "sha256": "1b9914697619a39f2ff1744da0d01b9382455ed3b3e932c08aafbf87b8fc53cf",
+      "label_sha256": "14263f2724ad6266215d171b8b7f3ed44c00a36d0dfb49afde8b631aaacff5f9"
+    },
+    {
+      "image_id": "tubingen_000033_000019_tcal1",
+      "seq_id": "tubingen_000033",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000033_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000033_000019_tcal1.png",
+      "sha256": "4a4f7929e86e92e3979a0131e436c17d9967585cd10d9c8352fc3f2e113e8641",
+      "label_sha256": "bd591364d4a1cd1eec16c0b06b71185841c0f16a37329c23e78f729e174825ec"
+    },
+    {
+      "image_id": "tubingen_000034_000019_tcal1",
+      "seq_id": "tubingen_000034",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000034_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000034_000019_tcal1.png",
+      "sha256": "f629894f250a991b5b34559d68f8280ca754057eda652f5a7d008f3269e486c1",
+      "label_sha256": "729f97a1cc50f6f9c0cdc24c4918811d91b5b4e7d0b801a14aa05bccd268b5d1"
+    },
+    {
+      "image_id": "tubingen_000035_000019_tcal1",
+      "seq_id": "tubingen_000035",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000035_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000035_000019_tcal1.png",
+      "sha256": "cabd5d68a7d4751dbf2678d1af40814d80daf10bdee559590762041998fdb8f3",
+      "label_sha256": "ef57970926bafdd39259517b042458c05510388a79ae966191065ec5d8b93259"
+    },
+    {
+      "image_id": "tubingen_000036_000019_tcal1",
+      "seq_id": "tubingen_000036",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000036_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000036_000019_tcal1.png",
+      "sha256": "54af8eed8763ffd9b7e3f344cfd0a2030635e1ea88a36ca289bdcb645958f36f",
+      "label_sha256": "5f62ba382b074e37d24d9012b74f68d28d7cab4c897a9943f9f00f5d2c14c7d6"
+    },
+    {
+      "image_id": "tubingen_000037_000019_tcal1",
+      "seq_id": "tubingen_000037",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000037_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000037_000019_tcal1.png",
+      "sha256": "7a79238c191507be6050deb009b14712eb78466d3863b9fd0d0534b456cd31a4",
+      "label_sha256": "ae3207fc94d0c974b22c9a541c1e9097c730282bc127e4d9c357a1d8228edf26"
+    },
+    {
+      "image_id": "tubingen_000038_000019_tcal1",
+      "seq_id": "tubingen_000038",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000038_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000038_000019_tcal1.png",
+      "sha256": "eebf0739b9ebc92fd118a45376ad619db8210ddb875baa3420fbd159c7b78e51",
+      "label_sha256": "5497cebbebd604a143d2959eb9f2f7e66b15617145039ab11aeffaaf647e9380"
+    },
+    {
+      "image_id": "tubingen_000039_000019_tcal1",
+      "seq_id": "tubingen_000039",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000039_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000039_000019_tcal1.png",
+      "sha256": "627111916a4b0401fdc59a12846224cc8e5093c3306e7990a386817dba4678c6",
+      "label_sha256": "958f2db01db33a47ac81142f519df8c6e68d7affa4d1faa11df9b5c48776dc7c"
+    },
+    {
+      "image_id": "tubingen_000040_000019_tcal1",
+      "seq_id": "tubingen_000040",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000040_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000040_000019_tcal1.png",
+      "sha256": "8b33852eaf2a4abcc8bfa1270e7a8ca772568ee582cc3a6c79a4d4f527c94522",
+      "label_sha256": "483a4016c5df807613056b8701f57c21b0dd6580bc901643d0b646977a801df4"
+    },
+    {
+      "image_id": "tubingen_000041_000019_tcal1",
+      "seq_id": "tubingen_000041",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000041_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000041_000019_tcal1.png",
+      "sha256": "66ac40ff35e041baee3d7411002266dc804a51f9a14f4eaa2d2ac35d7266ea9c",
+      "label_sha256": "9678661b6a8192b4fcb833d7ba5dbf8bb65640878eebe1f71df8e74ab271675b"
+    },
+    {
+      "image_id": "tubingen_000042_000019_tcal1",
+      "seq_id": "tubingen_000042",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000042_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000042_000019_tcal1.png",
+      "sha256": "800d27b99d3bc4a36ad0b5b100d7ac3686c5e83deb8d8942a011105af7d82c30",
+      "label_sha256": "8558e5b18bd019dfb1e1bf90c63224462cef8f21227233e653d2a9bf26c40406"
+    },
+    {
+      "image_id": "tubingen_000043_000019_tcal1",
+      "seq_id": "tubingen_000043",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000043_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000043_000019_tcal1.png",
+      "sha256": "30638782f5bfaff0f158ef6d89e27e302a8beabb09543c8a1482eaec82e5a28b",
+      "label_sha256": "3cb4f49a0431b3e8afd91aa7240eae26a3e8df77d061b75aaee3ab6809f28e37"
+    },
+    {
+      "image_id": "tubingen_000044_000019_tcal1",
+      "seq_id": "tubingen_000044",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000044_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000044_000019_tcal1.png",
+      "sha256": "8866c9437d0548919a5bcd946b90614a3dd8023230ea8920347427ecb3e716f8",
+      "label_sha256": "f592404d258bb6ed455c4620a41f9b192e0c84bcd05e36a5022f8970bcd82efc"
+    },
+    {
+      "image_id": "tubingen_000045_000019_tcal1",
+      "seq_id": "tubingen_000045",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000045_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000045_000019_tcal1.png",
+      "sha256": "9e57d60cddc81e12f74f7b58912fc2fa9285a3a6fad77f7e906021d89d407229",
+      "label_sha256": "11dc308c1db3d5ef0b65f900695dd0332fb3f9637561e2b6b5a49e428bdc360a"
+    },
+    {
+      "image_id": "tubingen_000046_000019_tcal1",
+      "seq_id": "tubingen_000046",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000046_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000046_000019_tcal1.png",
+      "sha256": "655d01e41561b16e2c73b52d8240d9baeea5c111add1f53ddea33270a4728891",
+      "label_sha256": "3ab1dfcfe03819831164f5934e6c1e374dc8ec080e0a2d98ca1f108d4dff1b5f"
+    },
+    {
+      "image_id": "tubingen_000047_000019_tcal1",
+      "seq_id": "tubingen_000047",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000047_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000047_000019_tcal1.png",
+      "sha256": "1dc19ba042fc31a2be284d95c66b27a6d75fe446c87d8f14a671713e41e3a0d3",
+      "label_sha256": "3881a322ce32f51da278d8eb7c724fa2b0411ecf247533389effca89cb98c79d"
+    },
+    {
+      "image_id": "tubingen_000048_000019_tcal1",
+      "seq_id": "tubingen_000048",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000048_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000048_000019_tcal1.png",
+      "sha256": "c635b2503bdaaaf714bf73f9959a5aea1653159aee611bd769150e1778080b1c",
+      "label_sha256": "97abfdcc44d942b8d1a0abb3a06087d87d3b23c3b54986baba66e26ee7f82cc1"
+    },
+    {
+      "image_id": "tubingen_000049_000019_tcal1",
+      "seq_id": "tubingen_000049",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000049_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000049_000019_tcal1.png",
+      "sha256": "43207ce54a6094c07498b6cdf66bd97da29374a7324b91fec0afeae00c16c88b",
+      "label_sha256": "b116ec2d18fe4b237545876f955de565e312964461dca93a95e3f3b8e83ebb2f"
+    },
+    {
+      "image_id": "tubingen_000050_000019_tcal1",
+      "seq_id": "tubingen_000050",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000050_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000050_000019_tcal1.png",
+      "sha256": "83f23da24de3d04795b41944ae31415309f91530e6de69f66c5aa7dcb6359888",
+      "label_sha256": "824cc756b936e38334a25011c074c3beb065ad2a4fb848b7c57a0be2c59f04d3"
+    },
+    {
+      "image_id": "tubingen_000051_000019_tcal1",
+      "seq_id": "tubingen_000051",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000051_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000051_000019_tcal1.png",
+      "sha256": "54d0161f7669ba06ab71d14dfeea37a6816d744cac299b0a8f769f6647c7a7f3",
+      "label_sha256": "8e9a7ed0c8632a774a2c22cf3a06812f11d69fd0218063a8b3ee246bf73a1c4d"
+    },
+    {
+      "image_id": "tubingen_000052_000019_tcal1",
+      "seq_id": "tubingen_000052",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000052_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000052_000019_tcal1.png",
+      "sha256": "72a23046e9bd231830ac7d66cc4fa17f7635721f9e372a14b4c63f0f812217b7",
+      "label_sha256": "78dd442ac4d123517a756e73400bdecf0df4d469b0959f83b41064c245a5b945"
+    },
+    {
+      "image_id": "tubingen_000053_000019_tcal1",
+      "seq_id": "tubingen_000053",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000053_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000053_000019_tcal1.png",
+      "sha256": "cb84c2449f7a8156bad5535e210aad47e9f6aa069f12a34c751956c82c11c80c",
+      "label_sha256": "bdb8656f7b58ebd3c0d3fefefdc88d0996be01fe96d17db377eccf9a9590d8ca"
+    },
+    {
+      "image_id": "tubingen_000054_000019_tcal1",
+      "seq_id": "tubingen_000054",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000054_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000054_000019_tcal1.png",
+      "sha256": "dc7a4e680c6a6f3ca082ba33047c1717a36f53c699f9c8be38cc7cc60e6d0a0b",
+      "label_sha256": "40d71d28957274519a5d716c64ca86c8f5f9f66eb36d0c8ef1884f19de08d1e5"
+    },
+    {
+      "image_id": "tubingen_000055_000019_tcal1",
+      "seq_id": "tubingen_000055",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000055_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000055_000019_tcal1.png",
+      "sha256": "306552957906e1b1df8ab5b7dc184867b2120294295c1381a1177c6b70e44187",
+      "label_sha256": "6f701d6dc90701a29a6c3c5cd0c3eeb906eac3bded827da1cd14fb7f9ed517fe"
+    },
+    {
+      "image_id": "tubingen_000056_000019_tcal1",
+      "seq_id": "tubingen_000056",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000056_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000056_000019_tcal1.png",
+      "sha256": "3c6f412637ec8a66236d0cc64fb661eca74ae0b6fef56bc1113ef8429c86a98e",
+      "label_sha256": "1b190462a5476af05a9383c59349b5f24d18688ee9758d0abff06accd1dfc36b"
+    },
+    {
+      "image_id": "tubingen_000057_000019_tcal1",
+      "seq_id": "tubingen_000057",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000057_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000057_000019_tcal1.png",
+      "sha256": "371054a73e6a890e7f949e01f4fea120e5754d26d43e079e15fe33a10bcc3fe5",
+      "label_sha256": "4112e23c34b2afd9e79b98ac75450f057622f06c9abe98ac95d299802554670e"
+    },
+    {
+      "image_id": "tubingen_000058_000019_tcal1",
+      "seq_id": "tubingen_000058",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000058_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000058_000019_tcal1.png",
+      "sha256": "64c615a4b223ddebcdde3ddf9fda8872c2cb2c40cc5b0f5be8b081da2adc65f0",
+      "label_sha256": "7c7fbdd23df7a86f0e7513d1de2dd5e2b9d216b67521bee82ca145face9f5283"
+    },
+    {
+      "image_id": "tubingen_000059_000019_tcal1",
+      "seq_id": "tubingen_000059",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000059_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000059_000019_tcal1.png",
+      "sha256": "e219ecd523241bc6f0c8d3cd42ff38597ffc10a1ed5044585906122cca30b4b1",
+      "label_sha256": "682cb0014954dab08c5588119a0187d6e11454a778709ce0f23a420857933f9f"
+    },
+    {
+      "image_id": "tubingen_000060_000019_tcal1",
+      "seq_id": "tubingen_000060",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000060_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000060_000019_tcal1.png",
+      "sha256": "8096bca7b9678a29bea447995fc8c70d1883da3210d3e2b87a600e6c3c2445b1",
+      "label_sha256": "13c8517079f0271158cb40c6bab7c23122850b47bc832c943a757121a418aa8d"
+    },
+    {
+      "image_id": "tubingen_000061_000019_tcal1",
+      "seq_id": "tubingen_000061",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000061_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000061_000019_tcal1.png",
+      "sha256": "46f2e6913833a39cf5ed67b313566b80f41eaf56a4ecac41ec48774626cb4d52",
+      "label_sha256": "6b97a66458f4580e35f9e5c601f97a2582ae39b8c5d26834fb3aa7f321239ca2"
+    },
+    {
+      "image_id": "tubingen_000063_000019_tcal1",
+      "seq_id": "tubingen_000063",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000063_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000063_000019_tcal1.png",
+      "sha256": "c98f153bad1bf7653e3afdf60fa482ae1d75fa79da24a40adcf18ce94d797943",
+      "label_sha256": "a806a682ca4acb02c9c390421317582bca3392424652fef251df7ab521dd3f93"
+    },
+    {
+      "image_id": "tubingen_000064_000019_tcal1",
+      "seq_id": "tubingen_000064",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000064_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000064_000019_tcal1.png",
+      "sha256": "66c4c45a0bd3acf07e819ce54567314fa87683f4fe81df5a32b261d0ddaf698b",
+      "label_sha256": "0d5674b73a22d9eb9ebf8a1c8b000de40db7eb5bb0b0083771faf7398ce4b0ac"
+    },
+    {
+      "image_id": "tubingen_000065_000019_tcal1",
+      "seq_id": "tubingen_000065",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000065_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000065_000019_tcal1.png",
+      "sha256": "8ad23626efe83e56a22adbc99e88316e04bbf23a3ea35b781338cb5a14ea0d97",
+      "label_sha256": "1e393bf5305087f7eb2c1f421e74a00632bb602bade3d1156e98e5e4b02e5ffc"
+    },
+    {
+      "image_id": "tubingen_000066_000019_tcal1",
+      "seq_id": "tubingen_000066",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000066_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000066_000019_tcal1.png",
+      "sha256": "1fea20a309e990a9e3a2edbe92a571aed305c436edb8e6f3e42dbc93aceb6217",
+      "label_sha256": "55815af696769672379bd99d398b6b67eb0911a6c68b2ce1241f1902924a3eae"
+    },
+    {
+      "image_id": "tubingen_000067_000019_tcal1",
+      "seq_id": "tubingen_000067",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000067_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000067_000019_tcal1.png",
+      "sha256": "54d64e37e4cff52ca8f3ac4670b0f2009394787875588feca4107da5af4bca5f",
+      "label_sha256": "5af3fae244992fef113bcca993e02fb3de5f7a792d3247fe5798f03979f68cc2"
+    },
+    {
+      "image_id": "tubingen_000068_000019_tcal1",
+      "seq_id": "tubingen_000068",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000068_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000068_000019_tcal1.png",
+      "sha256": "6fa217a072812c3fd80f691c064476a2f99f2fe3abbe7e90ae8d4a0ddcae5e82",
+      "label_sha256": "51e1dfa6d55c8e7eeb76daaf66cb1f3d23d7bbfa7738d5bbb2ae9ffa6790346b"
+    },
+    {
+      "image_id": "tubingen_000069_000019_tcal1",
+      "seq_id": "tubingen_000069",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000069_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000069_000019_tcal1.png",
+      "sha256": "9bbdc4db327b18ade7d108ab7d5806ec1b35079f11bb5ea311478357bc405751",
+      "label_sha256": "f4309d5cea6984aec7f9a564f53ed8314c079b2674d90e921a975638ab9f838f"
+    },
+    {
+      "image_id": "tubingen_000070_000019_tcal1",
+      "seq_id": "tubingen_000070",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000070_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000070_000019_tcal1.png",
+      "sha256": "74dc2b53fdb334b69f74d447a3a4479191b6f5db7d9362d6c442626eec3563ec",
+      "label_sha256": "b7a2f5792dbc08970e05166605681d657a7b1415f4466ec6835dfb65939fb834"
+    },
+    {
+      "image_id": "tubingen_000071_000019_tcal1",
+      "seq_id": "tubingen_000071",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000071_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000071_000019_tcal1.png",
+      "sha256": "b26d15c34153b78f42679fe780b4077c538c4201cb3802dd704264daf5189b8a",
+      "label_sha256": "f828d72f2271a4eb66e28640ade8c25fd698e0e741cbfe7a187ceedfe63da560"
+    },
+    {
+      "image_id": "tubingen_000072_000019_tcal1",
+      "seq_id": "tubingen_000072",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000072_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000072_000019_tcal1.png",
+      "sha256": "4a8f72e53945113b16c1e640417330aca2177b0d05d50fb8273c91b21029b57c",
+      "label_sha256": "89737b0074246a4aad41a984b589b8018a5498e5650bcf3773a1d694a5e34243"
+    },
+    {
+      "image_id": "tubingen_000073_000019_tcal1",
+      "seq_id": "tubingen_000073",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000073_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000073_000019_tcal1.png",
+      "sha256": "fda010ed0d1a8e7fae4d8a750389b2b075055e83e83bb1909996537d9e972da3",
+      "label_sha256": "7f758eb483d5e55aa238741cde4e7c612bc808417a6c16d8c464bbc5c5cabad2"
+    },
+    {
+      "image_id": "tubingen_000074_000019_tcal1",
+      "seq_id": "tubingen_000074",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000074_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000074_000019_tcal1.png",
+      "sha256": "c30f476b03124a3c6e64509c4fc50d5a815010ed97cabb93525ee0ae846f1624",
+      "label_sha256": "af44ea6fe08874518766eaeaf697c06cdf46ab4215e46387fb4d3ac564a1b2f9"
+    },
+    {
+      "image_id": "tubingen_000075_000019_tcal1",
+      "seq_id": "tubingen_000075",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000075_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000075_000019_tcal1.png",
+      "sha256": "cda03e7f5959d1dd6f6d09483c64ce882014b230c17c27cebcfbcd705f1e09f3",
+      "label_sha256": "f6693bd2f40e0e0ffa1f641f00fc6179cee4a81e4d33378c2626c9df2cf01b01"
+    },
+    {
+      "image_id": "tubingen_000076_000019_tcal1",
+      "seq_id": "tubingen_000076",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000076_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000076_000019_tcal1.png",
+      "sha256": "d52384edc7ab51ab62f6bc059119467c48fb5cf9f710fe1b4fff7bb462d13fd1",
+      "label_sha256": "cf52c5afa7b34c35d0b430f0cbf53e9a30e06381e5d85e2f56cbd529a0bbbba3"
+    },
+    {
+      "image_id": "tubingen_000077_000019_tcal1",
+      "seq_id": "tubingen_000077",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000077_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000077_000019_tcal1.png",
+      "sha256": "f4caed52c1d145755134347c70c6c66471cca6b607ea002bdc05768c904b2f9e",
+      "label_sha256": "68fa69921fd6bfb5c5a83ae7beb75acde54e7acb5dbd2bdd7308d747fd84bf75"
+    },
+    {
+      "image_id": "tubingen_000078_000019_tcal1",
+      "seq_id": "tubingen_000078",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000078_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000078_000019_tcal1.png",
+      "sha256": "1591bac4c152dc6e8edda145617f1e6ea7c6850da99e0ddef3e5f0da9f584816",
+      "label_sha256": "da164cdc34b1765dc24c83319cf70571acef58cecd2ac2c51baaeade0a83774f"
+    },
+    {
+      "image_id": "tubingen_000081_000019_tcal1",
+      "seq_id": "tubingen_000081",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000081_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000081_000019_tcal1.png",
+      "sha256": "25b19764bb096748ea923fac5d7cf8bbd35d45b68392eb3c2b06a2036789c12f",
+      "label_sha256": "92057f14bfedc32b1b74bbb935d1a378afdf999b4cff2a19b5cd0b2f676f7f4a"
+    },
+    {
+      "image_id": "tubingen_000082_000019_tcal1",
+      "seq_id": "tubingen_000082",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000082_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000082_000019_tcal1.png",
+      "sha256": "8979dcdefdedb309d06d1ab12863cf864c5fad8c8e4d33df2ca2a52367b3da07",
+      "label_sha256": "c6e4cd1730add025e1e937179eb63622a5794a104cb702dcb6df575e3afa0571"
+    },
+    {
+      "image_id": "tubingen_000083_000019_tcal1",
+      "seq_id": "tubingen_000083",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000083_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000083_000019_tcal1.png",
+      "sha256": "285c20c85b74e0712982ac53a00f9625fbfcfa6e31fc07f78e7e30561046a730",
+      "label_sha256": "6addcafc60cb3dc3a03afee2bf7e7961fa0b6b1740c0a741c298a9459e537b37"
+    },
+    {
+      "image_id": "tubingen_000084_000019_tcal1",
+      "seq_id": "tubingen_000084",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000084_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000084_000019_tcal1.png",
+      "sha256": "efd4223d141810ffa3633d9e419a5da4f19a4f32e649d78f2a77ef953dc053aa",
+      "label_sha256": "631d0b7a49d3b324bc73da951a6cff9b40a8fbbd160349f8b954c26c174b923b"
+    },
+    {
+      "image_id": "tubingen_000085_000019_tcal1",
+      "seq_id": "tubingen_000085",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000085_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000085_000019_tcal1.png",
+      "sha256": "7ea27b6b521a4da155bd240f9897d0a3859cd38737c03c266f1d28129721b1a7",
+      "label_sha256": "21790a89f47485a9e3dd58771f6ad05adb39178f658f3982863d1fa6c90a586b"
+    },
+    {
+      "image_id": "tubingen_000086_000019_tcal1",
+      "seq_id": "tubingen_000086",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000086_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000086_000019_tcal1.png",
+      "sha256": "0df3594eedccb899e191ed5de2de267e72d8be6bb55ffb869e647931adc6e72d",
+      "label_sha256": "8738b7dff4819411acbfa1d1e25270de334795c17035102e1e164ab1ead8e634"
+    },
+    {
+      "image_id": "tubingen_000087_000019_tcal1",
+      "seq_id": "tubingen_000087",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000087_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000087_000019_tcal1.png",
+      "sha256": "c863215d440c5b9f1f3ef25960555d944ba3d876daca0361c15dd7852a5ec420",
+      "label_sha256": "a7e655875b49bfde57b62d3dfcfc76e1580090da2366db5f7efadfb2c318dbf5"
+    },
+    {
+      "image_id": "tubingen_000088_000019_tcal1",
+      "seq_id": "tubingen_000088",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000088_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000088_000019_tcal1.png",
+      "sha256": "b4d72ed7ad388c40f5a93a1e8b584dc44a133c897e27e8e1b30cbe6cf0d3a803",
+      "label_sha256": "525a7cf423339d4512b29e45ff94e01db84bf9344ab6a1fae83af42f338e2c96"
+    },
+    {
+      "image_id": "tubingen_000089_000019_tcal1",
+      "seq_id": "tubingen_000089",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000089_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000089_000019_tcal1.png",
+      "sha256": "eca5e79531b373d70a7bc8db58416b6c3f0f642902250615cbd566e458764822",
+      "label_sha256": "e51083f2fe4dd9e00449a9bd96a19cfb7a998ac5ad5a619465e060f7fec5654b"
+    },
+    {
+      "image_id": "tubingen_000090_000019_tcal1",
+      "seq_id": "tubingen_000090",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000090_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000090_000019_tcal1.png",
+      "sha256": "a6b7a1b87ec5f22701634d990fbb7a5193b21bd5e6b757c762160ccca7ffb3c9",
+      "label_sha256": "acfb1733a784908af6bc9d024d384d37b76e096441a9011f3365c17af5325b9c"
+    },
+    {
+      "image_id": "tubingen_000091_000019_tcal1",
+      "seq_id": "tubingen_000091",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000091_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000091_000019_tcal1.png",
+      "sha256": "daabb5de9253ef464154ee65a93a6fa871d54ebcc9a2676d2a88537f671dbd4e",
+      "label_sha256": "61b857f48a33da795839ef9d295f6a15dc4ab30adf43b34b40acb4d54cc68f9d"
+    },
+    {
+      "image_id": "tubingen_000092_000019_tcal1",
+      "seq_id": "tubingen_000092",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000092_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000092_000019_tcal1.png",
+      "sha256": "9abd3d6f0c46aaea2071ca5ceb546d99da6fb79cc2571e19c85684fe5705a692",
+      "label_sha256": "8d4735c288b51a36e9ec0eef2094e136e51eaa1d356127735c9769486f7c182a"
+    },
+    {
+      "image_id": "tubingen_000093_000019_tcal1",
+      "seq_id": "tubingen_000093",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000093_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000093_000019_tcal1.png",
+      "sha256": "f8accfce307355c65b4c8c5059e8328b219fa6d1ae8a3ff974c996c254e2f617",
+      "label_sha256": "8090cf217c81bd31183333792f0f014107179432a5b9ac64f1f2437752a30636"
+    },
+    {
+      "image_id": "tubingen_000094_000019_tcal1",
+      "seq_id": "tubingen_000094",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000094_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000094_000019_tcal1.png",
+      "sha256": "9ed8a12e5185165f9ab27dfa5dc7ed7455de92ef38d777d265297b5bcf2114d6",
+      "label_sha256": "b3ba91c16f08aeecc40339220c8243fa0cd8682ae12b69a54024df65437c071a"
+    },
+    {
+      "image_id": "tubingen_000095_000019_tcal1",
+      "seq_id": "tubingen_000095",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000095_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000095_000019_tcal1.png",
+      "sha256": "0ccdeaf39e1991854900e46d42325f702de1a3331220380cab7dce07511b3935",
+      "label_sha256": "733f604093994dad68534c6f30ab6b24dc73f2a02c73bc57b1353d9102411a6c"
+    },
+    {
+      "image_id": "tubingen_000096_000019_tcal1",
+      "seq_id": "tubingen_000096",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000096_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000096_000019_tcal1.png",
+      "sha256": "cbfcc8e0e8d3a37c7595c208e14cff36a68687fe909be766be6d1beec93c0b69",
+      "label_sha256": "8b9292e46687454bef19d11c926405c926b85c10df178f7b5cbade06ce65d081"
+    },
+    {
+      "image_id": "tubingen_000097_000019_tcal1",
+      "seq_id": "tubingen_000097",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000097_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000097_000019_tcal1.png",
+      "sha256": "bd070d577a20ab0dee2be8cfb9341dc7de6a4153050ee5f2476a503b01b7d688",
+      "label_sha256": "fd03b890f375cbda619b482f31d34c8e3699ea09237e8910c137da63ac90f6fb"
+    },
+    {
+      "image_id": "tubingen_000098_000019_tcal1",
+      "seq_id": "tubingen_000098",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000098_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000098_000019_tcal1.png",
+      "sha256": "02e389bc68a6227502fe85fc5f14c541fd38b8f4d3184bf3fd3b4789dac9a300",
+      "label_sha256": "8c9af9aa93ffe31aa7fdde116b3583f7e9ba7e43d13deb1e8e5598829e57c9e0"
+    },
+    {
+      "image_id": "tubingen_000099_000019_tcal1",
+      "seq_id": "tubingen_000099",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000099_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000099_000019_tcal1.png",
+      "sha256": "3fb93f75bd257c15778d8b9fa325c211467e3c9c401f6e1ebbd79698eb5b4e54",
+      "label_sha256": "280d4b9dc1cab710395dc5d9a88866743ecfe795ed0ec101da7fbecf98268920"
+    },
+    {
+      "image_id": "tubingen_000100_000019_tcal1",
+      "seq_id": "tubingen_000100",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000100_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000100_000019_tcal1.png",
+      "sha256": "52db5bfa8fa6b0c4ef5338bf7bf132038c43067d79c640cb62f14eb39bdc2018",
+      "label_sha256": "7db9a52cfacc79519fe8609cb94142b00ec59dff319f2d224d584e8b0ca6f9a7"
+    },
+    {
+      "image_id": "tubingen_000101_000019_tcal1",
+      "seq_id": "tubingen_000101",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000101_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000101_000019_tcal1.png",
+      "sha256": "d8d6c785d46adce5a476d16b0eff47b99a46f2b8bcfdcc3f164f1e39a780eac3",
+      "label_sha256": "7ae923234f0c5edb11db7e92330f6e2fbd76836a45a2d1a75cd9e2394c97a1a0"
+    },
+    {
+      "image_id": "tubingen_000102_000019_tcal1",
+      "seq_id": "tubingen_000102",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000102_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000102_000019_tcal1.png",
+      "sha256": "688ecfd22e019eedf38126df8105a377c89bb6c850b6fa72770c079b05b0eaf9",
+      "label_sha256": "91688c57a1a2c1cce10bbc625052e51ef4a98fb84729a7491f023a0c067a4bb3"
+    },
+    {
+      "image_id": "tubingen_000103_000019_tcal1",
+      "seq_id": "tubingen_000103",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000103_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000103_000019_tcal1.png",
+      "sha256": "9502b13abb96f3c99e672d500e403d1d6058948e9df6d9fc121ac573821e1b03",
+      "label_sha256": "c6babe983914a9dc6c90c0e6126a01e88780575a5a00395f34eee45eff3876b6"
+    },
+    {
+      "image_id": "tubingen_000104_000019_tcal1",
+      "seq_id": "tubingen_000104",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000104_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000104_000019_tcal1.png",
+      "sha256": "c85cd30d9ac6d59c4d91b9c545e9e8ccf57edd8a1e86993a32ebb79a5959026d",
+      "label_sha256": "ac5769531e0d6a3f9452f8e007ea1df62d71592c23f5efe97d32391f11736df1"
+    },
+    {
+      "image_id": "tubingen_000105_000019_tcal1",
+      "seq_id": "tubingen_000105",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000105_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000105_000019_tcal1.png",
+      "sha256": "6bfe23bc45cc1d2b4b13a395fbe70586e86370741e8d0146947dd965752f25f6",
+      "label_sha256": "32c95a86463c44d89644560764962ffb083601932ad4f1225e8a2b65e2cf3b72"
+    },
+    {
+      "image_id": "tubingen_000106_000019_tcal1",
+      "seq_id": "tubingen_000106",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000106_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000106_000019_tcal1.png",
+      "sha256": "ebf208a0fdc431ba57068eec0c555578e2fc7e8ce5e85f7d902c1c9365748d42",
+      "label_sha256": "da2704126d74733c396b731af6353043b2371e1fe7fb49e07d258962c7f4fca4"
+    },
+    {
+      "image_id": "tubingen_000107_000019_tcal1",
+      "seq_id": "tubingen_000107",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000107_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000107_000019_tcal1.png",
+      "sha256": "4d05cb237c522fa3f65eaadf7dde0139b6a83bc4892bc22165d3bd7055952d9c",
+      "label_sha256": "00fe7d02c6112b28ebe1fd902cec1c4a2e70b4a1b9179c0f7db7a1ce35950fd0"
+    },
+    {
+      "image_id": "tubingen_000108_000019_tcal1",
+      "seq_id": "tubingen_000108",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000108_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000108_000019_tcal1.png",
+      "sha256": "08db5b7eef8ea3e210069e54f5fb860942f9e8d4cdc958a17231b64d26ed9df2",
+      "label_sha256": "00d6046148336030d977dcebde875acf36f116f908c9764e92d050d93ba5eff1"
+    },
+    {
+      "image_id": "tubingen_000109_000019_tcal1",
+      "seq_id": "tubingen_000109",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000109_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000109_000019_tcal1.png",
+      "sha256": "239caeeca4b78163fa887ef36c180ccb9914276799828c4ccac31de63071971c",
+      "label_sha256": "c5e03796da40a3b76947567d866bd4aa1d7d85e54f16729fb77522638c1545b3"
+    },
+    {
+      "image_id": "tubingen_000110_000019_tcal1",
+      "seq_id": "tubingen_000110",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000110_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000110_000019_tcal1.png",
+      "sha256": "67c920204d2b84e2ff77bfd96cc7e84f2fc901ba6274cc788024d79e9e5b48a1",
+      "label_sha256": "188d525947b5ee50a44f07caca99ff55e471701147822de68d255c7b6e108444"
+    },
+    {
+      "image_id": "tubingen_000111_000019_tcal1",
+      "seq_id": "tubingen_000111",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000111_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000111_000019_tcal1.png",
+      "sha256": "11af25a102a84a511fb86c11625ef30ad5bae451550a92304975c188f45d31cf",
+      "label_sha256": "e99c84529cdb91dcd0836008be1948a1588be63f9eefc29c802e5e83c88ffeb8"
+    },
+    {
+      "image_id": "tubingen_000112_000019_tcal1",
+      "seq_id": "tubingen_000112",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000112_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000112_000019_tcal1.png",
+      "sha256": "1f928bc28cee8ad276ad73783916b46dcee4d66d254d731215d5fba5c88c8a4d",
+      "label_sha256": "50809278c8ffe63b8e8d972c87fa8dc793f03d2b3f73df722e10996d573712d5"
+    },
+    {
+      "image_id": "tubingen_000113_000019_tcal1",
+      "seq_id": "tubingen_000113",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000113_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000113_000019_tcal1.png",
+      "sha256": "1218deb953daf512580bc7ad4858bcdd7c98b2bbe8986e0933d44a28213c42fc",
+      "label_sha256": "e49638e258d2258d6450a64dd3fbeab3c6525a98728b831669541b37f55503ba"
+    },
+    {
+      "image_id": "tubingen_000114_000019_tcal1",
+      "seq_id": "tubingen_000114",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000114_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000114_000019_tcal1.png",
+      "sha256": "24051fb2699fa4b563f696d239dad3997e541774ed847ee7c49d3624ad234412",
+      "label_sha256": "24f3e343e0d3d9b1596b78d21096f3c2552650c2c04e16a3d5337d0492b1839e"
+    },
+    {
+      "image_id": "tubingen_000115_000019_tcal1",
+      "seq_id": "tubingen_000115",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000115_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000115_000019_tcal1.png",
+      "sha256": "60902f50b572b4c9efdfb0a047f1ab0173db552b46b672469004a7d6ca1f787a",
+      "label_sha256": "949051d7e2b7b657668ab587b028c95caf39b834341e7ffd56d8af592728ece6"
+    },
+    {
+      "image_id": "tubingen_000116_000019_tcal1",
+      "seq_id": "tubingen_000116",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000116_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000116_000019_tcal1.png",
+      "sha256": "4e06063f1f6b46d567f6ed99ee86b0f2315f30f6c1e4d950c8bab6bae3f20325",
+      "label_sha256": "65595d3852b899ab517bef147de10e3ede47b57accb20c5f41f8b23cc3b7020a"
+    },
+    {
+      "image_id": "tubingen_000117_000019_tcal1",
+      "seq_id": "tubingen_000117",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000117_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000117_000019_tcal1.png",
+      "sha256": "9ff6eee90809ad80dd606a3692786a57a8b6a40755cdb575b5c9a6f9b63354eb",
+      "label_sha256": "8cc0be983b19c5594e5665c4c1ef3af360adbcdeeab4050be5d2569297525321"
+    },
+    {
+      "image_id": "tubingen_000118_000019_tcal1",
+      "seq_id": "tubingen_000118",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000118_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000118_000019_tcal1.png",
+      "sha256": "42fc7c0a4c70b0d3b5cbfd6294c9b9d900783bc6f186a47af33341fe627a821b",
+      "label_sha256": "c9c69b97b75765210718beb1f8c77671ee811dba31f608fb40e569dfdac41ad0"
+    },
+    {
+      "image_id": "tubingen_000119_000019_tcal1",
+      "seq_id": "tubingen_000119",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000119_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000119_000019_tcal1.png",
+      "sha256": "435e7723b0382e3939c122ece00e0161cd076acc228e73948f9df5161f5fe5e2",
+      "label_sha256": "f0f51698bcb5182b8ceaca0446efff98be439884ca7af3f994790bb4661723d4"
+    },
+    {
+      "image_id": "tubingen_000120_000019_tcal1",
+      "seq_id": "tubingen_000120",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000120_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000120_000019_tcal1.png",
+      "sha256": "94c2360eea1448f4fe83c146bfe0315f864c90c7081587c58b924a163823846d",
+      "label_sha256": "1c9aac972ac1b8afbf9923f0bcb45feb2e9308f04bdbf58bec4d8d76c95f9f28"
+    },
+    {
+      "image_id": "tubingen_000121_000019_tcal1",
+      "seq_id": "tubingen_000121",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000121_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000121_000019_tcal1.png",
+      "sha256": "3ac36ad8d681b4b96fadf745403aa257b40012d22d8e67890044773f74b920fd",
+      "label_sha256": "09ee3c74756e4bc4026022e95f1cd7a42f8557a62ebea1503cad1efb7d741084"
+    },
+    {
+      "image_id": "tubingen_000122_000019_tcal1",
+      "seq_id": "tubingen_000122",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000122_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000122_000019_tcal1.png",
+      "sha256": "3d9ab3a5cc2f0603f7bf23e02c9e784f57092579e096f7df17aa92b574f53729",
+      "label_sha256": "0891ef688a8ad013126230bce5ea36ca894ccdcf99a9e8e76d80038cd0b5528a"
+    },
+    {
+      "image_id": "tubingen_000123_000019_tcal1",
+      "seq_id": "tubingen_000123",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000123_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000123_000019_tcal1.png",
+      "sha256": "67b619db005445f365f10ce231fc0788e75f22a5f9b2100f9564b02e59be1995",
+      "label_sha256": "dd18108ae5fdda94b42cb325097d0bf5a851c179a7fa444f65cf26d4b1af2460"
+    },
+    {
+      "image_id": "tubingen_000124_000019_tcal1",
+      "seq_id": "tubingen_000124",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000124_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000124_000019_tcal1.png",
+      "sha256": "2d68ae0826b91e81d2e1fc28baffd943f2dffb054ec955f30e1145b56089747c",
+      "label_sha256": "a92bae461b0f2bf9f39172a47be0f4cdf04a6b933a8a265b32c4a43d7da44ac5"
+    },
+    {
+      "image_id": "tubingen_000125_000019_tcal1",
+      "seq_id": "tubingen_000125",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000125_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000125_000019_tcal1.png",
+      "sha256": "770b2b8169c377f8eb2ffcb04fba072e8148bf555b6ef7d4f88435a200bda925",
+      "label_sha256": "fbe4e1fab51fd12f222ca73d6e4166822f7ccf64467204291bd066e1ba613fce"
+    },
+    {
+      "image_id": "tubingen_000126_000019_tcal1",
+      "seq_id": "tubingen_000126",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000126_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000126_000019_tcal1.png",
+      "sha256": "41648328a05e2d00eb7c1403418592812ab20f304529a6759841f3eaa2a3f6ae",
+      "label_sha256": "391be198c19ccaae2e597f084d3c4193416233d1c44bee2dc4e9c38051246a63"
+    },
+    {
+      "image_id": "tubingen_000127_000019_tcal1",
+      "seq_id": "tubingen_000127",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000127_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000127_000019_tcal1.png",
+      "sha256": "f8747c44c7a3a08c6e0f28df9efdd39efc62408e25f2f3f51b50b1a1d48b197c",
+      "label_sha256": "8e1c621de891e94720fbf7281cebbae57166e7a819782a0731949878b4fa8336"
+    },
+    {
+      "image_id": "tubingen_000128_000019_tcal1",
+      "seq_id": "tubingen_000128",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000128_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000128_000019_tcal1.png",
+      "sha256": "4974e751270823c4863e49ea4b77ce2a2222e083032a38561fb40c3c5713ca8c",
+      "label_sha256": "2132eb34696b500541d68783c8dc30262dc7a5e79f4e2f3a66207e921ba24377"
+    },
+    {
+      "image_id": "tubingen_000129_000019_tcal1",
+      "seq_id": "tubingen_000129",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000129_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000129_000019_tcal1.png",
+      "sha256": "99650a7693fa31dc8ef89b822d12d7a4ad87e047274c32a8a408af6d26e3f744",
+      "label_sha256": "b69b1c25075a4d04ccc38c125540d2570d0c388a7b0c7bf9bd3483cab4fe551e"
+    },
+    {
+      "image_id": "tubingen_000130_000019_tcal1",
+      "seq_id": "tubingen_000130",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000130_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000130_000019_tcal1.png",
+      "sha256": "82ed358fe7847ed1948cb2ce386a1fb8be614a02e47657c088fdd29b69b506f6",
+      "label_sha256": "0d427a5ea8775cb503bca58ae234a05d64ac95c668108f46d3a0d6e2b3e0b7b6"
+    },
+    {
+      "image_id": "tubingen_000131_000019_tcal1",
+      "seq_id": "tubingen_000131",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000131_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000131_000019_tcal1.png",
+      "sha256": "b374fcbbf3858d9ce6be965a73586cff7f9f3e1af317b92266a639c67b45ee05",
+      "label_sha256": "6275dd53b6eb1c47b1270d9a85d464925fe7aadefc217a0da77fc3cef2c46518"
+    },
+    {
+      "image_id": "tubingen_000132_000019_tcal1",
+      "seq_id": "tubingen_000132",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000132_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000132_000019_tcal1.png",
+      "sha256": "7e4f0d421ef400991c5885e2785416b9717a3e20cfb60936577f95f4f517acad",
+      "label_sha256": "f8d4cdefbf65c4a86aa2eeec3a82ad1adb23972d2be615583ab972ffc3798f43"
+    },
+    {
+      "image_id": "tubingen_000133_000019_tcal1",
+      "seq_id": "tubingen_000133",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000133_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000133_000019_tcal1.png",
+      "sha256": "31fb579df2baa757fa5cce7845abc650fde584c43223a570b2cbd1e6d111f26f",
+      "label_sha256": "ad04908ac18ef4947e1bb3c85c781080dfcbd24105f2c770da227acd6700e8d1"
+    },
+    {
+      "image_id": "tubingen_000134_000019_tcal1",
+      "seq_id": "tubingen_000134",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000134_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000134_000019_tcal1.png",
+      "sha256": "82509013648e2c4f85a79b5a69e4d67345a26606b19610cbec09d1f61869b322",
+      "label_sha256": "ba10396df65e142039354525d744ced1fc849ac973c756b75303567eb9ad7658"
+    },
+    {
+      "image_id": "tubingen_000135_000019_tcal1",
+      "seq_id": "tubingen_000135",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000135_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000135_000019_tcal1.png",
+      "sha256": "db4171ffa0b756469f52956a9c8c7aa4593b5d3fe63f6baccb580e87482ce225",
+      "label_sha256": "1de63e4ed17ef3e3aabebe976d02d53ceb78c8c4d4098c7b2dcf44f9195277f7"
+    },
+    {
+      "image_id": "tubingen_000136_000019_tcal1",
+      "seq_id": "tubingen_000136",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000136_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000136_000019_tcal1.png",
+      "sha256": "cec9de32bf875aad4b66e9bf4393582333a17904640aac4575ebe0e76aa2fffc",
+      "label_sha256": "ea955b96d0bacbd045355c99ff414ce4d12186a23d05297b03e867bed78cd50f"
+    },
+    {
+      "image_id": "tubingen_000137_000019_tcal1",
+      "seq_id": "tubingen_000137",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000137_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000137_000019_tcal1.png",
+      "sha256": "2974fbaecb77d6f5efc09275bc445e8d0b3e4d42e109fd581be78a73602bc7fa",
+      "label_sha256": "847a44442a94ad0db194d342c84cdc72a065888ed4a4a9e19e7090d6c6d53d7e"
+    },
+    {
+      "image_id": "tubingen_000138_000019_tcal1",
+      "seq_id": "tubingen_000138",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000138_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000138_000019_tcal1.png",
+      "sha256": "d85a19267bd9eceb6fb82b0f2073984a6fd2e0c7fd486041b751c41c42a1b35a",
+      "label_sha256": "cf697f82e00d5a33fe374c70dcf11e849743225560ddb1a81159fabcd28f06e8"
+    },
+    {
+      "image_id": "tubingen_000139_000019_tcal1",
+      "seq_id": "tubingen_000139",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000139_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000139_000019_tcal1.png",
+      "sha256": "7005ec8110d74f675624a9e9189660768fc480998b71611add73497a910c0ad1",
+      "label_sha256": "3050f959ee061afa53b0f35bbbdd2ea1688191f54e45624e87493b6d8e5fc4f8"
+    },
+    {
+      "image_id": "tubingen_000140_000019_tcal1",
+      "seq_id": "tubingen_000140",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000140_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000140_000019_tcal1.png",
+      "sha256": "f90be19281aa34c9b0e93d2b2c60db70c593e8be8ebe632fdd6585961aaa89b1",
+      "label_sha256": "8d68966372481bd88f991d67127fa3daa84f859053d46c726a1e711eb26fc238"
+    },
+    {
+      "image_id": "tubingen_000141_000019_tcal1",
+      "seq_id": "tubingen_000141",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000141_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000141_000019_tcal1.png",
+      "sha256": "7a5bb6e23468741cb788602bf055bb5b75d94d7499a256dfad865df7b608f983",
+      "label_sha256": "cd3f14d69ab7765b5057fee5fc0e7c5fe7093995a9511bd91e1f5fc7775b052d"
+    },
+    {
+      "image_id": "tubingen_000142_000019_tcal1",
+      "seq_id": "tubingen_000142",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000142_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000142_000019_tcal1.png",
+      "sha256": "9c2f8b80a054f1cbb6d4d3e2c5ebda26efe4823cdd4742aad90efd60e290fa13",
+      "label_sha256": "a32068db5ccf64a95e7155afa24691c6c65e68eab3686ed97c565249e748de03"
+    },
+    {
+      "image_id": "tubingen_000143_000019_tcal1",
+      "seq_id": "tubingen_000143",
+      "image": "data/TRAIN_CAL/v1/images/tubingen/tubingen_000143_000019_tcal1.png",
+      "label": "data/TRAIN_CAL/v1/labels/tubingen/tubingen_000143_000019_tcal1.png",
+      "sha256": "7c059cd9ab7d93984a971f050d690f14589677cd7ec0e2d89f0d3ab198eb1d31",
+      "label_sha256": "d75fcc374f7997b41592cafb10e80db55ea0d4a1997aafa511d3065b671af022"
+    }
+  ]
+}

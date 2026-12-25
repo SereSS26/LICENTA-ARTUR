@@ -1,0 +1,28 @@
+{
+  "manifest_sha256": "d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672",
+  "schema": "roadobs.train_cal_slot_pins/v1",
+  "slots": {
+    "flowclas_official_sam": {
+      "cache_key": "74a297cd2cac78c5b160b5091c20937dc90d230951d9daeba10db27cbf13c489",
+      "frames_jsonl_sha256": "c062d3efcda901fd71eabfd66f730344a2cf828981a6452707cb2af4cf9507e9",
+      "git_sha": "3e10aae013009edaee669731df4da94122dc6ac3"
+    },
+    "flowclas_raw": {
+      "cache_key": "feeb86d2addddd4e4378a270376dc2ae340e52e52dbb7d5672a9a825b1d2371b",
+      "frames_jsonl_sha256": "a17209d89ed21e9193b4fe59f16a2b6f06b5e54f3b704fef9a8e7c4b7255da86",
+      "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442"
+    },
+    "uem_dd_z1_fp32": {
+      "cache_key": "a765ebad9467e8253d5a746d98818d6aa151e2e98c18ac333bdc0a0bcd4370de",
+      "frames_jsonl_sha256": "5c101f5cac76d2c584d0f806a8adb60cb612087850e5757397c8b88ea37307e5",
+      "git_sha": "6a592937e5139505330922ef3d5d737cd82cb087"
+    },
+    "uem_dd_z1_tf32_wb9_naive": {
+      "cache_key": "6c3927033c6d4ad77fcc0d4fa25a59c146e05c9550c51f324259a090dadbf7a3",
+      "frames_jsonl_sha256": "8fac3d6d727ce479191c5f06fd7cbdc65298bbbb1d753d919f0ff9182f5a81ca",
+      "git_sha": "8950140b47a0f10e8dbdd9ba33ef86d9d0140442"
+    }
+  },
+  "split": "TRAIN-CAL-v1",
+  "train_splits_sha256": "dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90"
+}
