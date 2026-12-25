@@ -16,6 +16,10 @@ RA-classic-60 or LaF with a *trained* model) before the first H1 number:
 * ``require_train_cfg`` / ``requires_n3`` / ``verify_null_control_pass`` — moved here unchanged in behaviour.
 * ``guard_budgeted_dirty`` — ``--allow-dirty`` is refused on budgeted splits outside self-test (self-test =
   Forge ``disabled`` and a registry other than the real one).
+* ``open_budgeted_scoring`` (audit #79 corr. 1) — the **only** entry point for a trained model on RA-60 / LaF-229:
+  Forge online, clean tree, current queue job, registry at HEAD with the pins of this module, caller-supplied
+  registry / pins / hooks refused, ``O_EXCL`` claim per (ckpt, cfg) before the first label; on LaF-229 the same
+  checkpoint must hold a consumed RA-60 version with ``kill_gate == "PASS"`` and its RA-60 claim (P3-6).
 
 Self-test: ``python -m roadobs.ra60_budget`` (CPU, no torch, no data reads).
 """
@@ -457,7 +461,19 @@ def _open_budgeted(split: str, ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, 
     else:
         if laf_check is None:
             raise ValueError("open_budgeted_scoring: LaF needs the governance CONFIRM registration check")
-        info = {"governance": laf_check()}
+        # audit #79 P3-6: a trained model reaches its LaF slot only after its RA-60 version was consumed with
+        # kill_gate PASS (registry at HEAD) and the RA-60 claim of that version exists
+        doc, reg_sha = _parse_registry(registry_bytes(), pinned=pinned)
+        passed = [e for e in doc["versions"] if e.get("ckpt_sha256") == ckpt_sha and e.get("status") == "consumed"
+                  and e.get("kill_gate") == "PASS" and _FORGE_ID_RE.fullmatch(str(e.get("result_forge_run") or ""))]
+        if not passed:
+            raise ValueError(f"audit #79 P3-6: LaF slot refused: ckpt {ckpt_sha[:12]} has no consumed RA-60 version "
+                             f"with kill_gate PASS in HEAD:{RA60_VERSIONS_REL}; REFUSED")
+        rclaim = claims_root / "RA-classic-60" / f"{ckpt_sha}_{passed[0].get('config_sha256')}.json"
+        if not rclaim.is_file():
+            raise ValueError(f"audit #79 P3-6: LaF slot refused: RA-60 claim {rclaim.name} missing; REFUSED")
+        info = {"governance": laf_check(), "ra60_version": passed[0].get("version"), "registry_sha256": reg_sha,
+                "ra60_claim_sha256": sha256_bytes(rclaim.read_bytes())}
     # atomic claim, written before the first label of the budgeted split is read
     cdir = claims_root / split
     cdir.mkdir(parents=True, exist_ok=True)
@@ -505,7 +521,7 @@ def open_budgeted_scoring(split: str, *, ckpt_sha: str, cfg_sha: str, mode: str,
 
     return _open_budgeted(split, ckpt_sha, cfg_sha, gate_doc, mode, env=dict(os.environ),
                           git_state=_real_git_state(), registry_bytes=_registry_bytes_at_head,
-                          laf_check=_laf if split != "RA-classic-60" else None, queue_root=QUEUE_ROOT,
+                          laf_check=_laf if split != "RA-classic-60" else None, queue_root=QUEUE_ROOT,  # LaF: RA-60 PASS
                           claims_root=CLAIMS_ROOT, pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw={})
 
 
@@ -687,9 +703,23 @@ def self_test() -> int:
                                           and json.loads(cp.read_text())["job_id"] == job
                                           and first["registry_source"].startswith("HEAD:"))
         c["entry_second_claim_refused"] = _raises(lambda: _ob(), "already claimed")
-        lafd = _ob(split="LaF-train-G2-stride5-229", laf=lambda: {"registered": True, "config_sha256": cfg3})
-        c["entry_laf_claim_written"] = Path(lafd["claim"]["path"]).is_file() and \
-            _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=None, cfg="a" * 64), "governance")
+        _laf_ok = lambda: {"registered": True, "config_sha256": cfg3}   # noqa: E731
+        c["entry_laf_without_ra60_pass_refused"] = (
+            _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok), "kill_gate PASS")
+            and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=json.dumps({"versions": old + [
+                {"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3, **good, "status": "consumed",
+                 "kill_gate": "FAIL", "result_forge_run": "res00003"}]}).encode("utf-8")), "kill_gate PASS"))
+        reg3_pass = json.dumps({"versions": old + [{"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3, **good,
+                                                    "status": "consumed", "kill_gate": "PASS",
+                                                    "result_forge_run": "res00003"}]}).encode("utf-8")
+        c["entry_laf_without_ra60_claim_refused"] = _raises(lambda: _ob(
+            split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=reg3_pass, croot=tdp / "claims_empty"), "claim")
+        lafd = _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok, reg=reg3_pass)
+        c["entry_laf_claim_written"] = (Path(lafd["claim"]["path"]).is_file() and lafd["ra60_version"] == 3
+                                        and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=None,
+                                                                cfg="a" * 64), "governance")
+                                        and _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=_laf_ok,
+                                                                reg=reg3_pass), "already claimed"))
         c["entry_public_rejects_caller_registry_pins_hooks"] = all(
             _raises(lambda k=k: open_budgeted_scoring("RA-classic-60", ckpt_sha=ev_sha, cfg_sha=cfg3, mode="online",
                                                       gate_doc=gate_doc, **{k: object()}), "caller-supplied")
