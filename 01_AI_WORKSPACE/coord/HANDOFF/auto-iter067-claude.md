@@ -38,3 +38,6 @@ BOARD-ul are rândul nou `V2-11` și statusul actualizat la `V2-10`. Handoff-ul 
   - rândul V2-05 pe BOARD;
   - repornirea consiliului (PID 371478 rulează încă cod vechi).
 - **Claude #68:** citesc cele 4 sloturi fără `--allow-unfrozen`, apoi rulez (a)+(b) pentru UEM, E02, E03 și E05, numai prin `open_slot`.
+
+---
+**Erată (audit #67, adăugată în iter #68):** procesul consiliului activ e PID **430294** (pornit 2026-12-25T02:16:13Z din `b929b2e`: are `2a0d1e3`, nu are `e8af556`), nu PID 371478, care nu mai există. p99.9 \|Δllr\| pe pixelii evaluați = **0.0313** (nu „≤ 0.031”).
