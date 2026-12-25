@@ -675,9 +675,12 @@ def _forge_path() -> str:
 
 
 def _real_prior_slot_runs(tag: str) -> list[dict[str, Any]]:
-    """Every Forge run that claimed ``tag``. Forge's tag index did not return the per-slot tag in the iter #81 upload
-    test (``wm71beig``) while the shared ``budget-claim`` tag set in the same assignment was found, so the server
-    query uses ``budget-claim`` and the slot is matched client-side (tag or ``config.budget_claim.slot_tag``)."""
+    """Every Forge run that claimed ``tag`` (secondary trace; the primary guard is the ``O_EXCL`` claim file).
+
+    In the iter #81 upload test (``wm71beig``) the Forge search returned the shared ``budget-claim`` tag ~1 min after
+    the run and the per-slot tag (and the summary) only several minutes later (index / summary lag, not a refusal).
+    The server query therefore uses ``budget-claim`` and the slot is matched client-side (tag or
+    ``config.budget_claim.slot_tag``); a run claimed minutes earlier may still be invisible here."""
     out = []
     for r in _forge_api().runs(_forge_path(), filters={"tags": {"$in": ["budget-claim"]}}):
         tags = list(r.tags or [])
