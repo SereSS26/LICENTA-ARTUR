@@ -28,6 +28,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -176,7 +177,7 @@ def run_claude_step(state: dict) -> tuple[bool, str]:
         "- Respectă DEC-008 și protocol/PREREG_V2.md: guvernanță pe 3 niveluri (EXPLORE pe TRAIN/DEV-synth fără micro-birocrație; CONFIRM pe LaF-229/SELECT max 9 configurații; ZERO fitare pe LaF!).\n"
         "- Pentru orice rulare GPU, depune jobul prin `scripts/gpu_queue_runner.py submit` (NU rula direct pe GPU în afara cozii!) și lasă arborele git curat înainte de submit.\n"
         "- Actualizează coord/BOARD.md cu progresul real și scrie un rezumat concis cu run IDs Forge / metrici / pasul următor.\n"
-        "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie linia exactă `PHASE_READY_FOR_AUDIT` la final."
+        "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie tokenul `PHASE_READY_FOR_AUDIT` singur pe ULTIMA linie nevidă (altfel nu-l menționa deloc; doar ultima linie contează)."
     )
     cmd = [
         "claude", "-p",
@@ -221,10 +222,88 @@ def write_agent_stdout(handoff: Path, text: str) -> Path:
     return dst
 
 
-def handoff_texts(builder_handoff: str) -> str:
-    """The agent-written handoff plus its CLI stdout sibling (PHASE_READY_FOR_AUDIT may be in either)."""
+PHASE_READY_TOKEN = "PHASE_READY_FOR_AUDIT"
+VERDICT_RE = re.compile(r"^\**VERDICT: (APPROVED|REVISE|ADVANCE_PHASE)\**$")
+
+
+def phase_ready_signalled(text: str) -> bool:
+    """Audit #66 (P1): the token counts only when the LAST non-empty line is exactly the token. Substring search
+    counted negated/quoted mentions ("so I'm not writing `PHASE_READY_FOR_AUDIT`") as a positive signal."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return bool(lines) and lines[-1] == PHASE_READY_TOKEN
+
+
+def parse_verdict(text: str) -> str | None:
+    """Audit #66 (P1): the verdict is the FIRST line that is entirely ``VERDICT: X`` (optionally bold), outside
+    fenced code blocks; quoted (``> ...``), indented, inline or negated mentions never match."""
+    in_fence = False
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if line.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = VERDICT_RE.match(line)
+        if m:
+            return m.group(1)
+    return None
+
+
+def handoff_paths(builder_handoff: str) -> list[Path]:
+    """The agent-written handoff plus its CLI stdout sibling."""
     p = COORD / "HANDOFF" / builder_handoff
-    return "\n".join(q.read_text(encoding="utf-8") for q in (p, p.with_name(p.stem + ".stdout.md")) if q.exists())
+    return [q for q in (p, p.with_name(p.stem + ".stdout.md")) if q.exists()]
+
+
+def handoff_phase_ready(builder_handoff: str) -> bool:
+    """PHASE_READY_FOR_AUDIT on the last non-empty line of either file (each file judged on its own)."""
+    return any(phase_ready_signalled(q.read_text(encoding="utf-8")) for q in handoff_paths(builder_handoff))
+
+
+def _self_test() -> int:
+    """Negated / quoted / inline / fenced mentions must never trigger a phase signal (audit #66 corr. 1)."""
+    T = PHASE_READY_TOKEN
+    ready_cases = {
+        "exact_last_line": (f"rezumat\n\n{T}\n", True),
+        "exact_last_line_trailing_ws": (f"rezumat\n{T}   \n\n  \n", True),
+        "negated_en": (f"so I'm not writing `{T}`\n", False),
+        "negated_ro_last": (f"x\nNu scriu {T}: (b) lipsește.\n", False),
+        "backticked_last": (f"x\n`{T}`\n", False),
+        "quoted_last": (f"x\n> {T}\n", False),
+        "token_mid_then_text": (f"{T}\nmai e de lucru\n", False),
+        "token_with_suffix": (f"x\n{T}_NOT\n", False),
+        "empty": ("", False),
+    }
+    V = "VERDICT"
+    verdict_cases = {
+        "bold_first": (f"**{V}: REVISE**\n\ntext", "REVISE"),
+        "plain_advance": (f"{V}: ADVANCE_PHASE\n", "ADVANCE_PHASE"),
+        "first_match_wins": (f"**{V}: REVISE**\nlater: \n**{V}: ADVANCE_PHASE**\n", "REVISE"),
+        "negated_inline": (f"Nu dau {V}: ADVANCE_PHASE încă.\n**{V}: REVISE**\n", "REVISE"),
+        "inline_mention_only": (f"Răspunde cu {V}: APPROVED / REVISE / ADVANCE_PHASE.\n", None),
+        "quoted_block": (f"> **{V}: ADVANCE_PHASE**\n**{V}: REVISE**\n", "REVISE"),
+        "backticked": (f"`{V}: ADVANCE_PHASE`\n", None),
+        "fenced_code": (f"```\n**{V}: ADVANCE_PHASE**\n```\n**{V}: APPROVED**\n", "APPROVED"),
+        "indented": (f"    **{V}: ADVANCE_PHASE**\n", None),
+        "with_suffix": (f"**{V}: ADVANCE_PHASE** (nu)\n", None),
+        "unknown_verdict": (f"**{V}: MAYBE**\n", None),
+    }
+    ok = {f"ready/{k}": phase_ready_signalled(t) is exp for k, (t, exp) in ready_cases.items()}
+    ok.update({f"verdict/{k}": parse_verdict(t) == exp for k, (t, exp) in verdict_cases.items()})
+    # the iter #66 stdout that tripped the substring check, if still on disk
+    p66 = COORD / "HANDOFF" / "auto-iter066-claude.md"
+    if p66.exists():
+        txt = p66.read_text(encoding="utf-8")
+        ok["real/iter066_stdout_negated"] = (T in txt) and not phase_ready_signalled(txt)
+    for name in ("auto-iter066-audit.md", "auto-iter065-audit.md"):
+        rp = COORD / "REVIEWS" / name
+        if rp.exists():
+            ok[f"real/{name}_is_revise"] = parse_verdict(rp.read_text(encoding="utf-8")) == "REVISE"
+    good = all(ok.values())
+    print(json.dumps({"council_token_self_test": "PASS" if good else "FAIL", "n_checks": len(ok),
+                      "failed": [k for k, v in ok.items() if not v]}, indent=2))
+    return 0 if good else 1
 
 
 def run_codex_builder_step(state: dict, reason: str) -> tuple[bool, str]:
@@ -246,7 +325,7 @@ def run_codex_builder_step(state: dict, reason: str) -> tuple[bool, str]:
         "- Respectă DEC-008 și protocol/PREREG_V2.md: guvernanță pe 3 niveluri (EXPLORE pe TRAIN/DEV-synth fără micro-birocrație; CONFIRM pe LaF-229/SELECT max 9 configurații; ZERO fitare pe LaF!).\n"
         "- Pentru orice rulare GPU, depune jobul prin `scripts/gpu_queue_runner.py submit` (NU rula direct pe GPU în afara cozii!) și lasă arborele git curat înainte de submit.\n"
         "- Actualizează coord/BOARD.md cu progresul real și scrie un rezumat concis cu run IDs Forge / metrici / pasul următor.\n"
-        "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie linia exactă `PHASE_READY_FOR_AUDIT` la final."
+        "- Dacă toate criteriile fazei curente sunt îndeplinite și verificate, scrie tokenul `PHASE_READY_FOR_AUDIT` singur pe ULTIMA linie nevidă (altfel nu-l menționa deloc; doar ultima linie contează)."
     )
     cmd = [
         "codex", "exec",
@@ -299,7 +378,7 @@ def run_codex_audit(state: dict, builder_handoff: str | None = None) -> tuple[bo
         "1) Respectarea regulilor anti-reward-hacking: eval/ și manifests/ înghețate, zero fitare pe LaF, izolarea HOLDOUT & SOS, zero modificări în third_party/ și 02_DOCUMENTATIE_ARTUR/.\n"
         "2) Corectitudinea tehnică a codului, a cache-ului FP16 (cheie SHA, <40 GiB) și a cifrelor logate în CoreWeave Forge.\n"
         "3) Direcția strategică SOTA: aprobă sau impune corecții obligatorii clare pentru Claude Opus și Gemini Neon în iterația următoare, și decide dacă faza curentă poate avansa.\n"
-        "NU modifica codul metodei și NU atinge 02_DOCUMENTATIE_ARTUR/. Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
+        "NU modifica codul metodei și NU atinge 02_DOCUMENTATIE_ARTUR/. Răspunde concis în română; verdictul e PRIMA linie de forma `**VERDICT: APPROVED|REVISE|ADVANCE_PHASE**` (singură pe linie)."
     )
     res = None
     effort_used = "ultra"
@@ -351,7 +430,7 @@ def run_claude_readonly_audit(state: dict, reason: str, builder_handoff: str | N
         f"Ești Claude Opus Max (Fallback Creier Central & Validator Independent Read-Only, sesiune separată) în consiliul autonom (iter #{it}, faza {phase}; motiv preluare: {reason}).\n"
         f"Citește coord/BOARD.md, coord/HANDOFF/{handoff_name} (+ stdout-ul CLI în `.stdout.md` alăturat, dacă există) și handoff-urile recente, verifică strict regulile anti-reward-hacking, "
         "lipsa modificărilor în third_party/ și 02_DOCUMENTATIE_ARTUR/, corectitudinea tehnică/Forge și dă corecțiile obligatorii pentru pasul următor. "
-        "Răspunde concis în română cu VERDICT: APPROVED / REVISE / ADVANCE_PHASE."
+        "Răspunde concis în română; verdictul e PRIMA linie de forma `**VERDICT: APPROVED|REVISE|ADVANCE_PHASE**` (singură pe linie)."
     )
     cmd = [
         "claude", "-p",
@@ -427,7 +506,7 @@ def run_once(force_no_wait: bool = False) -> int:
         ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
         append_log(f"**GPT-6.3-Astra (`xhigh` · Audit)** — {msg_g}")
     else:
-        if "PHASE_READY_FOR_AUDIT" in handoff_texts(builder_handoff):
+        if handoff_phase_ready(builder_handoff):
             ok_g, msg_g = run_codex_audit(state, builder_handoff=builder_handoff)
             append_log(f"**GPT-6.3-Astra (`xhigh` · Phase Audit)** — {msg_g}")
         else:
@@ -438,7 +517,7 @@ def run_once(force_no_wait: bool = False) -> int:
         review_path = COORD / "REVIEWS" / fname
         if ok_g and review_path.exists():
             review_text = review_path.read_text(encoding="utf-8")
-            if "VERDICT: ADVANCE_PHASE" in review_text:
+            if parse_verdict(review_text) == "ADVANCE_PHASE":
                 order = state["phase_order"]
                 idx = order.index(state["phase"])
                 if idx + 1 < len(order):
@@ -459,7 +538,10 @@ def run_once(force_no_wait: bool = False) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="24/7 Guarded Autonomous Tri-Agent Council")
     ap.add_argument("--once", action="store_true", help="Run a single council cycle and exit")
+    ap.add_argument("--self-test", action="store_true", help="Token/verdict parser self-test (no side effects)")
     args = ap.parse_args()
+    if args.self_test:
+        return _self_test()
 
     COORD.mkdir(parents=True, exist_ok=True)
     lock_f = open(LOCK_PATH, "w")
