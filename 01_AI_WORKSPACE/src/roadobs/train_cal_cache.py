@@ -287,7 +287,17 @@ def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = F
         raise CachePolicyError(f"TRAIN-CAL slot {tag!r} has no committed pin (cache_key, git_sha, frames_jsonl_sha256)"
                                " in SLOT_PINS; refused outside --allow-unfrozen")
     manifest_path, frozen = locate_manifest(allow_unfrozen=allow_unfrozen, _sim_workspace=_sim_workspace)
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # audit #73 (P1): the items (ids checked against frames.jsonl) are parsed from the very bytes whose SHA-256 is
+    # checked here against the TRAIN-CAL v1 pin (locate_manifest hashed an earlier read of the file); the report
+    # carries the SHA of these bytes, not the constant
+    manifest_bytes = read_regular_bytes(manifest_path, "TRAIN-CAL manifest")
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+    if manifest_sha != TRAIN_CAL_MANIFEST_SHA256:
+        raise CachePolicyError(f"TRAIN-CAL manifest SHA-256 at read {manifest_sha[:12]} != pinned "
+                               f"{TRAIN_CAL_MANIFEST_SHA256[:12]} (changed after locate_manifest)")
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("items"), list):
+        raise CachePolicyError("TRAIN-CAL manifest without an items list")
     if manifest.get("split") != SPLIT or manifest.get("source_splits_sha256") not in (None, TRAIN_SPLITS_SHA256):
         raise CachePolicyError(f"manifest split {manifest.get('split')!r} / source_splits_sha256 "
                                f"{manifest.get('source_splits_sha256')!r} != TRAIN-CAL v1 pins")
@@ -321,7 +331,7 @@ def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = F
             n_hashed += 1
     report = {"tag": tag, "manifest": _rel(manifest_path), "manifest_frozen": frozen,
               "allow_unfrozen": bool(allow_unfrozen), "verify_frames_requested": verify_frames_requested, "verify_frames": verify_frames,
-              "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256, "cache_key": key, "git_sha": git_sha,
+              "manifest_sha256": manifest_sha, "cache_key": key, "git_sha": git_sha,
               "frames_jsonl_sha256": meta["frames_jsonl_sha256"], "n_frames": len(rec_ids),
               "npz_rehashed": n_hashed, "pinned": pin is not None, "ok": True}
     return meta, recs, manifest["items"], report

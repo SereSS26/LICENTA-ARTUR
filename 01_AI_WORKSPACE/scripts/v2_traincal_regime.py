@@ -245,16 +245,43 @@ def load_label_verified(item: dict[str, Any], remap: dict[str, int]) -> np.ndarr
     return decode_label_bytes(data, remap, str(lbl_p))
 
 
-def read_manifest_once(man_p: Path, expected_sha256: str) -> dict[str, Any]:
-    """The manifest whose items (label paths + ``label_sha256``) drive the evaluation is parsed from the very bytes
-    whose SHA-256 is checked against the value recorded in the config / pinned for TRAIN-CAL (audit #72)."""
-    data = man_p.read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected_sha256:
-        raise ValueError(f"{man_p.name}: manifest SHA-256 != {expected_sha256[:12]} recorded before evaluation")
+def read_manifest_verified(man_p: Path, expected_sha256: str | None = None) -> tuple[dict[str, Any], list[Any], str]:
+    """Audit #73 (P1): ONE read of the manifest (``O_NOFOLLOW``, regular file) -> (items doc, evaluator entries, SHA-256
+    of those bytes). The entries, incl. ``seq_id`` (bootstrap blocks), are built from the same parsed items with the
+    ``smiyc_wrapper.load_manifest`` rules (``_entry`` + ``validate_manifest``; a mapping manifest uses ``items``), so no
+    second read can change the grouping under unchanged reported hashes. ``expected_sha256`` (TRAIN-CAL pin / config)
+    is checked on these bytes."""
+    import smiyc_wrapper as sw
+    from roadobs.cache_io import read_regular_bytes
+
+    data = read_regular_bytes(man_p, "manifest")
+    sha = hashlib.sha256(data).hexdigest()
+    if expected_sha256 is not None and sha != expected_sha256:
+        raise ValueError(f"{man_p.name}: manifest SHA-256 {sha[:12]} != {expected_sha256[:12]} recorded before "
+                         "evaluation")
     raw = json.loads(data.decode("utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("items"), list):
         raise ValueError(f"{man_p.name}: manifest without an items list")
-    return raw
+    entries = sw.validate_manifest([sw._entry(x) for x in raw["items"]])
+    for e, it in zip(entries, raw["items"], strict=True):
+        if not isinstance(it, dict) or e.image_id != it.get("image_id"):
+            raise ValueError(f"{man_p.name}: entry {e.image_id!r} is not the item's own image_id")
+    return raw, entries, sha
+
+
+def read_manifest_once(man_p: Path, expected_sha256: str) -> dict[str, Any]:
+    """The manifest whose items (label paths + ``label_sha256``) drive the evaluation is parsed from the very bytes
+    whose SHA-256 is checked against the value recorded in the config / pinned for TRAIN-CAL (audit #72)."""
+    return read_manifest_verified(man_p, expected_sha256)[0]
+
+
+def check_manifest_sha_concordance(read_sha: str, **others: Any) -> dict[str, str]:
+    """Audit #73 (P1): the SHA-256 of the bytes the evaluation parsed must equal every SHA reported for the manifest
+    (config, provenance captured before evaluation, governance identity, TRAIN-CAL pin, open_slot reports)."""
+    bad = {k: str(v)[:12] for k, v in others.items() if v != read_sha}
+    if bad:
+        raise RuntimeError(f"manifest SHA-256 discordance: parsed bytes {read_sha[:12]} vs {bad}")
+    return {"read": read_sha, **{k: str(v) for k, v in others.items()}}
 
 
 def uem_cache_preproc(meta: dict[str, Any]) -> dict[str, Any]:
@@ -304,16 +331,20 @@ def check_uem_preproc_matches_slot(pre: dict[str, Any], method: str, where: str)
     return str(pre["precision"])
 
 
-def check_target_allowed(split: str, manifest_path: Path | str | None = None) -> None:
-    """Refuse HOLDOUT, SOS, Street Obstacle Sequences, S.O.S., FS-LaF, LaF-NoKnown."""
+def check_target_allowed(split: str, manifest_path: Path | str | None = None,
+                         manifest_doc: dict[str, Any] | None = None) -> None:
+    """Refuse HOLDOUT, SOS, Street Obstacle Sequences, S.O.S., FS-LaF, LaF-NoKnown. ``manifest_doc`` (audit #73) = the
+    items doc parsed from the verified bytes, checked instead of a re-read of the file."""
     from roadobs.cache_io import CachePolicyError, check_split_allowed
 
     check_split_allowed(split, manifest_path)
     texts = [str(split)]
+    if manifest_doc is not None:
+        texts += [str(manifest_doc[k]) for k in ("split", "name", "dataset", "source") if manifest_doc.get(k)]
     if manifest_path is not None:
         texts.append(str(manifest_path))
         mp = Path(manifest_path)
-        if mp.is_file() and mp.suffix == ".json":
+        if manifest_doc is None and mp.is_file() and mp.suffix == ".json":
             try:
                 mj = json.loads(mp.read_text(encoding="utf-8"))
                 if isinstance(mj, dict):
@@ -704,14 +735,16 @@ def calibrate_on_traincal(
     prov = preflight_provenance(method, man_p, require_clean=require_clean, clean_wait_min=clean_wait_min)
     prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
     frozen_pins = _frozen_slot_pins()
-    raw = read_manifest_once(man_p, TC_MANIFEST_SHA256)  # audit #72: items parsed from the hashed (pinned) bytes
-    entries = sw.load_manifest(man_p)
+    # audit #73 (P1): items AND entries (seq_id) from one read of the pinned bytes; no sw.load_manifest re-read
+    raw, entries, man_sha = read_manifest_verified(man_p, TC_MANIFEST_SHA256)
+    check_manifest_sha_concordance(man_sha, pin=TC_MANIFEST_SHA256, provenance=prov.manifest_sha256)
 
     loaded: dict[str, tuple[Path, dict[str, dict[str, Any]], str]] = {}
     pins: dict[str, dict[str, Any]] = {}
     for role, (tag, key) in slots.items():
         meta, recs, _, rep = open_slot(tag, allow_unfrozen=False, verify_frames=True)
         check_slot_report(tag, rep, frozen_pins)
+        check_manifest_sha_concordance(man_sha, **{f"open_slot_{tag}": rep.get("manifest_sha256")})
         if SLOT_SPECS[tag]["family"] == "uem":  # audit #72 corr. 3: precision from the slot's own (key-bound) meta
             check_uem_preproc_matches_slot(uem_cache_preproc(meta), method, f"TRAIN-CAL slot {tag!r}")
         cdir = slot_dir(CACHE_ROOT, TC_SPLIT, tag)
@@ -763,7 +796,7 @@ def calibrate_on_traincal(
         "e05_fisher_spec": _e05_spec(method),
         "validity_disclosure": VALIDITY_DISCLOSURE,
         "manifest": str(man_p.relative_to(WS)),
-        "manifest_sha256": sha256_file(man_p),
+        "manifest_sha256": man_sha,
         "donor_trace": TRAINCAL_DONOR_TRACE if donor_p.exists() else None,
         "donor_trace_sha256": sha256_file(donor_p) if donor_p.exists() else None,
         "cache_pins": pins,
@@ -846,19 +879,20 @@ def build_eval_config(
     calibration_path: Path | str,
     *,
     _validated: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    _manifest: tuple[dict[str, Any], list[Any], str] | None = None,
 ) -> tuple[dict[str, Any], Path, dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, Any],
            dict[str, Any]]:
     """Return (config, manifest, loaded caches, calibration report, verified UEM precision). The calibration is always
     loaded from
     ``calibration_path`` and validated (``load_frozen_calibration``); ``_validated`` only avoids re-validating
-    inside ``evaluate_dual_regime``. The config dict is byte-identical to the one registered in 1496629."""
-    import smiyc_wrapper as sw
-
+    inside ``evaluate_dual_regime``. The config dict is byte-identical to the one registered in 1496629.
+    ``_manifest`` = the ``read_manifest_verified`` result of ``evaluate_dual_regime`` (audit #73: the config SHA is the
+    SHA of the bytes the evaluation parses); otherwise the manifest is read once here."""
     man_p = check_eval_target(split, method)
     calibration, cal_rep = _validated or load_frozen_calibration(method, calibration_path)
     spec = SPLIT_SPECS[split]
 
-    entries = sw.load_manifest(man_p)
+    _raw, entries, man_sha = _manifest if _manifest is not None else read_manifest_verified(man_p)
     cache_spec = _resolve_target_caches(split, method)
     loaded, pins, uem_checked = _load_target_caches(cache_spec, man_p, len(entries), split, method=method)
     frozen_thresh = float(calibration["frozen_thresh_p"])
@@ -875,7 +909,7 @@ def build_eval_config(
         "split": split,
         "track": spec["track"],
         "manifest": spec["manifest"],
-        "manifest_sha256": sha256_file(man_p),
+        "manifest_sha256": man_sha,
         "cache_pins": pins,
         "calibration_split": calibration["calibration_split"],
         "calibration_manifest_frozen": True,
@@ -906,13 +940,19 @@ def evaluate_dual_regime(
     calibration = validated[0]
     prov = preflight_provenance(method, man_p0, require_clean=require_clean, clean_wait_min=clean_wait_min)
     prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
+    # audit #73 (P1): ONE manifest read; labels (items), entries + seq_id (bootstrap blocks) and the config SHA all
+    # come from these bytes, and every other reported SHA (provenance, governance identity) must equal theirs
+    vm = read_manifest_verified(man_p0)
+    raw, entries, man_sha = vm
+    check_target_allowed(split, man_p0, manifest_doc=raw)
     cfg, man_p, loaded, cal_rep, uem_checked = build_eval_config(split, method, calibration_path,
-                                                                 _validated=validated)
+                                                                 _validated=validated, _manifest=vm)
     spec = SPLIT_SPECS[split]
     frozen_thresh = float(cfg["frozen_thresh_p"])
-    raw = read_manifest_once(man_p, cfg["manifest_sha256"])  # audit #72: items parsed from the hashed bytes
-    entries = sw.load_manifest(man_p)
     gov = require_registered(split, cfg, manifest_path=man_p)  # CONFIRM requires prospective commit in registry
+    gov["manifest_sha_concordance"] = check_manifest_sha_concordance(
+        man_sha, config=cfg["manifest_sha256"], provenance=prov.manifest_sha256,
+        governance=gov.get("manifest_sha256"))
 
     big = len(entries) > 100
     ev_a = sw.SMIYCEvaluator(
@@ -1077,6 +1117,9 @@ def upload_dual_to_forge(
         raise RuntimeError(f"verify_hashes fails at upload (was OK before evaluation): {problems[:3]}")
     if sha256_file(man_p) != prov.manifest_sha256:
         raise RuntimeError(f"{man_p.name} changed between evaluation and upload")
+    # audit #73 (P1): config, provenance and governance must report the SHA of the bytes the evaluation parsed
+    check_manifest_sha_concordance(str(cfg.get("manifest_sha256")), provenance=prov.manifest_sha256,
+                                   governance=(res.get("governance") or {}).get("manifest_sha256"))
     up_sha, up_dirty = git_state(WS)
     metrics = _flatten_forge_metrics(res)
     allow_nan = {k for k, v in metrics.items() if isinstance(v, float) and math.isnan(v)}
@@ -1373,6 +1416,11 @@ def _audit71_checks() -> dict[str, bool]:
             lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), RuntimeError,
             expect="synthetic stop") and calls == ["preflight", "prov_record", "build_eval_config"]
         calls.clear()
+        # audit #73: the stub provenance reports the pinned TRAIN-CAL manifest SHA (else refused by the concordance)
+        import dataclasses as _dc
+        from roadobs.train_cal_cache import TRAIN_CAL_MANIFEST_SHA256 as _tc_sha
+        g["preflight_provenance"] = lambda *a, **k: (calls.append("preflight"),
+                                                     _dc.replace(fake_prov, manifest_sha256=_tc_sha))[1]
         c["calibrate_prov_record_before_open_slot"] = _refused(
             lambda: calibrate_on_traincal("uem", n_boot=0), RuntimeError, expect="synthetic stop"
         ) and calls == ["preflight", "prov_record", "open_slot"]
@@ -1560,6 +1608,166 @@ def _audit72_checks() -> dict[str, bool]:
     return c
 
 
+def _audit73_checks() -> dict[str, bool]:
+    """Audit #73 (P1): the manifest is read once; items, entries and seq_id (bootstrap blocks) come from the verified
+    bytes; config / provenance / governance / TRAIN-CAL pin / open_slot report the SHA of those bytes. 0 npz / labels
+    of CONFIRM read (manifest JSON only, as governance already does)."""
+    import dataclasses
+    import shutil
+
+    import smiyc_wrapper as sw
+
+    import roadobs.cache_io as cio
+    import roadobs.governance as gv
+    import roadobs.train_cal_cache as tcc
+    from roadobs.cache_io import CachePolicyError
+
+    c: dict[str, bool] = {}
+    mans = [WS / SPLIT_SPECS[k]["manifest"] for k in SPLIT_SPECS] + [WS / TRAINCAL_MANIFEST_REL]
+    n_pairs = 0
+    par = True
+    for mp in mans:
+        _r, ents, sha = read_manifest_verified(mp)
+        ref = sw.load_manifest(mp)
+        par &= [(e.image_id, e.seq_id) for e in ents] == [(e.image_id, e.seq_id) for e in ref]
+        par &= sha == sha256_file(mp)
+        n_pairs += len(ents)
+    c[f"entries_seq_parity_all_manifests_{n_pairs}"] = par
+
+    ra = WS / SPLIT_SPECS["RA-classic-60"]["manifest"]
+    ra_sha = sha256_file(ra)
+    orig = json.loads(ra.read_bytes())
+    n_seq = len({it["seq_id"] for it in orig["items"]})
+    one = json.loads(json.dumps(orig))
+    for it in one["items"]:
+        it["seq_id"] = "ONE_SEQUENCE"  # the auditor's case: 60 bootstrap blocks -> 1, hashes kept as reported
+    one_bytes = json.dumps(one, indent=2).encode("utf-8")
+    calls: list[str] = []
+    orig_lm, orig_rrb = sw.load_manifest, cio.read_regular_bytes
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as td:
+        tgt = Path(td) / ra.name
+        shutil.copyfile(ra, tgt)
+
+        def _rrb_race(path: Path, what: str = "cache file") -> bytes:
+            data = orig_rrb(path, what)
+            if Path(path) == tgt:
+                calls.append("read")
+                tgt.write_bytes(one_bytes)  # rewritten right after the (single) read
+            return data
+
+        def _lm_spy(path: Any) -> Any:
+            calls.append("load_manifest")
+            return orig_lm(path)
+
+        cio.read_regular_bytes, sw.load_manifest = _rrb_race, _lm_spy  # type: ignore[assignment]
+        try:
+            raw, ents, sha = read_manifest_verified(tgt, ra_sha)
+        finally:
+            cio.read_regular_bytes, sw.load_manifest = orig_rrb, orig_lm  # type: ignore[assignment]
+        c["race_seq_ids_from_hashed_bytes"] = (len({e.seq_id for e in ents}) == n_seq == 60 and sha == ra_sha
+                                               and [e.seq_id for e in ents] == [it["seq_id"] for it in raw["items"]])
+        c["race_single_read_no_load_manifest"] = calls == ["read"]
+        c["race_rewritten_refused_next_read"] = _refused(lambda: read_manifest_verified(tgt, ra_sha), ValueError,
+                                                         expect="SHA-256")
+        lnk = Path(td) / "link.json"
+        lnk.symlink_to(ra)
+        c["manifest_symlink_refused"] = _refused(lambda: read_manifest_verified(lnk), CachePolicyError,
+                                                 expect="symlink")
+
+    c["concordance_equal_passes"] = check_manifest_sha_concordance("a" * 64, config="a" * 64)["config"] == "a" * 64
+    c["concordance_mismatch_refused"] = _refused(
+        lambda: check_manifest_sha_concordance("a" * 64, config="a" * 64, governance="b" * 64), RuntimeError,
+        expect="discordance")
+
+    class _Stop(Exception):
+        pass
+
+    seen: dict[str, Any] = {}
+
+    class _EvStub:
+        def __init__(self, entries: Any, cfg: Any) -> None:
+            seen["entries"] = list(entries)
+            raise _Stop()
+
+    def _lm_one(path: Any) -> Any:  # the in-memory reproduction: a re-read regroups everything to one sequence
+        seen["load_manifest_calls"] = seen.get("load_manifest_calls", 0) + 1
+        return [sw.ManifestEntry(e.image_id, "ONE_SEQUENCE") for e in orig_lm(path)]
+
+    g = globals()
+    orig_ev, orig_pre, orig_req = sw.SMIYCEvaluator, g["preflight_provenance"], gv.require_registered
+    sw.SMIYCEvaluator, sw.load_manifest = _EvStub, _lm_one  # type: ignore[assignment,misc]
+    try:
+        c["evaluate_entries_from_verified_bytes"] = (
+            _refused(lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), _Stop)
+            and len({e.seq_id for e in seen.get("entries", [])}) == 60 and not seen.get("load_manifest_calls"))
+        seen.clear()
+
+        def _pre_bad(*a: Any, **k: Any) -> Any:
+            return dataclasses.replace(orig_pre(*a, **k), manifest_sha256="0" * 64)
+
+        g["preflight_provenance"] = _pre_bad
+        try:
+            c["evaluate_refuses_provenance_sha_discordance"] = _refused(
+                lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), RuntimeError,
+                _Stop, expect="discordance") and "entries" not in seen
+            c["calibrate_refuses_provenance_sha_discordance"] = _refused(
+                lambda: calibrate_on_traincal("e02_flowclas_raw", n_boot=0), RuntimeError, _Stop,
+                expect="discordance")
+        finally:
+            g["preflight_provenance"] = orig_pre
+
+        def _req_bad(*a: Any, **k: Any) -> Any:
+            return {**orig_req(*a, **k), "manifest_sha256": "0" * 64}
+
+        gv.require_registered = _req_bad  # type: ignore[assignment]
+        try:
+            c["evaluate_refuses_governance_sha_discordance"] = _refused(
+                lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), RuntimeError,
+                _Stop, expect="discordance") and "entries" not in seen
+        finally:
+            gv.require_registered = orig_req  # type: ignore[assignment]
+        seen.clear()
+
+        # open_slot: TRAIN-CAL items from the bytes it hashes; bytes != pin at that read -> refused (in memory)
+        tc_reads: list[str] = []
+        orig_tc_rrb = tcc.read_regular_bytes
+
+        def _tc_spy(path: Path, what: str = "cache file") -> bytes:
+            data = orig_tc_rrb(path, what)
+            if what == "TRAIN-CAL manifest":
+                tc_reads.append(hashlib.sha256(data).hexdigest())
+            return data
+
+        tcc.read_regular_bytes = _tc_spy  # type: ignore[assignment]
+        try:
+            t0 = time.perf_counter()
+            c["calibrate_entries_from_verified_bytes"] = (
+                _refused(lambda: calibrate_on_traincal("e02_flowclas_raw", n_boot=0), _Stop)
+                and len(seen.get("entries", [])) == 295 and not seen.get("load_manifest_calls"))
+            c["open_slot_manifest_read_once_pinned_sha"] = tc_reads == [tcc.TRAIN_CAL_MANIFEST_SHA256]
+            print(f"[v2_traincal_regime] audit73 calibrate stub {time.perf_counter() - t0:.1f}s", flush=True)
+        finally:
+            tcc.read_regular_bytes = orig_tc_rrb  # type: ignore[assignment]
+
+        def _tc_mut(path: Path, what: str = "cache file") -> bytes:
+            data = orig_tc_rrb(path, what)
+            if what == "TRAIN-CAL manifest":
+                d = json.loads(data)
+                d["items"][0]["seq_id"] = "REGROUPED"
+                return json.dumps(d).encode("utf-8")
+            return data
+
+        tcc.read_regular_bytes = _tc_mut  # type: ignore[assignment]
+        try:
+            c["open_slot_refuses_manifest_changed_after_locate"] = _refused(
+                lambda: tcc.open_slot("flowclas_raw", allow_unfrozen=False), CachePolicyError, expect="SHA-256 at read")
+        finally:
+            tcc.read_regular_bytes = orig_tc_rrb  # type: ignore[assignment]
+    finally:
+        sw.SMIYCEvaluator, sw.load_manifest = orig_ev, orig_lm  # type: ignore[assignment,misc]
+    return c
+
+
 def _preflight_order_checks() -> dict[str, bool]:
     """Audit #70 corr. 2: verify_hashes + git provenance run BEFORE any TRAIN-CAL / target read, and the Forge
     provenance is the pre-evaluation one. Stubs only; zero cache reads."""
@@ -1649,6 +1857,7 @@ def _self_test() -> int:
     checks.update(_preflight_order_checks())
     checks.update(_audit71_checks())
     checks.update(_audit72_checks())
+    checks.update(_audit73_checks())
 
     # 4. Precision mismatch (uem_tf32) refused on CONFIRM (before any cache read)
     tf32_refused = False
@@ -1716,8 +1925,10 @@ def _self_test() -> int:
             base_m = {k: 0.5 for k in REQUIRED_EVAL_SUMMARY_KEYS
                       if k not in ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib")}
             fake_res = {
-                "governance": {"tier": "EXPLORE"},
-                "config": {"split": "RA-classic-60", "method": "uem", "manifest": "manifests/road_anomaly_60.json"},
+                "governance": {"tier": "EXPLORE",
+                               "manifest_sha256": sha256_file(WS / "manifests/road_anomaly_60.json")},
+                "config": {"split": "RA-classic-60", "method": "uem", "manifest": "manifests/road_anomaly_60.json",
+                           "manifest_sha256": sha256_file(WS / "manifests/road_anomaly_60.json")},
                 "n_evaluated": 60,
                 "n_manifest": 60,
                 "n_npz_sha_verified_at_read": 60,
@@ -1763,6 +1974,17 @@ def _self_test() -> int:
                                              out_json=outj, task_id="REGIME-B-selftest", stage="exp",
                                              mode="disabled", run_dir=Path(td)),
                 RuntimeError, expect="no key-bound uem_precision_verified")
+            # audit #73 (P1): config / governance manifest SHA must equal the pre-eval provenance SHA at upload
+            checks["upload_refuses_config_manifest_sha_discordance"] = _refused(
+                lambda: upload_dual_to_forge(dict(fake_res, config=dict(fake_res["config"], manifest_sha256="0" * 64)),
+                                             out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                             mode="disabled", run_dir=Path(td)),
+                RuntimeError, expect="discordance")
+            checks["upload_refuses_governance_manifest_sha_discordance"] = _refused(
+                lambda: upload_dual_to_forge(dict(fake_res, governance={"tier": "EXPLORE", "manifest_sha256": "0" * 64}),
+                                             out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                             mode="disabled", run_dir=Path(td)),
+                RuntimeError, expect="discordance")
             no_sha = dict(fake_res, provenance_before_eval={k: v for k, v in fake_res["provenance_before_eval"].items()
                                                             if k != "script_sha256"})
             checks["upload_refuses_missing_pre_eval_script_sha"] = _refused(
