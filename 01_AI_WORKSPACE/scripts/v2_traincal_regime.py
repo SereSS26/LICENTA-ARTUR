@@ -88,6 +88,19 @@ E05_FISHER_SPEC = (
     "S(v) = -log q_U(v) - log q_F(v) over UEM predicted hole-filled road R (lower-half fallback if |R| < 1000 px), "
     "combining UEM fp32 llr + FlowCLAS E02 score_raw (PREREG_V2 §2.2 + §3 slot 3)."
 )
+# audit #70 (Gemini corr. 1 root cause, fixed in Claude's scripts/): the TF32 control declared "UEM fp32 llr"
+# (hyzhvru2). e05_fisher_tf32 now states its real UEM precision; "uem"/"e05_fisher" are refused on DEV-synth-v1,
+# which has no fp32 UEM cache (they silently read uem_dd_z1_tf32_wb9_naive before).
+E05_FISHER_TF32_SPEC = (
+    "S(v) = -log q_U(v) - log q_F(v) over UEM predicted hole-filled road R (lower-half fallback if |R| < 1000 px), "
+    "combining UEM TF32 llr (uem_dd_z1_tf32_wb9_naive, EXPLORE transfer control) + FlowCLAS E02 score_raw."
+)
+
+
+def _e05_spec(method: str) -> str | None:
+    if method == "e05_fisher_tf32":
+        return E05_FISHER_TF32_SPEC
+    return E05_FISHER_SPEC if "fisher" in method else None
 
 # Known target splits -> manifest, track, and cache tags per expert family. TRAIN-CAL-v1 is NOT a target (audit #70
 # corr. 1): it is read only by ``calibrate`` through ``train_cal_cache.open_slot`` (DEC-010 pins, npz re-hash).
@@ -95,7 +108,7 @@ SPLIT_SPECS: dict[str, dict[str, str]] = {
     "DEV-synth-v1": {
         "manifest": "manifests/dev_synth_v1.json",
         "track": "obstacle",
-        "uem_fp32_tag": "uem_dd_z1_tf32_wb9_naive",
+        "uem_fp32_tag": "",  # no fp32 UEM cache on DEV-synth-v1: "uem"/"e05_fisher" refused (check_eval_target)
         "uem_tf32_tag": "uem_dd_z1_tf32_wb9_naive",
         "flowclas_raw_tag": "flowclas_raw",
         "flowclas_sam_tag": "flowclas_official_sam",
@@ -565,7 +578,7 @@ def calibrate_on_traincal(
         "manifest_frozen": True,
         "track": "obstacle",
         "threshold_rule": THRESHOLD_RULE,
-        "e05_fisher_spec": E05_FISHER_SPEC if "fisher" in method else None,
+        "e05_fisher_spec": _e05_spec(method),
         "validity_disclosure": VALIDITY_DISCLOSURE,
         "manifest": str(man_p.relative_to(WS)),
         "manifest_sha256": sha256_file(man_p),
@@ -603,6 +616,9 @@ def check_eval_target(split: str, method: str) -> Path:
         raise CalibrationError(f"method {method!r} has no DEC-010 pinned TRAIN-CAL slots")
     if tier_of(split) == "CONFIRM" and method in ("uem_tf32", "e05_fisher_tf32"):
         raise ValueError(f"CONFIRM split {split!r} uses fp32 UEM cache; use method='uem' / 'e05_fisher', not {method!r}")
+    if method in ("uem", "e05_fisher") and not SPLIT_SPECS[split]["uem_fp32_tag"]:
+        raise ValueError(f"{split!r} has no fp32 UEM cache: method {method!r} would read the TF32 cache under an fp32 "
+                         "label; use 'uem_tf32' / 'e05_fisher_tf32' (precision stated, EXPLORE control)")
     man_p = WS / SPLIT_SPECS[split]["manifest"]
     check_target_allowed(split, man_p)
     return man_p
@@ -665,7 +681,7 @@ def build_eval_config(
         "protocol": "PREREG_V2 §4 dual-regime (a+b)",
         "decision": "DEC-010",
         "threshold_rule": THRESHOLD_RULE,
-        "e05_fisher_spec": E05_FISHER_SPEC if "fisher" in method else None,
+        "e05_fisher_spec": _e05_spec(method),
         "validity_disclosure": VALIDITY_DISCLOSURE,
         "method": method,
         "split": split,
@@ -878,6 +894,10 @@ def upload_dual_to_forge(
     safe_cfg["calibration_validation"] = res.get("calibration_validation")
     safe_cfg["provenance_captured_utc"] = res["provenance_before_eval"].get("captured_utc")
     safe_cfg["upload_git_sha"], safe_cfg["upload_git_dirty"] = up_sha, up_dirty
+    # UEM precision actually read (from the target cache pin tag; not part of the registered config hash)
+    utag = [str(v.get("dir", "")) for r, v in cfg.get("cache_pins", {}).items() if r in ("uem", "primary")
+            and "uem_dd" in str(v.get("dir", ""))]
+    safe_cfg["uem_precision"] = ("tf32" if any("tf32" in t for t in utag) else "fp32") if utag else None
     safe_cfg["latency_scope"] = "offline_cpu_from_cache (NaN by design; end-to-end in V2-08-efficiency)"
     safe_cfg["primary_summary_regime"] = "regime_b_operational (frozen TRAIN-CAL thresh_p); regime_a_* also logged"
     kw: dict[str, Any] = {"run_dir": run_dir} if run_dir is not None else {}
@@ -1128,6 +1148,12 @@ def _self_test() -> int:
     except ValueError as exc:
         tf32_refused = "fp32 UEM cache" in str(exc)
     checks["refuse_tf32_on_confirm"] = tf32_refused
+    checks["refuse_fp32_label_on_devsynth_tf32_cache"] = all(
+        _refused(lambda m=m: check_eval_target("DEV-synth-v1", m), ValueError, expect="no fp32 UEM cache")
+        for m in ("uem", "e05_fisher"))
+    checks["e05_tf32_spec_states_tf32"] = ("TF32" in str(_e05_spec("e05_fisher_tf32"))
+                                           and "fp32" not in str(_e05_spec("e05_fisher_tf32"))
+                                           and "fp32" in str(_e05_spec("e05_fisher")) and _e05_spec("uem") is None)
 
     # 5. Slot resolver pins exact fp32 UEM + E02 raw for Fisher + E03 SAM
     checks["uem_traincal_slot_is_fp32"] = _resolve_traincal_slots("uem")["primary"] == ("uem_dd_z1_fp32", "llr")
