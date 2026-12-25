@@ -362,7 +362,7 @@ def block_bootstrap_ci(res: Any, stat: str, *, n_boot: int = N_BOOT, seed: int =
 def cmd_fisher(args: argparse.Namespace) -> int:
     import smiyc_wrapper as sw
     from eval_uem_dd import load_label
-    from roadobs.cache_io import load_cache_meta, read_cached_frame
+    from roadobs.cache_io import load_cache_meta, npz_sha_verified_count, read_cached_frame
     from roadobs.governance import require_registered, tier_of
 
     split = args.split
@@ -460,6 +460,7 @@ def cmd_fisher(args: argparse.Namespace) -> int:
     metrics["sat_frac_neg_both"] = sat["neg"] / max(sat["n_neg"], 1)
     metrics["sat_frac_pos_any"] = sat["pos_any_expert"] / max(sat["n_pos"], 1)
     metrics["fusion_cpu_ms_p50"] = float(np.percentile(t_fuse, 50))
+    metrics["n_npz_sha_verified_at_read"] = float(npz_sha_verified_count())  # audit #68 corr. 2
     for k in ("uem", "flowclas"):
         for m in ("AP", "f1_mean", "recall_bin_50_256", "fp_per_frame", "FPR95"):
             metrics[f"{k}_{m}"] = results[k].metrics[m]

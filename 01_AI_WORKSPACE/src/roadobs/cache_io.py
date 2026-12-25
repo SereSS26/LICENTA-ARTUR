@@ -362,10 +362,21 @@ def load_cache_meta(
     return meta, by_id
 
 
+_NPZ_SHA_VERIFIED = [0]  # audit #68 corr. 2: per-process count of npz SHA-256 checks passed at read
+
+
+def npz_sha_verified_count() -> int:
+    """Number of ``read_cached_frame`` calls in this process whose npz SHA-256 was checked and matched; every run
+    that reads the cache logs it as ``n_npz_sha_verified_at_read``."""
+    return _NPZ_SHA_VERIFIED[0]
+
+
 def read_cached_frame(cache_dir: Path, rec: dict[str, Any], *, verify_sha: bool = True) -> dict[str, np.ndarray]:
     p = cache_dir / rec["file"]
-    if verify_sha and sha256_file(p) != rec["sha256"]:
-        raise CachePolicyError(f"SHA-256 mismatch on cached frame {p}")
+    if verify_sha:
+        if sha256_file(p) != rec["sha256"]:
+            raise CachePolicyError(f"SHA-256 mismatch on cached frame {p}")
+        _NPZ_SHA_VERIFIED[0] += 1
     with np.load(p) as z:
         out = {k: z[k] for k in z.files}
     for k, arr in out.items():

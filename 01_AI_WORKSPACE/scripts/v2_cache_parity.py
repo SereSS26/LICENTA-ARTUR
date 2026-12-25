@@ -52,7 +52,7 @@ def p_from_hist(h: np.ndarray, over: int, q: float) -> float:
 
 def main() -> int:
     from eval_uem_dd import load_label
-    from roadobs.cache_io import read_cached_frame
+    from roadobs.cache_io import npz_sha_verified_count, read_cached_frame
     from roadobs.train_cal_cache import WS as TWS, open_slot, slot_dir, SPLIT, CACHE_ROOT
 
     ap = argparse.ArgumentParser(description=__doc__)
@@ -144,6 +144,7 @@ def main() -> int:
         "runs": runs, "delta_b_minus_a": deltas_pp,
         "limits": {"abs_dAP_pp": AP_LIMIT_PP, "profiler_max_abs_dllr": LLR_PROFILER_BOUND},
     }
+    out["n_npz_sha_verified_at_read"] = npz_sha_verified_count()  # audit #68 corr. 2
     out["pass_ap"] = abs(deltas_pp["AP"]) <= AP_LIMIT_PP
     out["within_profiler_llr_bound"] = mx["eval"] <= LLR_PROFILER_BOUND
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -158,6 +159,7 @@ def summary_metrics(out: dict) -> dict[str, float]:
     m: dict[str, float] = {"n_pixels": float(out["n_pixels"]), "fp32_llr_absmax": out["fp32_llr_absmax"],
                            "sem_argmax_disagree_frac": out["sem_argmax_disagree_frac"],
                            "pass_ap": float(out["pass_ap"]),
+                           "n_npz_sha_verified_at_read": float(out.get("n_npz_sha_verified_at_read", -1)),
                            "within_profiler_llr_bound": float(out["within_profiler_llr_bound"])}
     for k, v in out["abs_dllr"].items():
         m.update({f"abs_dllr_{k}/{q}": float(x) for q, x in v.items()})

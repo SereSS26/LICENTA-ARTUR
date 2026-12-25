@@ -199,7 +199,7 @@ def _worker(args: argparse.Namespace) -> int:
     import smiyc_wrapper as sw
     from diag_v2_01 import D0_PARENT, D0_PARENT_SHA256, SMALL_BINS, fisher_score, road_reference, sha256_file
     from eval_uem_dd import load_label
-    from roadobs.cache_io import load_cache_meta, read_cached_frame
+    from roadobs.cache_io import load_cache_meta, npz_sha_verified_count, read_cached_frame
     from roadobs.governance import require_registered
     from roadobs.inference.uem_dd import read_image_rgb
     from roadobs.offline import blocked_attempts, install_network_guard
@@ -322,7 +322,7 @@ def _worker(args: argparse.Namespace) -> int:
     lat = np.asarray(lat_ms)
     out = {"split": SPLIT, "config": cfg, "governance": gov, "git_sha": git_sha, "git_dirty": git_dirty,
            "queue_job": os.environ.get("ROADOBS_JOB_ID"), "n_evaluated": len(items), "n_manifest": len(raw["items"]),
-           "limit": args.limit, "metrics": summ,
+           "limit": args.limit, "metrics": summ, "n_npz_sha_verified_at_read": npz_sha_verified_count(),
            "gate": {"coverage_at32_iou50_bin50_256": gate_val, "threshold": GATE_THR,
                     "decision": ("TINY_RGB_P0" if gate_val < GATE_THR else "TINY_RGB_P1") if args.limit is None else "n/a (limit)"},
            "lat_p50_ms": float(np.percentile(lat, 50)), "lat_p95_ms": float(np.percentile(lat, 95)),
@@ -376,6 +376,7 @@ def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path, live
     metrics.update(data["metrics"])
     metrics["gate_coverage_at32_iou50_bin50_256"] = data["gate"]["coverage_at32_iou50_bin50_256"]
     metrics["gate_tiny_rgb_p0"] = float(data["gate"]["decision"] == "TINY_RGB_P0")
+    metrics["n_npz_sha_verified_at_read"] = float(data.get("n_npz_sha_verified_at_read", float("nan")))  # audit #68
     sess = session or {}
     for k in ("forge_init_s", "forge_session_s", "session_minus_worker_s"):
         metrics[k] = float(sess.get(k, float("nan")))
