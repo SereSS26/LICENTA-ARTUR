@@ -41,7 +41,7 @@ Rulat pe CPU din cache-ul `DEV-synth-v1/flowclas_official_sam` (`cache_key=51034
 | Metodă pe `DEV-synth-v1` | Precizie UEM | Forge | F1 `(a) → (b)` | ΔF1 `(b − a)` [IC95%] | FP/cadru `(a) → (b)` | Recall `50–256 px` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `uem_tf32` | **TF32 wb9** | [`qbqntjp2`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/qbqntjp2) | `68.97 → 69.39%` | `+0.42 pp` `[+0.15, +0.90]` | `0.208 → 0.237` | `3.34 → 4.60%` |
-| `e02_flowclas_raw` | N/A | [`blbendzl`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/blbendzl) | `12.44 → 12.40%` | `−0.04 pp` | `6.74 → 6.80` | `0.00 → 0.00%` |
+| `e02_flowclas_raw` | N/A | [`blbendzl`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/blbendzl) | `12.44 → 12.40%` | `−0.04 pp` | `10.09 → 8.56` (`Δ −1.53`, `[−1.74, −1.05]`) | `0.00 → 0.00%` |
 | `e03_flowclas_sam` | N/A (post-`f489d78`) | [`f35afpdt`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/f35afpdt) | `18.15 → 17.08%` | **`−1.07 pp`** **`[−1.22, −0.25]`** | `5.519 → 6.594` | `0.00 → 0.00%` |
 | `e05_fisher_tf32` | **TF32 wb9** (erată `erratum:tf32`) | [`hyzhvru2`](https://forge.coreweave.com/wandb/arturseres26-upt/roadobs-uem/runs/hyzhvru2) | `64.61 → 64.91%` | `+0.30 pp` `[−0.72, +2.86]` | `0.383 → 0.276` | `8.66 → 8.06%` |
 

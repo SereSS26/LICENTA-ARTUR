@@ -58,3 +58,42 @@
 - **Două categorii de latență (măsurate `ABAB` end-to-end fără cache, `30` warm-up + `200` cadre):** **Full** (performanță maximă) și **Efficient** (`p50 ≤ 1.05× UEM`).
 - **Grupuri CoreWeave Forge:** `V2-01-baselines` · `V2-02-complementarity` · `V2-03-pixel-fusion` · `V2-04-sam-proposals` · `V2-05-mask-scorer` · `V2-06-tiny-detector` · `V2-07-full-ensemble` · `V2-08-efficiency` · `V2-09-selection` · `V2-10-final`.
 - **Reguli nenegociabile păstrate:** `eval/` și `manifests/` înghețate (`verify_hashes.py verify`), un singur proces GPU prin `gpu_queue_runner.py`, zero imagini sărite, zero scoruri nefinite, `02_DOCUMENTATIE_ARTUR/` neatins, raportare onestă a tuturor eșecurilor și OOM-urilor.
+
+---
+
+## Amendament `AMD-V2-S2-TINY-01` (2026-12-25 · ratificat din `coord/DECISIONS.md`, comis în `636ef80` înaintea oricărui scor Tiny RGB, cod de antrenare sau job GPU)
+
+- **Origine:** auditul #74, corecțiile 2 (P1), 3 (P2) și 6 (P3). Amendează `PREREG_V2 §4` pentru modulele antrenate pe `roadobs.train_paste.TrainPasteSampler`: Tiny RGB (`V2-21`) și, prin extensie, `E28` și orice modul `H1`/`H2` care învață din aceleași lipiri.
+- **Motiv:** eșantionatorul refolosește geometria `DEV-synth v1` (`scale_object`, inelul de 4 px, aceleași 4 binuri de arie), iar `TRAIN-CAL v1` are aceleași 4 binuri și lipiri cu margine estompată. `UEM`, `FlowCLAS` și `E05` nu au fost antrenate pe acest generator. Pe `DEV-synth`, `TRAIN-VAL` și `TRAIN-CAL`, Tiny RGB e deci avantajat față de referință.
+- **(a) Etichetarea „in-generator”:**
+  - Orice metrică a unui modul antrenat pe `TrainPasteSampler` pe `DEV-synth-v1`, `TRAIN-VAL` (`train_val`) sau `TRAIN-CAL-v1` se raportează cu tag-ul Forge `in-generator` și câmpul JSON `generator_overlap: true`.
+  - Aceste rezultate servesc doar pentru dezvoltare (`EXPLORE`): alegerea checkpoint-ului, hiperparametri, fixarea lui `λ` (§2.5).
+  - **Nu ajung singure** nici pentru kill-gate-ul §4, nici pentru criteriul de promovare față de cel mai bun expert.
+- **(b) Kill-gate-ul §4 pe obstacole reale (pragurile §4 rămân neschimbate):**
+  1. **`RA-60`, o singură evaluare pe versiune.**
+     - Versiune = (`ckpt_sha256`, hash-ul config-ului de evaluare), fixate într-un commit înaintea rulării.
+     - Cel mult **3 versiuni** Tiny RGB / `E28` pe `RA-60` în toată campania, toate raportate, inclusiv cele negative.
+     - Comparația e pereche cu `E05` pe `RA-60` (`results/v2/e05_fisher_ra60.json`), cu bootstrap pe secvențe (`2.000` replici, `seed=0`).
+     - Evaluarea e conservatoare: selecția upstream a `UEM` și `FlowCLAS` pe RA favorizează baseline-urile (`PREREG_V2 §1`).
+     - Rezultatul e descriptiv (`EXPLORE`), dar e o **condiție necesară**: doar o versiune care trece §4 față de `E05` pe `RA-60` poate consuma slotul LaF.
+  2. **Slotul `E28` pe `LaF-229` (`PREREG_V2 §3`, slotul 7, din bugetul de 9; azi 3/9 consumate).**
+     - Config-ul se înregistrează în `configs/method/` (hash) înaintea rulării. Rularea e unică.
+     - **Acesta e testul decisiv** al kill-gate-ului.
+     - Dacă nicio versiune nu trece pasul 1, slotul 7 trece la alternativa din §3 (`UEM z=2 + FlowCLAS + Meta-Scorer`).
+- **(c) Control nul anti-scurtătură (in-generator, obligatoriu înaintea pasului (b)1 pentru fiecare versiune):**
+  - **Construcție:** 296 de cadre `train_val`, `epoch` constant, hash-ul setului logat. Se generează două seturi cu aceeași geometrie și același blending ca la antrenare (alfa premultiplicat, potrivirea culorii, defocalizare, zgomot):
+    - **N1, decisiv:** petice de drum din același cadru, decupate cu forma unei măști COCO `train_val` și lipite în altă poziție de drum. Vizual sunt aproape invizibile; singurele indicii sunt artefactele lipirii.
+    - **N2, descriptiv:** petice Cityscapes non-drum (din alt cadru `train_val`) cu aceeași formă.
+    - **Cadre curate:** aceleași cadre, fără nicio lipire.
+  - **Prag de operare `t_op`:** cel mai bun F1 pe pixel pe lipirile COCO reale din același set `train_val`.
+  - **Regula de lovire:** un petic e „lovit” dacă ≥ 50 % din pixelii lui au scor ≥ `t_op`. Aceeași regulă se aplică lipirilor COCO reale (rata de referință).
+  - **Criteriul de eșec (`shortcut`):** rata de lovire N1 > **10 %** (absolut) sau > **0.25 ×** rata pe lipirile COCO reale. O versiune marcată `shortcut` nu se evaluează pe `RA-60` sau pe LaF și se raportează ca negativă (tag `negative`).
+  - **Raportate mereu:** FP/cadru pe cadrele curate (componente ≥ `thresh_instsize` peste `t_op`), aceeași valoare pe cadrele cu lipiri (în afara lipirilor și a halo-ului), și rata N2.
+- **(d) Generatorul fixat înaintea antrenării (corecțiile 1 și 6, cod `36edbcd`):**
+  - `train_paste` folosește alfa premultiplicat: defocalizarea e o convoluție normalizată peste pixelii obiectului, iar halo-ul ia culoarea celui mai apropiat pixel al obiectului. Pe 15 cadre `train_fit`, **0/12.874** pixeli de halo ies din intervalul [drum, marginea obiectului] ± 6 DN; codul vechi dădea **3.481/8.215 (42,4 %)**.
+  - Căile deschise sunt restrânse la orașele și ID-urile COCO ale rolului eșantionat.
+  - Arborele `data/COCO/annotations/ood_seg_train2017` e fixat prin `OOD_SEG_TREE_SHA256 = 053003e69728e0c0c4619a050383698d54984c8881d8c30573cf3eee37437697` (19.485 fișiere = numărul DEC-010; regula: SHA-256 peste liniile sortate `<sha256(fișier)>  <nume>`), verificat o dată la startul fiecărei antrenări și propus pentru `DEC-011`.
+  - Formularea „blending realist” e retrasă: e *un* generator de lipiri moi, nu o pretenție de realism fotometric.
+- **(e) Slotul TRAIN-CAL Tiny RGB (corecția 3, plan):**
+  - Regimul (b) pentru Tiny RGB cere un slot nou `tiny_rgb_v<k>` în `manifests/train_cal_v1_slot_pins.json`.
+  - Ordinea: (1) job-ul cache (`TRAIN-CAL`, prin coadă); (2) `python -m roadobs.train_cal_cache --emit-pins`; (3) **`DEC-011` scris de Gemini** (proprietarul `manifests/`), cu cele 3 SHA-256 complete, apoi `verify_hashes generate --force --decision DEC-011`; (4) abia apoi `calibrate` și `verify-calibration`. Fără `--allow-unfrozen`. Până la `DEC-011`, Tiny RGB nu are niciun număr în regimul (b).
