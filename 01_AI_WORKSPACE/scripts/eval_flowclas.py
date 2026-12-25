@@ -550,9 +550,39 @@ def check_live_run_id(args: argparse.Namespace) -> None:
             raise SystemExit(f"--live-run-id {lid!r} is not a Forge run id ([a-z0-9]{{8}})")
 
 
+def _fetch_forge_run(run_id: str) -> Any:
+    import wandb
+
+    from roadobs.tracking import DEFAULT_ENTITY, DEFAULT_PROJECT
+
+    ent = os.environ.get("ROADOBS_WANDB_ENTITY", DEFAULT_ENTITY)
+    proj = os.environ.get("ROADOBS_WANDB_PROJECT", DEFAULT_PROJECT)
+    return wandb.Api(timeout=60).run(f"{ent}/{proj}/{run_id}")
+
+
+def verify_live_run_forge(args: argparse.Namespace, fetch: Any = _fetch_forge_run) -> dict[str, Any]:
+    """Audit #66 (P2/corr. 4): ``--live-run-id`` must name an existing Forge run that is the live F-raw (E02) run of
+    *this* task (``task_id == <task>-raw``), not only a well-formed id. Online mode only (offline cannot query)."""
+    lid = args.live_run_id
+    try:
+        run = fetch(lid)
+    except Exception as exc:  # noqa: BLE001 - any API failure = unverifiable link, refuse
+        raise SystemExit(f"--live-run-id {lid}: Forge run not found / not readable ({type(exc).__name__}: {exc})")
+    cfg = dict(getattr(run, "config", {}) or {})
+    want_task = f"{args.task_id}-raw"
+    got = {"experiment_id": cfg.get("experiment_id"), "task_id": cfg.get("task_id"),
+           "state": getattr(run, "state", None)}
+    if got["experiment_id"] != "E02" or got["task_id"] != want_task:
+        raise SystemExit(f"--live-run-id {lid} is not the live F-raw run of this task: experiment_id="
+                         f"{got['experiment_id']!r} (need 'E02'), task_id={got['task_id']!r} (need {want_task!r})")
+    return got
+
+
 def upload_only(data: dict[str, Any], args: argparse.Namespace, out_json: Path, prov_fn: Any = None) -> list[Any]:
     verify_upload_json(data, args)  # audit #62 corr. 3: before any wait / Forge session
     check_live_run_id(args)
+    if getattr(args, "live_run_id", None) and args.mode == "online":
+        print(f"[eval_flowclas] live run verified on Forge: {verify_live_run_forge(args)}", flush=True)
     if args.mode != "disabled" and args.stage == "exp":
         _wait_clean_tree(args.clean_wait_min)
     return [_log_variant_to_forge(data, key, args, out_json, prov_fn=prov_fn,
@@ -781,6 +811,28 @@ def _self_test() -> int:
             except SystemExit:
                 refused.append(True)
         ok["live_run_id_misuse_refused"] = all(refused) and len(refused) == 3
+        # audit #66 corr. 4: the id must resolve to this task's E02 F-raw run on Forge (fetch stubbed, no network)
+        class _R:
+            def __init__(self, cfg: dict[str, Any]) -> None:
+                self.config, self.state = cfg, "finished"
+
+        def _missing(_rid: str) -> Any:
+            raise ValueError("Could not find run")
+
+        nsl = argparse.Namespace(**{**vars(ns), "upload_variant": "sam", "live_run_id": "abc12345"})
+        good_run = _R({"experiment_id": "E02", "task_id": f"{nsl.task_id}-raw"})
+        verdicts = []
+        for name, fetch in (("other_task", lambda _r: _R({"experiment_id": "E02", "task_id": "V2-other-raw"})),
+                            ("e03_run", lambda _r: _R({"experiment_id": "E03", "task_id": f"{nsl.task_id}-raw"})),
+                            ("missing_run", _missing)):
+            try:
+                verify_live_run_forge(nsl, fetch=fetch)
+                verdicts.append((name, False))
+            except SystemExit:
+                verdicts.append((name, True))
+        ok["live_run_id_forge_checked"] = (all(v for _, v in verdicts)
+                                           and verify_live_run_forge(nsl, fetch=lambda _r: good_run)["task_id"]
+                                           == f"{nsl.task_id}-raw")
     good = all(ok.values())
     print(json.dumps({"eval_flowclas_self_test": "PASS" if good else "FAIL", "variants_tested": ["raw", "sam"],
                       **ok}, indent=2))
