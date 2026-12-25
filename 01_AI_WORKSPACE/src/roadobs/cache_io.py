@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import shutil
@@ -358,8 +359,24 @@ def load_cache_meta(
         if not line.strip():
             continue
         r = json.loads(line)
+        check_record_file(r, cache_dir)
         by_id[r["image_id"]] = r
     return meta, by_id
+
+
+_RECORD_FILE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*\.npz$")
+
+
+def check_record_file(rec: dict[str, Any], cache_dir: Path) -> Path:
+    """Audit #71 corr. 3 (P2): a frames.jsonl record names a bare ``<name>.npz`` INSIDE its cache/slot directory (the
+    writer stores ``dst.name``). Absolute paths, ``..``, sub-directories, separators and hidden names are refused, so a
+    rewritten sidecar cannot point a reader at an npz outside the slot. Returns ``cache_dir / file`` (not resolved:
+    the /tmp mutation sims symlink the real slot's npz, whose bytes are still SHA-checked at read)."""
+    f = rec.get("file")
+    if not isinstance(f, str) or not _RECORD_FILE_RE.fullmatch(f) or Path(f).name != f or ".." in f:
+        raise CachePolicyError(f"frames.jsonl record {rec.get('image_id')!r}: npz path {f!r} is not a bare *.npz "
+                               f"inside {cache_dir} (external npz path refused)")
+    return cache_dir / f
 
 
 _NPZ_SHA_VERIFIED = [0]  # audit #68 corr. 2: per-process count of npz SHA-256 checks passed at read
@@ -372,12 +389,17 @@ def npz_sha_verified_count() -> int:
 
 
 def read_cached_frame(cache_dir: Path, rec: dict[str, Any], *, verify_sha: bool = True) -> dict[str, np.ndarray]:
-    p = cache_dir / rec["file"]
+    p = check_record_file(rec, cache_dir)
     if verify_sha:
-        if sha256_file(p) != rec["sha256"]:
+        # one read: the SHA-256 is checked on the very bytes that are decoded (no hash-then-reopen window)
+        data = p.read_bytes()
+        if hashlib.sha256(data).hexdigest() != rec["sha256"]:
             raise CachePolicyError(f"SHA-256 mismatch on cached frame {p}")
         _NPZ_SHA_VERIFIED[0] += 1
-    with np.load(p) as z:
+        src: Any = io.BytesIO(data)
+    else:
+        src = p
+    with np.load(src) as z:
         out = {k: z[k] for k in z.files}
     for k, arr in out.items():
         if np.issubdtype(arr.dtype, np.floating) and not np.isfinite(arr).all():

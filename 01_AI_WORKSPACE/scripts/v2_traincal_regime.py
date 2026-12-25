@@ -52,6 +52,12 @@ from typing import Any
 import numpy as np
 
 WS = Path(__file__).resolve().parents[1]
+# audit #71 corr. 3 (P2): SHA-256 of the script bytes this process runs, captured at import (python -B re-reads no
+# pyc); _prov_record refuses an evaluation if the file changed since import, so the Forge script_sha256 is the code
+# that computed the numbers, not the file on disk at upload time.
+SCRIPT_SHA256_AT_IMPORT = hashlib.sha256(Path(__file__).resolve().read_bytes()).hexdigest()
+TF32_METHODS = ("uem_tf32", "e05_fisher_tf32")
+TF32_CONTROL_SPLITS = ("DEV-synth-v1",)  # audit #71 corr. 1: the only split whose UEM target cache is TF32
 sys.path.insert(0, str(WS / "src"))
 sys.path.insert(0, str(WS / "eval"))
 sys.path.insert(0, str(WS / "scripts"))
@@ -210,6 +216,18 @@ def _resolve_target_caches(split: str, method: str) -> dict[str, tuple[Path, str
     """Return role -> (cache_dir, array_key) for the requested method on target ``split``."""
     spec = SPLIT_SPECS[split]
     root = WS / "cache" / "score_maps" / split
+    out = _resolve_target_caches_raw(spec, root, method)
+    # audit #71 corr. 1 (P1): the UEM precision of the target cache must match the TRAIN-CAL slot the frozen threshold
+    # was calibrated on (tf32 methods -> a *_tf32_* cache, fp32 methods -> a *_fp32 cache); RA-60 tf32 read fp32 maps.
+    want = "tf32" if method in TF32_METHODS else "fp32"
+    for role, (cdir, _key) in out.items():
+        if role in ("uem", "primary") and method in ("uem", "e05_fisher", *TF32_METHODS) and want not in cdir.name:
+            raise CalibrationError(f"{split!r}/{method!r}: UEM target cache {cdir.name!r} is not {want} while the "
+                                   f"frozen threshold is the {want} TRAIN-CAL slot's (precision mismatch refused)")
+    return out
+
+
+def _resolve_target_caches_raw(spec: dict[str, str], root: Path, method: str) -> dict[str, tuple[Path, str]]:
     if method == "uem":
         return {"primary": (root / spec["uem_fp32_tag"], "llr")}
     if method == "uem_tf32":
@@ -457,7 +475,10 @@ def load_frozen_calibration(method: str, calibration_path: Path | str, *,
     p = Path(calibration_path).resolve()
     if not p.is_file():
         raise CalibrationError(f"calibration file {calibration_path} does not exist")
-    got = sha256_file(p)
+    # audit #71 corr. 2 (P1): ONE read; the SHA-256 is computed on, and the JSON parsed from, the same bytes (a file
+    # rewritten between the hash and the parse was accepted with a changed threshold)
+    data = p.read_bytes()
+    got = hashlib.sha256(data).hexdigest()
     if got != _pinned_sha256:
         raise CalibrationError(f"calibration sha256 {got[:12]} != frozen DEC-010 bundle {FROZEN_CALIBRATION} "
                                f"{_pinned_sha256[:12]}: only the committed frozen thresholds are accepted")
@@ -468,7 +489,7 @@ def load_frozen_calibration(method: str, calibration_path: Path | str, *,
             r = subprocess.run(["git", "-C", str(WS), "show", f"{rev}:./{rel}"], capture_output=True, timeout=60)
             if r.returncode != 0 or hashlib.sha256(r.stdout).hexdigest() != want:
                 raise CalibrationError(f"git {rev[:8]}:{rel} missing or sha256 != {want[:12]}")
-    bundle = json.loads(p.read_text(encoding="utf-8"))
+    bundle = json.loads(data.decode("utf-8"))
     rep = validate_calibration_bundle(method, bundle)
     rep.update({"calibration_file": str(p.relative_to(WS)) if p.is_relative_to(WS) else str(p),
                 "calibration_sha256": got, "frozen_bundle": FROZEN_CALIBRATION if real else "simulated",
@@ -498,8 +519,16 @@ def preflight_provenance(method: str, manifest_path: Path, *, require_clean: boo
 
 
 def _prov_record(prov: Any) -> dict[str, Any]:
+    """Audit #71 corr. 3 (P2): called right after ``preflight_provenance``, BEFORE any cache / score / label read, so
+    ``captured_utc`` and ``script_sha256`` are pre-evaluation facts (before: built when the result dict was
+    assembled, after evaluation; script_sha256 hashed at upload). Refuses if the script on disk changed since
+    import (then the on-disk SHA would not describe the running code)."""
+    on_disk = sha256_file(Path(__file__).resolve())
+    if on_disk != SCRIPT_SHA256_AT_IMPORT:
+        raise RuntimeError(f"scripts/v2_traincal_regime.py changed since this process imported it "
+                           f"({SCRIPT_SHA256_AT_IMPORT[:12]} -> {on_disk[:12]}); re-run from a clean tree")
     return {**prov.as_config(), "captured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "captured": "before_evaluation"}
+            "captured": "before_evaluation", "script_sha256": SCRIPT_SHA256_AT_IMPORT}
 
 
 def calibrate_on_traincal(
@@ -522,6 +551,7 @@ def calibrate_on_traincal(
         raise RuntimeError(f"TRAIN-CAL manifest must be frozen in manifests/, got {man_p} ({is_frozen!r})")
     check_target_allowed(TC_SPLIT, man_p)
     prov = preflight_provenance(method, man_p, require_clean=require_clean, clean_wait_min=clean_wait_min)
+    prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
     frozen_pins = _frozen_slot_pins()
     raw = json.loads(man_p.read_text(encoding="utf-8"))
     entries = sw.load_manifest(man_p)
@@ -591,7 +621,7 @@ def calibrate_on_traincal(
         "frozen_thresh_p": float(res.thresh_p),
         "frozen_thresh_p_fp16": float(np.float16(res.thresh_p)),
         "traincal_metrics": res.metrics,
-        "provenance_before_eval": _prov_record(prov),
+        "provenance_before_eval": prov_rec,
         "wall_s": round(wall_s, 2),
     }
     if n_boot > 0:
@@ -614,8 +644,12 @@ def check_eval_target(split: str, method: str) -> Path:
         raise ValueError(f"unknown split {split!r}; known: {sorted(SPLIT_SPECS)}")
     if method not in VALID_METHODS:
         raise CalibrationError(f"method {method!r} has no DEC-010 pinned TRAIN-CAL slots")
-    if tier_of(split) == "CONFIRM" and method in ("uem_tf32", "e05_fisher_tf32"):
+    if tier_of(split) == "CONFIRM" and method in TF32_METHODS:
         raise ValueError(f"CONFIRM split {split!r} uses fp32 UEM cache; use method='uem' / 'e05_fisher', not {method!r}")
+    if method in TF32_METHODS and split not in TF32_CONTROL_SPLITS:
+        # audit #71 corr. 1 (P1): RA-60 (EXPLORE) accepted uem_tf32 with fp32 scores + TF32 thresholds
+        raise ValueError(f"TF32 control {method!r} is restricted to {TF32_CONTROL_SPLITS} (TF32 UEM target cache); "
+                         f"{split!r} has fp32 UEM maps: use 'uem' / 'e05_fisher'")
     if method in ("uem", "e05_fisher") and not SPLIT_SPECS[split]["uem_fp32_tag"]:
         raise ValueError(f"{split!r} has no fp32 UEM cache: method {method!r} would read the TF32 cache under an fp32 "
                          "label; use 'uem_tf32' / 'e05_fisher_tf32' (precision stated, EXPLORE control)")
@@ -718,6 +752,7 @@ def evaluate_dual_regime(
     validated = load_frozen_calibration(method, calibration_path)
     calibration = validated[0]
     prov = preflight_provenance(method, man_p0, require_clean=require_clean, clean_wait_min=clean_wait_min)
+    prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
     cfg, man_p, loaded, cal_rep = build_eval_config(split, method, calibration_path, _validated=validated)
     spec = SPLIT_SPECS[split]
     frozen_thresh = float(cfg["frozen_thresh_p"])
@@ -786,7 +821,7 @@ def evaluate_dual_regime(
         "calibration_file": cal_rep["calibration_file"],
         "calibration_sha256": cal_rep["calibration_sha256"],
         "calibration_validation": cal_rep,
-        "provenance_before_eval": _prov_record(prov),
+        "provenance_before_eval": prov_rec,
         "n_evaluated": res_a.n_evaluated,
         "n_manifest": res_a.n_manifest,
         "n_npz_sha_verified_at_read": n_npz_verified,
@@ -875,6 +910,9 @@ def upload_dual_to_forge(
     pre = dict(res["provenance_before_eval"])
     pre.pop("captured_utc", None)
     pre.pop("captured", None)
+    pre_script_sha = pre.pop("script_sha256", None)
+    if not (isinstance(pre_script_sha, str) and len(pre_script_sha) == 64):
+        raise RuntimeError("provenance_before_eval has no script_sha256 captured before evaluation (audit #71 corr. 3)")
     pre["hash_problems"] = tuple(pre.get("hash_problems") or ())
     prov = Provenance(**pre)
     ok, problems = _load_verify_hashes().verify(WS)
@@ -889,7 +927,8 @@ def upload_dual_to_forge(
                                         "python", "wandb_version"}
     safe_cfg = {(f"cfg_{k}" if k in reserved else k): v for k, v in cfg.items()}
     safe_cfg["governance"] = res["governance"]
-    safe_cfg["script_sha256"] = sha256_file(Path(__file__).resolve())
+    safe_cfg["script_sha256"] = pre_script_sha  # audit #71 corr. 3: the code that computed the numbers
+    safe_cfg["upload_script_sha256"] = sha256_file(Path(__file__).resolve())
     safe_cfg["calibration_sha256"] = res.get("calibration_sha256")
     safe_cfg["calibration_validation"] = res.get("calibration_validation")
     safe_cfg["provenance_captured_utc"] = res["provenance_before_eval"].get("captured_utc")
@@ -1053,6 +1092,149 @@ def _calibration_conformity_checks() -> dict[str, bool]:
     return c
 
 
+def _audit71_checks() -> dict[str, bool]:
+    """Audit #71 corr. 1-3, synthetic only (no real cache / CONFIRM read): TF32 controls restricted to DEV-synth,
+    calibration hashed and parsed from the same bytes, pre-evaluation captured_utc + script_sha256, external npz
+    paths refused."""
+    import roadobs.train_cal_cache as tcc
+    from roadobs.cache_io import CachePolicyError, check_record_file, read_cached_frame
+    from roadobs.tracking import Provenance
+
+    c: dict[str, bool] = {}
+    # corr. 1 (P1): TF32 controls only on DEV-synth-v1; the cache precision must match the calibrated slot
+    for split in ("RA-classic-60", "SMIYC-OT-val-30", "SMIYC-AT-val-10"):
+        for m in TF32_METHODS:
+            c[f"tf32_refused_{m}_{split}"] = (  # CONFIRM splits are refused earlier by the CONFIRM rule
+                _refused(lambda s=split, mm=m: check_eval_target(s, mm), ValueError, expect="restricted to")
+                or _refused(lambda s=split, mm=m: check_eval_target(s, mm), ValueError, expect="CONFIRM split"))
+            c[f"tf32_cache_mismatch_{m}_{split}"] = _refused(lambda s=split, mm=m: _resolve_target_caches(s, mm),
+                                                             CalibrationError, expect="precision mismatch")
+    for m in TF32_METHODS:
+        c[f"tf32_allowed_{m}_devsynth"] = (check_eval_target("DEV-synth-v1", m).name == "dev_synth_v1.json"
+                                           and all("tf32" in d.name for r, (d, _) in
+                                                   _resolve_target_caches("DEV-synth-v1", m).items() if r != "flowclas"))
+    c["fp32_uem_still_allowed_ra60"] = "fp32" in _resolve_target_caches("RA-classic-60", "uem")["primary"][0].name
+
+    # corr. 2 (P1): a bundle rewritten right after the read (between hash and parse in the old code) is not used:
+    # the threshold returned is the one of the hashed bytes, and the file is read exactly once
+    frozen_p = WS / FROZEN_CALIBRATION
+    good = frozen_p.read_bytes()
+    b = json.loads(good)
+    t0 = b["methods"]["uem"]["frozen_thresh_p"]
+    b["methods"]["uem"]["frozen_thresh_p"] = t0 * 0.5
+    bad_bytes = (json.dumps(b, indent=2) + "\n").encode()
+    with tempfile.TemporaryDirectory() as td:
+        tgt = (Path(td) / "traincal_thresholds_v1.json").resolve()
+        tgt.write_bytes(good)
+        reads: list[str] = []
+        orig_rb, orig_rt, orig_open = Path.read_bytes, Path.read_text, Path.open
+
+        inside = [False]
+
+        def _rb(self: Path) -> bytes:
+            inside[0] = True
+            try:
+                data = orig_rb(self)  # pathlib's read_bytes opens via Path.open: one read, not counted twice
+            finally:
+                inside[0] = False
+            if self.resolve() == tgt:
+                reads.append("read_bytes")
+                orig_open(tgt, "wb").write(bad_bytes)  # race: file rewritten after the single read
+            return data
+
+        def _rt(self: Path, *a: Any, **k: Any) -> str:
+            if self.resolve() == tgt:
+                reads.append("read_text")
+            return orig_rt(self, *a, **k)
+
+        def _op(self: Path, *a: Any, **k: Any) -> Any:
+            if self.resolve() == tgt and not inside[0]:
+                reads.append("open")
+            return orig_open(self, *a, **k)
+        import builtins
+        orig_bopen = builtins.open
+
+        def _bop(file: Any, *a: Any, **k: Any) -> Any:
+            if isinstance(file, (str, Path)) and Path(file).resolve() == tgt:
+                reads.append("builtins.open")
+            return orig_bopen(file, *a, **k)
+        Path.read_bytes, Path.read_text, Path.open = _rb, _rt, _op  # type: ignore[method-assign]
+        builtins.open = _bop
+        try:
+            cal, rep = load_frozen_calibration("uem", tgt, _pinned_sha256=hashlib.sha256(good).hexdigest())
+        finally:
+            Path.read_bytes, Path.read_text, Path.open = orig_rb, orig_rt, orig_open  # type: ignore[method-assign]
+            builtins.open = orig_bopen
+        c["calibration_same_bytes_threshold"] = cal["frozen_thresh_p"] == t0 and rep["calibration_sha256"] == \
+            hashlib.sha256(good).hexdigest()
+        c["calibration_single_read"] = reads == ["read_bytes"] and orig_rb(tgt) == bad_bytes
+        c["calibration_rewritten_refused_next_load"] = _refused(
+            lambda: load_frozen_calibration("uem", tgt, _pinned_sha256=hashlib.sha256(good).hexdigest()),
+            CalibrationError, expect="calibration sha256")
+
+    # corr. 3 (P2): captured_utc + script_sha256 recorded right after preflight, before build_eval_config/open_slot
+    fake_prov = Provenance(git_sha="e" * 40, git_dirty=False, ckpt_sha256="none", manifest_sha256="none",
+                           eval_sha="d" * 64, hashes_verified=True)
+    rec = _prov_record(fake_prov)
+    c["prov_record_script_sha_at_import"] = (rec["script_sha256"] == SCRIPT_SHA256_AT_IMPORT
+                                             == sha256_file(Path(__file__).resolve())
+                                             and rec["captured"] == "before_evaluation" and "captured_utc" in rec)
+    g = globals()
+    orig_sha = g["SCRIPT_SHA256_AT_IMPORT"]
+    try:
+        g["SCRIPT_SHA256_AT_IMPORT"] = "0" * 64
+        c["prov_record_refuses_script_changed_since_import"] = _refused(lambda: _prov_record(fake_prov), RuntimeError,
+                                                                        expect="changed since this process")
+    finally:
+        g["SCRIPT_SHA256_AT_IMPORT"] = orig_sha
+    calls: list[str] = []
+    orig_pf, orig_pr, orig_bec, orig_os = g["preflight_provenance"], g["_prov_record"], g["build_eval_config"], \
+        tcc.open_slot
+
+    def _pr(p: Any) -> dict[str, Any]:
+        calls.append("prov_record")
+        return orig_pr(p)
+
+    def _stop(name: str) -> Any:
+        def f(*a: Any, **k: Any) -> Any:
+            calls.append(name)
+            raise RuntimeError(f"synthetic stop at {name}")
+        return f
+    try:
+        g["preflight_provenance"] = lambda *a, **k: (calls.append("preflight"), fake_prov)[1]
+        g["_prov_record"] = _pr
+        g["build_eval_config"] = _stop("build_eval_config")
+        tcc.open_slot = _stop("open_slot")  # type: ignore[assignment]
+        c["evaluate_prov_record_before_reads"] = _refused(
+            lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), RuntimeError,
+            expect="synthetic stop") and calls == ["preflight", "prov_record", "build_eval_config"]
+        calls.clear()
+        c["calibrate_prov_record_before_open_slot"] = _refused(
+            lambda: calibrate_on_traincal("uem", n_boot=0), RuntimeError, expect="synthetic stop"
+        ) and calls == ["preflight", "prov_record", "open_slot"]
+    finally:
+        g["preflight_provenance"], g["_prov_record"], g["build_eval_config"] = orig_pf, orig_pr, orig_bec
+        tcc.open_slot = orig_os  # type: ignore[assignment]
+
+    # corr. 3 (P2): npz paths outside the slot are refused (frames.jsonl ``file`` must be a bare *.npz)
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td) / "slot"
+        d.mkdir()
+        np.savez_compressed(d / "f0.npz", llr=np.zeros((2, 2), np.float16))
+        (Path(td) / "outside.npz").write_bytes((d / "f0.npz").read_bytes())
+        sha = sha256_file(d / "f0.npz")
+        ok_rec = {"image_id": "f0", "file": "f0.npz", "sha256": sha}
+        c["npz_bare_name_reads"] = read_cached_frame(d, ok_rec)["llr"].shape == (2, 2)
+        for name, f in (("dotdot", "../outside.npz"), ("abs", str(Path(td) / "outside.npz")), ("subdir", "a/f0.npz"),
+                        ("hidden", ".f0.npz"), ("not_npz", "f0.json"), ("backslash", "..\\outside.npz")):
+            r = dict(ok_rec, file=f)
+            c[f"npz_external_refused_{name}"] = (_refused(lambda rr=r: check_record_file(rr, d), CachePolicyError,
+                                                          expect="external npz path refused")
+                                                 and _refused(lambda rr=r: read_cached_frame(d, rr), CachePolicyError,
+                                                              expect="external npz path refused"))
+    return c
+
+
 def _preflight_order_checks() -> dict[str, bool]:
     """Audit #70 corr. 2: verify_hashes + git provenance run BEFORE any TRAIN-CAL / target read, and the Forge
     provenance is the pre-evaluation one. Stubs only; zero cache reads."""
@@ -1140,6 +1322,7 @@ def _self_test() -> int:
 
     checks.update(_calibration_conformity_checks())
     checks.update(_preflight_order_checks())
+    checks.update(_audit71_checks())
 
     # 4. Precision mismatch (uem_tf32) refused on CONFIRM (before any cache read)
     tf32_refused = False
@@ -1227,13 +1410,15 @@ def _self_test() -> int:
                     "git_sha": "e" * 40, "git_dirty": False, "ckpt_sha256": "c" * 64,
                     "manifest_sha256": sha256_file(WS / "manifests/road_anomaly_60.json"), "eval_sha": "d" * 64,
                     "hashes_verified": True, "ckpt_sha256_by_name": {"synthetic.pt": "c" * 64}, "hash_problems": [],
-                    "manifest_n_items": 60, "captured_utc": "2026-12-25T00:00:00Z", "captured": "before_evaluation"},
+                    "manifest_n_items": 60, "captured_utc": "2026-12-25T00:00:00Z", "captured": "before_evaluation",
+                    "script_sha256": "a" * 64},
             }
             seen: list[str] = []
             orig_init = tr.ForgeRun.__init__
 
             def _spy(self: Any, *a: Any, **k: Any) -> None:
-                seen.append(k["provenance"].git_sha + "|" + str(k["config"].get("upload_git_sha")))
+                seen.append(k["provenance"].git_sha + "|" + str(k["config"].get("upload_git_sha")) + "|"
+                            + str(k["config"].get("script_sha256")))
                 orig_init(self, *a, **k)
             tr.ForgeRun.__init__ = _spy  # type: ignore[method-assign]
             try:
@@ -1243,7 +1428,13 @@ def _self_test() -> int:
                 tr.ForgeRun.__init__ = orig_init  # type: ignore[method-assign]
             flat = _flatten_forge_metrics(fake_res)
             checks["forge_exp_contract_pass"] = rid is not None and flat["n_npz_sha_verified_at_read"] == 60.0
-            checks["forge_uses_pre_eval_provenance"] = seen == ["e" * 40 + "|" + "f" * 40]
+            checks["forge_uses_pre_eval_provenance"] = seen == ["e" * 40 + "|" + "f" * 40 + "|" + "a" * 64]
+            no_sha = dict(fake_res, provenance_before_eval={k: v for k, v in fake_res["provenance_before_eval"].items()
+                                                            if k != "script_sha256"})
+            checks["upload_refuses_missing_pre_eval_script_sha"] = _refused(
+                lambda: upload_dual_to_forge(no_sha, out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                             mode="disabled", run_dir=Path(td)),
+                RuntimeError, expect="no script_sha256 captured before evaluation")
             orig_vh = tr._load_verify_hashes
 
             class _BadVH:
@@ -1326,7 +1517,7 @@ def main() -> int:
             "threshold_rule": THRESHOLD_RULE,
             "e05_fisher_spec": E05_FISHER_SPEC,
             "validity_disclosure": VALIDITY_DISCLOSURE,
-            "script_sha256": sha256_file(Path(__file__).resolve()),
+            "script_sha256": SCRIPT_SHA256_AT_IMPORT,
             "methods": results,
         }
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
