@@ -58,6 +58,22 @@ sys.path.insert(0, str(WS / "scripts"))
 
 TRAINCAL_DONOR_TRACE = "results/v2/train_cal_v1_donor_trace.json"
 
+# Audit #70 corr. 1 (P1, Claude iter #71): regime (b) evaluates ONLY against the frozen DEC-010 calibration bundle
+# committed in 1496629 (produced by this script at f2c118b, before any CONFIRM read). Any other calibration JSON (a
+# re-run, a hand edit, a single-method dict, a custom cache) is refused by SHA-256 before any cache/label is read.
+FROZEN_CALIBRATION = "configs/method/traincal_thresholds_v1.json"
+FROZEN_CALIBRATION_SHA256 = "b6f06fe2be572ff0160a116b0160a2dbc65ef6a2fe8e6115d22fdde43f5ebd3f"
+CALIBRATION_SCRIPT_COMMIT = "f2c118becda36654d227cec77136543ccda6fbe3"
+CALIBRATION_SCRIPT_SHA256 = "e58ad00ff2b492052375c2c547d33602eef9d1f64d37986013cd817afe83d64c"
+BUNDLE_SCHEMA = "roadobs.traincal_calibration_bundle/v2"
+CALIBRATION_SCHEMA = "roadobs.traincal_regime_b_calibration/v2"
+TRAINCAL_MANIFEST_REL = "manifests/train_cal_v1.manifest.json"
+TRAINCAL_PINS_REL = "manifests/train_cal_v1_slot_pins.json"
+
+
+class CalibrationError(ValueError):
+    """A regime (b) calibration whose origin, SHA-256, DEC-010 slot pins or threshold do not conform."""
+
 VALIDITY_DISCLOSURE = (
     "TRAIN-CAL-v1 derives from Cityscapes train (cologne, tubingen) + COCO train2017, disjoint from TRAIN-FIT, "
     "TRAIN-VAL and DEV-synth-v1, but sharing source datasets with upstream UEM D-D and FlowCLAS pretraining. "
@@ -73,16 +89,9 @@ E05_FISHER_SPEC = (
     "combining UEM fp32 llr + FlowCLAS E02 score_raw (PREREG_V2 §2.2 + §3 slot 3)."
 )
 
-# Known target splits -> manifest, track, and cache tags per expert family
+# Known target splits -> manifest, track, and cache tags per expert family. TRAIN-CAL-v1 is NOT a target (audit #70
+# corr. 1): it is read only by ``calibrate`` through ``train_cal_cache.open_slot`` (DEC-010 pins, npz re-hash).
 SPLIT_SPECS: dict[str, dict[str, str]] = {
-    "TRAIN-CAL-v1": {
-        "manifest": "manifests/train_cal_v1.manifest.json",
-        "track": "obstacle",
-        "uem_fp32_tag": "uem_dd_z1_fp32",
-        "uem_tf32_tag": "uem_dd_z1_tf32_wb9_naive",
-        "flowclas_raw_tag": "flowclas_raw",
-        "flowclas_sam_tag": "flowclas_official_sam",
-    },
     "DEV-synth-v1": {
         "manifest": "manifests/dev_synth_v1.json",
         "track": "obstacle",
@@ -125,7 +134,9 @@ SPLIT_SPECS: dict[str, dict[str, str]] = {
     },
 }
 
-VALID_METHODS = ("uem", "uem_tf32", "e02_flowclas_raw", "e03_flowclas_sam", "e05_fisher", "e05_fisher_tf32", "cache")
+# audit #70 corr. 1: no "cache" method (it read TRAIN-CAL / target caches from an arbitrary --cache-dir, bypassing
+# open_slot and the DEC-010 pins); every method maps to pinned TRAIN-CAL slots in _resolve_traincal_slots.
+VALID_METHODS = ("uem", "uem_tf32", "e02_flowclas_raw", "e03_flowclas_sam", "e05_fisher", "e05_fisher_tf32")
 BOOT_STATS = ("AP", "f1_mean", "recall_bin_50_256", "recall_bin_256_1024", "fp_per_frame")
 N_BOOT, BOOT_SEED = 2000, 0
 _EXTRA_FINAL_RE = re.compile(
@@ -182,13 +193,7 @@ def _resolve_traincal_slots(method: str) -> dict[str, tuple[str, str]]:
     raise ValueError(f"TRAIN-CAL pinned slot resolution unsupported for method={method!r}")
 
 
-def _resolve_target_caches(
-    split: str,
-    method: str,
-    *,
-    custom_cache_dir: Path | None = None,
-    custom_score_key: str | None = None,
-) -> dict[str, tuple[Path, str]]:
+def _resolve_target_caches(split: str, method: str) -> dict[str, tuple[Path, str]]:
     """Return role -> (cache_dir, array_key) for the requested method on target ``split``."""
     spec = SPLIT_SPECS[split]
     root = WS / "cache" / "score_maps" / split
@@ -210,10 +215,6 @@ def _resolve_target_caches(
             "uem": (root / spec["uem_tf32_tag"], "llr"),
             "flowclas": (root / spec["flowclas_raw_tag"], "score_raw"),
         }
-    if method == "cache":
-        if custom_cache_dir is None or not custom_score_key:
-            raise ValueError("method='cache' requires --cache-dir and --score-key")
-        return {"primary": (custom_cache_dir.resolve(), custom_score_key)}
     raise ValueError(f"unsupported method {method!r}")
 
 
@@ -236,12 +237,21 @@ def _load_target_caches(
     cache_spec: dict[str, tuple[Path, str]],
     manifest_path: Path,
     n_entries: int,
+    split: str,
 ) -> tuple[dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, dict[str, Any]]]:
-    from roadobs.cache_io import load_cache_meta
+    from roadobs.cache_io import CachePolicyError, load_cache_meta
+    from roadobs.train_cal_cache import SPLIT as TC_SPLIT
 
     loaded: dict[str, tuple[Path, dict[str, dict[str, Any]], str]] = {}
     pins: dict[str, dict[str, Any]] = {}
+    tc_root = (WS / "cache" / "score_maps" / TC_SPLIT).resolve()
     for role, (cdir, key) in cache_spec.items():
+        if cdir.resolve().is_relative_to(tc_root):
+            raise CachePolicyError(f"{cdir}: TRAIN-CAL caches are read only via train_cal_cache.open_slot (audit #70)")
+        raw_meta = json.loads((cdir / "cache_meta.json").read_text(encoding="utf-8"))
+        if raw_meta.get("split") != split or raw_meta.get("manifest") != SPLIT_SPECS[split]["manifest"]:
+            raise CachePolicyError(f"{cdir}: cache_meta split/manifest {raw_meta.get('split')!r}/"
+                                   f"{raw_meta.get('manifest')!r} != target {split!r}/{SPLIT_SPECS[split]['manifest']!r}")
         pin = _cache_pin(cdir)
         meta, recs = load_cache_meta(
             cdir,
@@ -267,7 +277,7 @@ def _compute_score(
     from diag_v2_01 import fisher_score, road_reference
     from roadobs.cache_io import read_cached_frame
 
-    if method in ("uem", "uem_tf32", "e02_flowclas_raw", "e03_flowclas_sam", "cache"):
+    if method in ("uem", "uem_tf32", "e02_flowclas_raw", "e03_flowclas_sam"):
         cdir, recs, key = loaded["primary"]
         arr = read_cached_frame(cdir, recs[image_id], verify_sha=True)[key]
         return arr.astype(np.float32)
@@ -329,12 +339,162 @@ def _safe_paired_bootstrap(
         return {"error": str(exc)[:200]}
 
 
+def _frozen_slot_pins() -> dict[str, dict[str, str]]:
+    """DEC-010 slot pins as frozen in ``manifests/`` (must equal the committed ``SLOT_PINS``: check_frozen_pins)."""
+    from roadobs.train_cal_cache import SLOT_PINS, check_frozen_pins
+
+    check_frozen_pins(WS / TRAINCAL_PINS_REL)
+    slots = json.loads((WS / TRAINCAL_PINS_REL).read_text(encoding="utf-8"))["slots"]
+    if slots != {t: dict(sorted(v.items())) for t, v in SLOT_PINS.items()}:
+        raise CalibrationError(f"{TRAINCAL_PINS_REL} slots != train_cal_cache.SLOT_PINS")
+    return slots
+
+
+def check_slot_report(tag: str, rep: dict[str, Any], frozen_pins: dict[str, dict[str, str]]) -> None:
+    """open_slot report must be the frozen, pinned, fully re-hashed DEC-010 slot with exactly the frozen pins."""
+    from roadobs.train_cal_cache import N_FRAMES, TRAIN_CAL_MANIFEST_SHA256
+
+    pin = frozen_pins.get(tag)
+    want = {"tag": tag, "manifest": TRAINCAL_MANIFEST_REL, "manifest_frozen": True, "allow_unfrozen": False,
+            "verify_frames": True, "pinned": True, "ok": True, "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256,
+            "n_frames": N_FRAMES, "npz_rehashed": N_FRAMES}
+    bad = [k for k, v in want.items() if rep.get(k) != v or type(rep.get(k)) is not type(v)]
+    if pin is None:
+        bad.append("no DEC-010 pin")
+    else:
+        bad += [k for k in ("cache_key", "git_sha", "frames_jsonl_sha256") if rep.get(k) != pin[k]]
+    if bad:
+        raise CalibrationError(f"TRAIN-CAL slot {tag!r} open_slot report does not conform to DEC-010 ({bad})")
+
+
+def validate_calibration_bundle(method: str, bundle: Any) -> dict[str, Any]:
+    """Audit #70 corr. 1 (P1): content checks of a regime (b) calibration bundle for ``method``.
+
+    Origin: bundle/method schema + DEC-010 + the producing script SHA (f2c118b, committed before any CONFIRM read);
+    TRAIN-CAL-v1 frozen manifest (path + SHA-256 == pin == current file; freeze registered: verify_hashes + DEC
+    section); per-role cache pins == the DEC-010 frozen slot pins (tag, dir, score key, cache_key, git_sha,
+    frames_jsonl_sha256, 295 frames all re-hashed); n_evaluated == 295 and one verified npz read per frame and role.
+    Threshold: finite float, == traincal_metrics.thresh_p, fp16 rounding consistent, not a fixed-threshold run."""
+    from roadobs.train_cal_cache import N_FRAMES, SPLIT as TC_SPLIT, TRAIN_CAL_MANIFEST_SHA256
+    from roadobs.train_cal_cache import check_freeze_registered
+
+    if method not in VALID_METHODS:
+        raise CalibrationError(f"method {method!r} has no DEC-010 pinned TRAIN-CAL slots")
+    if not isinstance(bundle, dict) or bundle.get("schema") != BUNDLE_SCHEMA or not isinstance(bundle.get("methods"),
+                                                                                                 dict):
+        raise CalibrationError(f"calibration is not a {BUNDLE_SCHEMA} bundle (single-method dicts are refused)")
+    if bundle.get("decision") != "DEC-010" or bundle.get("script_sha256") != CALIBRATION_SCRIPT_SHA256:
+        raise CalibrationError(f"bundle decision/script_sha256 {bundle.get('decision')!r}/"
+                               f"{str(bundle.get('script_sha256'))[:12]} != DEC-010/{CALIBRATION_SCRIPT_SHA256[:12]}")
+    cal = bundle["methods"].get(method)
+    if not isinstance(cal, dict):
+        raise CalibrationError(f"bundle has no calibration for method {method!r}")
+    want = {"schema": CALIBRATION_SCHEMA, "decision": "DEC-010", "method": method, "calibration_split": TC_SPLIT,
+            "manifest": TRAINCAL_MANIFEST_REL, "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256, "manifest_frozen": True,
+            "track": "obstacle", "n_evaluated": N_FRAMES, "n_manifest": N_FRAMES}
+    bad = [k for k, v in want.items() if cal.get(k) != v or type(cal.get(k)) is not type(v)]
+    if bad:
+        raise CalibrationError(f"{method}: calibration origin does not conform to DEC-010 ({bad})")
+    if sha256_file(WS / TRAINCAL_MANIFEST_REL) != TRAIN_CAL_MANIFEST_SHA256:
+        raise CalibrationError(f"{TRAINCAL_MANIFEST_REL} sha256 != DEC-010 pin")
+    dec = check_freeze_registered(WS)
+    if dec != "DEC-010":
+        raise CalibrationError(f"TRAIN-CAL freeze registered under {dec!r}, expected DEC-010")
+    frozen = _frozen_slot_pins()
+    roles = _resolve_traincal_slots(method)
+    pins = cal.get("cache_pins")
+    if not isinstance(pins, dict) or set(pins) != set(roles):
+        raise CalibrationError(f"{method}: cache_pins roles {sorted(pins) if isinstance(pins, dict) else pins!r} "
+                               f"!= {sorted(roles)}")
+    for role, (tag, key) in roles.items():
+        p, fp = pins[role], frozen.get(tag)
+        if fp is None:
+            raise CalibrationError(f"{method}/{role}: slot {tag!r} has no DEC-010 pin")
+        wantp = {"tag": tag, "dir": f"cache/score_maps/{TC_SPLIT}/{tag}", "score_key": key, "n_frames": N_FRAMES,
+                 "npz_rehashed": N_FRAMES, "manifest_frozen": True, "pinned": True, **fp}
+        badp = [k for k, v in wantp.items() if p.get(k) != v or type(p.get(k)) is not type(v)]
+        if badp:
+            raise CalibrationError(f"{method}/{role}: cache pin does not conform to DEC-010 slot {tag!r} ({badp})")
+    if cal.get("n_npz_sha_verified_at_read") != N_FRAMES * len(roles):
+        raise CalibrationError(f"{method}: n_npz_sha_verified_at_read {cal.get('n_npz_sha_verified_at_read')!r} != "
+                               f"{N_FRAMES * len(roles)}")
+    t = cal.get("frozen_thresh_p")
+    tm = cal.get("traincal_metrics") if isinstance(cal.get("traincal_metrics"), dict) else {}
+    if type(t) is not float or not math.isfinite(t):
+        raise CalibrationError(f"{method}: frozen_thresh_p {t!r} is not a finite float")
+    if tm.get("thresh_p") != t or tm.get("thresh_p_is_fixed") != 0.0:
+        raise CalibrationError(f"{method}: frozen_thresh_p {t!r} != traincal_metrics.thresh_p "
+                               f"{tm.get('thresh_p')!r} (or the TRAIN-CAL run used a fixed threshold)")
+    if cal.get("frozen_thresh_p_fp16") != float(np.float16(t)):
+        raise CalibrationError(f"{method}: frozen_thresh_p_fp16 {cal.get('frozen_thresh_p_fp16')!r} != fp16({t!r})")
+    return {"method": method, "decision": dec, "frozen_thresh_p": t, "cache_pins_conform": True,
+            "slots": {r: tag for r, (tag, _) in roles.items()}}
+
+
+def load_frozen_calibration(method: str, calibration_path: Path | str, *,
+                            _pinned_sha256: str = FROZEN_CALIBRATION_SHA256) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (method calibration, validation report) for the frozen DEC-010 bundle, else raise CalibrationError.
+
+    The file's SHA-256 must equal ``FROZEN_CALIBRATION_SHA256`` (the bundle committed in 1496629), that SHA must be
+    the committed ``configs/method/traincal_thresholds_v1.json`` at HEAD, and the producing script blob at f2c118b must
+    hash to ``CALIBRATION_SCRIPT_SHA256``; then ``validate_calibration_bundle``. ``_pinned_sha256`` is a self-test
+    hook (mutated /tmp copies); with it the git checks are skipped and the report says ``simulated``."""
+    import subprocess
+
+    p = Path(calibration_path).resolve()
+    if not p.is_file():
+        raise CalibrationError(f"calibration file {calibration_path} does not exist")
+    got = sha256_file(p)
+    if got != _pinned_sha256:
+        raise CalibrationError(f"calibration sha256 {got[:12]} != frozen DEC-010 bundle {FROZEN_CALIBRATION} "
+                               f"{_pinned_sha256[:12]}: only the committed frozen thresholds are accepted")
+    real = _pinned_sha256 == FROZEN_CALIBRATION_SHA256
+    if real:
+        for rev, rel, want in (("HEAD", FROZEN_CALIBRATION, FROZEN_CALIBRATION_SHA256),
+                               (CALIBRATION_SCRIPT_COMMIT, "scripts/v2_traincal_regime.py", CALIBRATION_SCRIPT_SHA256)):
+            r = subprocess.run(["git", "-C", str(WS), "show", f"{rev}:./{rel}"], capture_output=True, timeout=60)
+            if r.returncode != 0 or hashlib.sha256(r.stdout).hexdigest() != want:
+                raise CalibrationError(f"git {rev[:8]}:{rel} missing or sha256 != {want[:12]}")
+    bundle = json.loads(p.read_text(encoding="utf-8"))
+    rep = validate_calibration_bundle(method, bundle)
+    rep.update({"calibration_file": str(p.relative_to(WS)) if p.is_relative_to(WS) else str(p),
+                "calibration_sha256": got, "frozen_bundle": FROZEN_CALIBRATION if real else "simulated",
+                "calibration_script_commit": CALIBRATION_SCRIPT_COMMIT})
+    return bundle["methods"][method], rep
+
+
+def preflight_provenance(method: str, manifest_path: Path, *, require_clean: bool, clean_wait_min: float = 5.0,
+                         ckpts: dict[str, Path] | None = None) -> Any:
+    """Audit #70 corr. 2 (P1): full ``verify_hashes`` (eval/ + manifests/) and git provenance captured BEFORE any
+    score map / label is read. Refuses a failed verification; with ``require_clean`` (stage=exp upload requested)
+    waits up to ``clean_wait_min`` for a clean tree and refuses a dirty one, so the Forge ``git_sha`` is the commit
+    the numbers were computed at (not the upload HEAD)."""
+    from roadobs.tracking import collect_provenance
+
+    if require_clean:
+        from diag_v2_01 import _wait_clean_tree
+
+        _wait_clean_tree(clean_wait_min)
+    prov = collect_provenance(ckpt_paths=_method_ckpts(method) if ckpts is None else ckpts, manifest_path=manifest_path)
+    if not prov.hashes_verified:
+        raise RuntimeError(f"verify_hashes failed BEFORE evaluation: {list(prov.hash_problems)[:3]}")
+    if require_clean and prov.git_dirty:
+        raise RuntimeError(f"stage=exp upload requested but the tree is dirty before evaluation (HEAD "
+                           f"{prov.git_sha[:8]}); commit first")
+    return prov
+
+
+def _prov_record(prov: Any) -> dict[str, Any]:
+    return {**prov.as_config(), "captured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "captured": "before_evaluation"}
+
+
 def calibrate_on_traincal(
     method: str,
     *,
-    custom_cache_dir: Path | None = None,
-    custom_score_key: str | None = None,
     n_boot: int = N_BOOT,
+    require_clean: bool = False,
+    clean_wait_min: float = 5.0,
 ) -> dict[str, Any]:
     """Freeze operational thresh_p strictly on frozen TRAIN-CAL-v1 via ``open_slot(..., allow_unfrozen=False)``."""
     import smiyc_wrapper as sw
@@ -343,44 +503,36 @@ def calibrate_on_traincal(
     from roadobs.train_cal_cache import SPLIT as TC_SPLIT
     from roadobs.train_cal_cache import locate_manifest, open_slot
 
+    slots = _resolve_traincal_slots(method)  # audit #70 corr. 1: unknown/"cache" methods refused before any read
     man_p, is_frozen = locate_manifest(allow_unfrozen=False)
-    if is_frozen is not True or str(man_p.relative_to(WS)) != "manifests/train_cal_v1.manifest.json":
+    if is_frozen is not True or str(man_p.relative_to(WS)) != TRAINCAL_MANIFEST_REL:
         raise RuntimeError(f"TRAIN-CAL manifest must be frozen in manifests/, got {man_p} ({is_frozen!r})")
     check_target_allowed(TC_SPLIT, man_p)
+    prov = preflight_provenance(method, man_p, require_clean=require_clean, clean_wait_min=clean_wait_min)
+    frozen_pins = _frozen_slot_pins()
     raw = json.loads(man_p.read_text(encoding="utf-8"))
     entries = sw.load_manifest(man_p)
 
     loaded: dict[str, tuple[Path, dict[str, dict[str, Any]], str]] = {}
     pins: dict[str, dict[str, Any]] = {}
-    if method == "cache":
-        if custom_cache_dir is None or not custom_score_key:
-            raise ValueError("method='cache' requires --cache-dir and --score-key")
-        loaded, pins = _load_target_caches(
-            {"primary": (custom_cache_dir.resolve(), custom_score_key)}, man_p, len(entries)
-        )
-    else:
-        for role, (tag, key) in _resolve_traincal_slots(method).items():
-            meta, recs, _, rep = open_slot(tag, allow_unfrozen=False, verify_frames=True)
-            assert rep.get("manifest") == "manifests/train_cal_v1.manifest.json", rep
-            assert rep.get("manifest_frozen") is True, rep
-            assert rep.get("verify_frames") is True, rep
-            assert rep.get("pinned") is True, rep
-            assert int(rep.get("npz_rehashed", 0)) == 295 and int(rep.get("n_frames", 0)) == 295, rep
-            cdir = slot_dir(CACHE_ROOT, TC_SPLIT, tag)
-            loaded[role] = (cdir, recs, key)
-            pins[role] = {
-                "dir": str(cdir.relative_to(WS)),
-                "tag": tag,
-                "schema": meta["schema"],
-                "cache_key": rep["cache_key"],
-                "git_sha": rep["git_sha"],
-                "frames_jsonl_sha256": rep["frames_jsonl_sha256"],
-                "n_frames": int(rep["n_frames"]),
-                "npz_rehashed": int(rep["npz_rehashed"]),
-                "manifest_frozen": True,
-                "pinned": True,
-                "score_key": key,
-            }
+    for role, (tag, key) in slots.items():
+        meta, recs, _, rep = open_slot(tag, allow_unfrozen=False, verify_frames=True)
+        check_slot_report(tag, rep, frozen_pins)
+        cdir = slot_dir(CACHE_ROOT, TC_SPLIT, tag)
+        loaded[role] = (cdir, recs, key)
+        pins[role] = {
+            "dir": str(cdir.relative_to(WS)),
+            "tag": tag,
+            "schema": meta["schema"],
+            "cache_key": rep["cache_key"],
+            "git_sha": rep["git_sha"],
+            "frames_jsonl_sha256": rep["frames_jsonl_sha256"],
+            "n_frames": int(rep["n_frames"]),
+            "npz_rehashed": int(rep["npz_rehashed"]),
+            "manifest_frozen": True,
+            "pinned": True,
+            "score_key": key,
+        }
 
     ev = sw.SMIYCEvaluator(
         entries,
@@ -426,6 +578,7 @@ def calibrate_on_traincal(
         "frozen_thresh_p": float(res.thresh_p),
         "frozen_thresh_p_fp16": float(np.float16(res.thresh_p)),
         "traincal_metrics": res.metrics,
+        "provenance_before_eval": _prov_record(prov),
         "wall_s": round(wall_s, 2),
     }
     if n_boot > 0:
@@ -435,35 +588,75 @@ def calibrate_on_traincal(
     return out
 
 
+def check_eval_target(split: str, method: str) -> Path:
+    """Cheap target checks (no file reads beyond the manifest): known non-TRAIN-CAL split, pinned method, precision."""
+    from roadobs.cache_io import CachePolicyError
+    from roadobs.governance import tier_of
+    from roadobs.train_cal_cache import SPLIT as TC_SPLIT
+
+    if split == TC_SPLIT or "train-cal" in split.lower():
+        raise CachePolicyError(f"{split!r} is the calibration split: TRAIN-CAL-v1 is read only by `calibrate` via "
+                               "train_cal_cache.open_slot (DEC-010 pins), never as a dual-regime target (audit #70)")
+    if split not in SPLIT_SPECS:
+        raise ValueError(f"unknown split {split!r}; known: {sorted(SPLIT_SPECS)}")
+    if method not in VALID_METHODS:
+        raise CalibrationError(f"method {method!r} has no DEC-010 pinned TRAIN-CAL slots")
+    if tier_of(split) == "CONFIRM" and method in ("uem_tf32", "e05_fisher_tf32"):
+        raise ValueError(f"CONFIRM split {split!r} uses fp32 UEM cache; use method='uem' / 'e05_fisher', not {method!r}")
+    man_p = WS / SPLIT_SPECS[split]["manifest"]
+    check_target_allowed(split, man_p)
+    return man_p
+
+
+def verify_frozen_calibration(methods: list[str] | tuple[str, ...] = VALID_METHODS) -> dict[str, Any]:
+    """Threshold conformity (audit #70 corr. 1): recompute each method's threshold from the DEC-010 pinned slots via
+    ``calibrate_on_traincal`` (open_slot, npz re-hash, no bootstrap) and require exact equality with the frozen
+    bundle: frozen_thresh_p, its fp16 rounding, every TRAIN-CAL metric, the cache pins and the npz read count."""
+    frozen_p = WS / FROZEN_CALIBRATION
+    out: dict[str, Any] = {"schema": "roadobs.traincal_calibration_verify/v1", "frozen_bundle": FROZEN_CALIBRATION,
+                           "frozen_bundle_sha256": sha256_file(frozen_p), "methods": {}}
+    for m in methods:
+        cal, rep = load_frozen_calibration(m, frozen_p)
+        new = calibrate_on_traincal(m, n_boot=0)
+        fields = ("frozen_thresh_p", "frozen_thresh_p_fp16", "cache_pins", "n_evaluated", "n_npz_sha_verified_at_read",
+                  "manifest_sha256")
+        diff = [k for k in fields if new[k] != cal[k]]
+        mk = sorted(set(cal["traincal_metrics"]) | set(new["traincal_metrics"]))
+        diff += [f"traincal_metrics.{k}" for k in mk
+                 if not (cal["traincal_metrics"].get(k) == new["traincal_metrics"].get(k)
+                         or (isinstance(cal["traincal_metrics"].get(k), float)
+                             and isinstance(new["traincal_metrics"].get(k), float)
+                             and math.isnan(cal["traincal_metrics"][k]) and math.isnan(new["traincal_metrics"][k])))]
+        out["methods"][m] = {"equal": not diff, "diff": diff, "frozen_thresh_p": cal["frozen_thresh_p"],
+                             "recomputed_thresh_p": new["frozen_thresh_p"], "n_metrics_compared": len(mk),
+                             "n_npz_sha_verified_at_read": new["n_npz_sha_verified_at_read"],
+                             "provenance_before_eval": new["provenance_before_eval"], "validation": rep,
+                             "wall_s": new["wall_s"]}
+        print(f"[v2_traincal_regime] verify {m}: equal={not diff} thresh={new['frozen_thresh_p']!r} "
+              f"diff={diff[:4]} ({new['wall_s']}s)", flush=True)
+    out["all_equal"] = all(v["equal"] for v in out["methods"].values())
+    return out
+
+
 def build_eval_config(
     split: str,
     method: str,
-    calibration: dict[str, Any],
+    calibration_path: Path | str,
     *,
-    custom_cache_dir: Path | None = None,
-    custom_score_key: str | None = None,
-) -> tuple[dict[str, Any], Path, dict[str, tuple[Path, dict[str, dict[str, Any]], str]]]:
+    _validated: tuple[dict[str, Any], dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], Path, dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, Any]]:
+    """Return (config, manifest, loaded caches, calibration report). The calibration is always loaded from
+    ``calibration_path`` and validated (``load_frozen_calibration``); ``_validated`` only avoids re-validating
+    inside ``evaluate_dual_regime``. The config dict is byte-identical to the one registered in 1496629."""
     import smiyc_wrapper as sw
-    from roadobs.governance import tier_of
 
-    if split not in SPLIT_SPECS:
-        raise ValueError(f"unknown split {split!r}; known: {sorted(SPLIT_SPECS)}")
-    if calibration.get("method") != method:
-        raise ValueError(f"calibration method {calibration.get('method')!r} != {method!r}")
-    if calibration.get("manifest_frozen") is not True:
-        raise ValueError("dual-regime evaluation refuses a calibration from an unfrozen TRAIN-CAL manifest")
-    if tier_of(split) == "CONFIRM" and method in ("uem_tf32", "e05_fisher_tf32"):
-        raise ValueError(f"CONFIRM split {split!r} uses fp32 UEM cache; use method='uem' / 'e05_fisher', not {method!r}")
-
+    man_p = check_eval_target(split, method)
+    calibration, cal_rep = _validated or load_frozen_calibration(method, calibration_path)
     spec = SPLIT_SPECS[split]
-    man_p = WS / spec["manifest"]
-    check_target_allowed(split, man_p)
 
     entries = sw.load_manifest(man_p)
-    cache_spec = _resolve_target_caches(
-        split, method, custom_cache_dir=custom_cache_dir, custom_score_key=custom_score_key
-    )
-    loaded, pins = _load_target_caches(cache_spec, man_p, len(entries))
+    cache_spec = _resolve_target_caches(split, method)
+    loaded, pins = _load_target_caches(cache_spec, man_p, len(entries), split)
     frozen_thresh = float(calibration["frozen_thresh_p"])
     if not math.isfinite(frozen_thresh):
         raise ValueError(f"non-finite frozen_thresh_p={frozen_thresh!r}")
@@ -486,27 +679,30 @@ def build_eval_config(
         "calibration_cache_pins": calibration["cache_pins"],
         "frozen_thresh_p": frozen_thresh,
     }
-    return cfg, man_p, loaded
+    return cfg, man_p, loaded, cal_rep
 
 
 def evaluate_dual_regime(
     split: str,
     method: str,
-    calibration: dict[str, Any],
+    calibration_path: Path | str,
     *,
-    calibration_path: Path | None = None,
-    custom_cache_dir: Path | None = None,
-    custom_score_key: str | None = None,
     n_boot: int = N_BOOT,
+    require_clean: bool = False,
+    clean_wait_min: float = 5.0,
 ) -> dict[str, Any]:
     import smiyc_wrapper as sw
     from eval_uem_dd import load_label
     from roadobs.cache_io import npz_sha_verified_count
     from roadobs.governance import require_registered
 
-    cfg, man_p, loaded = build_eval_config(
-        split, method, calibration, custom_cache_dir=custom_cache_dir, custom_score_key=custom_score_key
-    )
+    # audit #70 corr. 1-2 order: target + frozen calibration validated, then full verify_hashes + git provenance,
+    # all BEFORE any cache meta / score map / label of the target split is read
+    man_p0 = check_eval_target(split, method)
+    validated = load_frozen_calibration(method, calibration_path)
+    calibration = validated[0]
+    prov = preflight_provenance(method, man_p0, require_clean=require_clean, clean_wait_min=clean_wait_min)
+    cfg, man_p, loaded, cal_rep = build_eval_config(split, method, calibration_path, _validated=validated)
     spec = SPLIT_SPECS[split]
     frozen_thresh = float(cfg["frozen_thresh_p"])
     raw = json.loads(man_p.read_text(encoding="utf-8"))
@@ -571,8 +767,10 @@ def evaluate_dual_regime(
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "governance": gov,
         "config": cfg,
-        "calibration_file": str(calibration_path) if calibration_path else None,
-        "calibration_sha256": sha256_file(calibration_path) if calibration_path and calibration_path.is_file() else None,
+        "calibration_file": cal_rep["calibration_file"],
+        "calibration_sha256": cal_rep["calibration_sha256"],
+        "calibration_validation": cal_rep,
+        "provenance_before_eval": _prov_record(prov),
         "n_evaluated": res_a.n_evaluated,
         "n_manifest": res_a.n_manifest,
         "n_npz_sha_verified_at_read": n_npz_verified,
@@ -646,21 +844,29 @@ def upload_dual_to_forge(
     mode: str = "online",
     group: str = "V2-02-complementarity",
     agent: str = "gemini",
-    clean_wait_min: float = 5.0,
     run_dir: Path | None = None,
 ) -> str | None:
-    from diag_v2_01 import _wait_clean_tree
     from roadobs.governance import tier_tags
-    from roadobs.tracking import ForgeRun, collect_provenance
+    from roadobs.tracking import ForgeRun, Provenance, _load_verify_hashes, git_state
 
     cfg = res["config"]
     split = cfg["split"]
     method = cfg["method"]
     man_p = WS / cfg["manifest"]
-    ckpts = _method_ckpts(method)
-    if stage == "exp" and mode != "disabled":
-        _wait_clean_tree(clean_wait_min)
-    prov = collect_provenance(ckpt_paths=ckpts, manifest_path=man_p)
+    # audit #70 corr. 2: the Forge provenance is the one captured BEFORE evaluation (git_sha/dirty, eval_sha, full
+    # verify_hashes, ckpt + manifest SHA); the upload only re-checks that eval/ + manifests/ still verify and that the
+    # manifest is unchanged, and records the upload HEAD separately (a council commit may land mid-run).
+    pre = dict(res["provenance_before_eval"])
+    pre.pop("captured_utc", None)
+    pre.pop("captured", None)
+    pre["hash_problems"] = tuple(pre.get("hash_problems") or ())
+    prov = Provenance(**pre)
+    ok, problems = _load_verify_hashes().verify(WS)
+    if not ok:
+        raise RuntimeError(f"verify_hashes fails at upload (was OK before evaluation): {problems[:3]}")
+    if sha256_file(man_p) != prov.manifest_sha256:
+        raise RuntimeError(f"{man_p.name} changed between evaluation and upload")
+    up_sha, up_dirty = git_state(WS)
     metrics = _flatten_forge_metrics(res)
     allow_nan = {k for k, v in metrics.items() if isinstance(v, float) and math.isnan(v)}
     reserved = set(prov.as_config()) | {"stage", "task_id", "agent", "split", "prereg_id", "seed", "queue_job_id",
@@ -669,6 +875,9 @@ def upload_dual_to_forge(
     safe_cfg["governance"] = res["governance"]
     safe_cfg["script_sha256"] = sha256_file(Path(__file__).resolve())
     safe_cfg["calibration_sha256"] = res.get("calibration_sha256")
+    safe_cfg["calibration_validation"] = res.get("calibration_validation")
+    safe_cfg["provenance_captured_utc"] = res["provenance_before_eval"].get("captured_utc")
+    safe_cfg["upload_git_sha"], safe_cfg["upload_git_dirty"] = up_sha, up_dirty
     safe_cfg["latency_scope"] = "offline_cpu_from_cache (NaN by design; end-to-end in V2-08-efficiency)"
     safe_cfg["primary_summary_regime"] = "regime_b_operational (frozen TRAIN-CAL thresh_p); regime_a_* also logged"
     kw: dict[str, Any] = {"run_dir": run_dir} if run_dir is not None else {}
@@ -697,6 +906,193 @@ def upload_dual_to_forge(
         return run.run_id
 
 
+def _refused(fn: Any, *exc_types: type[BaseException], expect: str = "") -> bool:
+    try:
+        fn()
+    except exc_types as exc:
+        return expect in str(exc)
+    return False
+
+
+def _calibration_conformity_checks() -> dict[str, bool]:
+    """Audit #70 corr. 1: the open_slot bypasses (``calibrate --methods cache``, direct TRAIN-CAL evaluation) and every
+    non-conforming calibration (origin, SHA, DEC-010 pins, threshold) are refused. Reads only configs/ + manifests/."""
+    import copy
+
+    import roadobs.train_cal_cache as tcc
+    from roadobs.cache_io import CachePolicyError
+
+    c: dict[str, bool] = {}
+    frozen_p = WS / FROZEN_CALIBRATION
+    bundle = json.loads(frozen_p.read_text(encoding="utf-8"))
+    c["real_frozen_bundle_sha"] = sha256_file(frozen_p) == FROZEN_CALIBRATION_SHA256
+    c["real_bundle_conforms_all_methods"] = all(
+        load_frozen_calibration(m, frozen_p)[1]["frozen_bundle"] == FROZEN_CALIBRATION for m in VALID_METHODS)
+
+    # bypass 1: `calibrate --methods cache` (and any unpinned method) refused before open_slot is ever called
+    calls: list[str] = []
+    orig_open = tcc.open_slot
+    tcc.open_slot = lambda *a, **k: calls.append("open_slot")  # type: ignore[assignment]  # noqa: E731
+    try:
+        c["refuse_calibrate_method_cache"] = _refused(lambda: calibrate_on_traincal("cache"), ValueError,
+                                                      expect="unsupported") and not calls
+    finally:
+        tcc.open_slot = orig_open
+    c["cache_method_not_a_cli_choice"] = "cache" not in VALID_METHODS
+    # bypass 2: TRAIN-CAL-v1 as a direct dual-regime target (old SPLIT_SPECS entry read it via _load_target_caches)
+    c["refuse_traincal_eval_target"] = (
+        _refused(lambda: check_eval_target("TRAIN-CAL-v1", "uem"), CachePolicyError, expect="calibration split")
+        and _refused(lambda: evaluate_dual_regime("TRAIN-CAL-v1", "uem", frozen_p, n_boot=0), CachePolicyError,
+                     expect="calibration split")
+        and "TRAIN-CAL-v1" not in SPLIT_SPECS)
+    c["refuse_traincal_cache_dir_as_target"] = _refused(
+        lambda: _load_target_caches({"primary": (WS / "cache" / "score_maps" / "TRAIN-CAL-v1" / "uem_dd_z1_fp32",
+                                                 "llr")}, WS / "manifests" / "road_anomaly_60.json", 60,
+                                    "RA-classic-60"), CachePolicyError, expect="open_slot")
+
+    with tempfile.TemporaryDirectory() as td:
+        n = [0]
+
+        def mutant(fn: Any, text: str | None = None) -> tuple[Path, str]:
+            b = copy.deepcopy(bundle)
+            fn(b)
+            n[0] += 1
+            p = Path(td) / f"mut{n[0]}.json"
+            # indent=1: never byte-identical to the real bundle (indent=2), so the sim pin != the real pin
+            p.write_text(text if text is not None else json.dumps(b, indent=1) + "\n", encoding="utf-8")
+            return p, sha256_file(p)
+
+        def refused_sim(method: str, fn: Any, expect: str) -> bool:
+            p, sha = mutant(fn)
+            return _refused(lambda: load_frozen_calibration(method, p, _pinned_sha256=sha), CalibrationError,
+                            expect=expect)
+
+        p0, s0 = mutant(lambda b: None)
+        c["sim_unmutated_copy_passes"] = load_frozen_calibration("e05_fisher", p0, _pinned_sha256=s0)[1][
+            "frozen_bundle"] == "simulated"
+        # SHA: any byte change, even a semantically identical one, is refused under the real pin
+        p1, _ = mutant(lambda b: None, text=frozen_p.read_text(encoding="utf-8") + "\n")
+        c["refuse_bundle_sha_mismatch"] = _refused(lambda: load_frozen_calibration("uem", p1), CalibrationError,
+                                                   expect="!= frozen DEC-010 bundle")
+
+        def consistent_thresh(b: dict[str, Any]) -> None:
+            m = b["methods"]["uem"]
+            m["frozen_thresh_p"] = m["traincal_metrics"]["thresh_p"] = -0.5
+            m["frozen_thresh_p_fp16"] = float(np.float16(-0.5))
+        p2, s2 = mutant(consistent_thresh)
+        c["refuse_consistent_threshold_edit_by_sha"] = (
+            load_frozen_calibration("uem", p2, _pinned_sha256=s2)[0]["frozen_thresh_p"] == -0.5
+            and _refused(lambda: load_frozen_calibration("uem", p2), CalibrationError, expect="!= frozen DEC-010"))
+        single_p, single_s = mutant(lambda b: None, text=json.dumps(bundle["methods"]["uem"]))
+        c["refuse_single_method_dict"] = _refused(
+            lambda: load_frozen_calibration("uem", single_p, _pinned_sha256=single_s), CalibrationError,
+            expect="bundle")
+
+        def setm(meth: str, /, **kv: Any) -> Any:
+            return lambda b: b["methods"][meth].update(kv)
+
+        def setpin(meth: str, role: str, /, **kv: Any) -> Any:
+            return lambda b: b["methods"][meth]["cache_pins"][role].update(kv)
+
+        flip = (lambda h: ("0" if h[0] != "0" else "1") + h[1:])
+        up = bundle["methods"]["uem"]["cache_pins"]["primary"]
+        muts: dict[str, tuple[str, Any, str]] = {
+            "origin_bundle_decision": ("uem", lambda b: b.update(decision="DEC-007"), "decision"),
+            "origin_bundle_script": ("uem", lambda b: b.update(script_sha256="0" * 64), "script_sha256"),
+            "origin_split": ("uem", setm("uem", calibration_split="DEV-synth-v1"), "calibration_split"),
+            "origin_manifest_path": ("uem", setm("uem", manifest="results/v2/train_cal_v1.manifest.json"),
+                                     "'manifest'"),
+            "origin_manifest_sha": ("uem", setm("uem", manifest_sha256="0" * 64), "manifest_sha256"),
+            "origin_unfrozen": ("uem", setm("uem", manifest_frozen=False), "manifest_frozen"),
+            "origin_method_entry": ("uem", setm("uem", method="e02_flowclas_raw"), "'method'"),
+            "origin_n_evaluated": ("uem", setm("uem", n_evaluated=294), "n_evaluated"),
+            "origin_schema": ("uem", setm("uem", schema="x/v1"), "'schema'"),
+            "pin_cache_key": ("uem", setpin("uem", "primary", cache_key=flip(up["cache_key"])), "cache_key"),
+            "pin_git_sha": ("uem", setpin("uem", "primary", git_sha=flip(up["git_sha"])), "git_sha"),
+            "pin_frames_sha": ("uem", setpin("uem", "primary", frames_jsonl_sha256=flip(up["frames_jsonl_sha256"])),
+                               "frames_jsonl_sha256"),
+            "pin_tag_tf32_for_fp32": ("uem", setpin("uem", "primary", tag="uem_dd_z1_tf32_wb9_naive"), "tag"),
+            "pin_score_key": ("uem", setpin("uem", "primary", score_key="ood"), "score_key"),
+            "pin_dir": ("uem", setpin("uem", "primary", dir="cache/score_maps/DEV-synth-v1/uem_dd_z1_fp32"), "dir"),
+            "pin_npz_rehashed": ("uem", setpin("uem", "primary", npz_rehashed=0), "npz_rehashed"),
+            "pin_unpinned": ("uem", setpin("uem", "primary", pinned=False), "pinned"),
+            "pin_role_missing": ("e05_fisher", lambda b: b["methods"]["e05_fisher"]["cache_pins"].pop("flowclas"),
+                                 "roles"),
+            "pin_npz_reads": ("e05_fisher", setm("e05_fisher", n_npz_sha_verified_at_read=295),
+                              "n_npz_sha_verified_at_read"),
+            "thresh_one_ulp": ("uem", setm("uem", frozen_thresh_p=float(np.nextafter(
+                bundle["methods"]["uem"]["frozen_thresh_p"], 1.0))), "traincal_metrics.thresh_p"),
+            "thresh_nan": ("uem", setm("uem", frozen_thresh_p=float("nan")), "finite"),
+            "thresh_string": ("uem", setm("uem", frozen_thresh_p="-0.0856"), "finite"),
+            "thresh_fp16": ("uem", setm("uem", frozen_thresh_p_fp16=0.0), "fp16"),
+            "thresh_fixed_run": ("uem", lambda b: b["methods"]["uem"]["traincal_metrics"].update(thresh_p_is_fixed=1.0),
+                                 "fixed threshold"),
+        }
+        for name, (m, fn, expect) in muts.items():
+            c[f"refuse_{name}"] = refused_sim(m, fn, expect)
+    return c
+
+
+def _preflight_order_checks() -> dict[str, bool]:
+    """Audit #70 corr. 2: verify_hashes + git provenance run BEFORE any TRAIN-CAL / target read, and the Forge
+    provenance is the pre-evaluation one. Stubs only; zero cache reads."""
+    import roadobs.tracking as tr
+    import roadobs.train_cal_cache as tcc
+    from roadobs.cache_io import npz_sha_verified_count
+
+    c: dict[str, bool] = {}
+    man = WS / SPLIT_SPECS["RA-classic-60"]["manifest"]
+
+    class _BadVH:
+        @staticmethod
+        def verify(repo: Path) -> tuple[bool, list[str]]:
+            return False, ["synthetic: eval/ digest mismatch"]
+
+        @staticmethod
+        def digest_root(name: str, repo: Path) -> str:
+            return "x" * 64
+
+    orig_vh, orig_gs = tr._load_verify_hashes, tr.git_state
+    try:
+        tr._load_verify_hashes = lambda: _BadVH  # type: ignore[assignment]  # noqa: E731
+        c["preflight_refuses_failed_verify_hashes"] = _refused(
+            lambda: preflight_provenance("uem", man, require_clean=False, ckpts={}), RuntimeError,
+            expect="verify_hashes failed BEFORE evaluation")
+        tr._load_verify_hashes = orig_vh
+        tr.git_state = lambda repo=WS: ("f" * 40, True)  # type: ignore[assignment]  # noqa: E731
+        c["preflight_refuses_dirty_for_exp"] = _refused(
+            lambda: preflight_provenance("uem", man, require_clean=True, clean_wait_min=0.0, ckpts={}),
+            RuntimeError, expect="dirty before evaluation")
+        p = preflight_provenance("uem", man, require_clean=False, ckpts={})
+        c["preflight_records_dirty_when_no_upload"] = p.git_dirty is True and p.hashes_verified is True
+    finally:
+        tr._load_verify_hashes, tr.git_state = orig_vh, orig_gs
+
+    # ordering: a failing preflight stops evaluate / calibrate before build_eval_config / open_slot / any npz read
+    g = globals()
+    calls: list[str] = []
+    orig_pf, orig_bec, orig_open = g["preflight_provenance"], g["build_eval_config"], tcc.open_slot
+
+    def _stop(*a: Any, **k: Any) -> Any:
+        calls.append("preflight")
+        raise RuntimeError("synthetic preflight stop")
+    try:
+        g["preflight_provenance"] = _stop
+        g["build_eval_config"] = lambda *a, **k: calls.append("build_eval_config")
+        tcc.open_slot = lambda *a, **k: calls.append("open_slot")  # type: ignore[assignment]  # noqa: E731
+        n0 = npz_sha_verified_count()
+        c["evaluate_preflight_before_any_read"] = _refused(
+            lambda: evaluate_dual_regime("RA-classic-60", "uem", WS / FROZEN_CALIBRATION, n_boot=0), RuntimeError,
+            expect="synthetic preflight stop") and calls == ["preflight"] and npz_sha_verified_count() == n0
+        calls.clear()
+        c["calibrate_preflight_before_open_slot"] = _refused(
+            lambda: calibrate_on_traincal("uem", n_boot=0), RuntimeError, expect="synthetic preflight stop"
+        ) and calls == ["preflight"] and npz_sha_verified_count() == n0
+    finally:
+        g["preflight_provenance"], g["build_eval_config"], tcc.open_slot = orig_pf, orig_bec, orig_open
+    return c
+
+
 def _self_test() -> int:
     """Synthetic-only CPU self-test (reads zero real caches or CONFIRM data; audit #69 corr. 3)."""
     import smiyc_wrapper as sw
@@ -722,30 +1118,15 @@ def _self_test() -> int:
         confirm_refused = True
     checks["refuse_unregistered_confirm"] = confirm_refused
 
-    # 3. Unfrozen calibration refused on all splits
-    unfrozen_refused = False
-    try:
-        build_eval_config(
-            "LaF-train-G2-stride5-229",
-            "uem",
-            {"method": "uem", "manifest_frozen": False, "frozen_thresh_p": 0.5,
-             "calibration_split": "TRAIN-CAL-v1", "manifest_sha256": "0" * 64, "cache_pins": {}},
-        )
-    except ValueError:
-        unfrozen_refused = True
-    checks["refuse_unfrozen_calibration"] = unfrozen_refused
+    checks.update(_calibration_conformity_checks())
+    checks.update(_preflight_order_checks())
 
-    # 4. Precision mismatch (uem_tf32) refused on CONFIRM
+    # 4. Precision mismatch (uem_tf32) refused on CONFIRM (before any cache read)
     tf32_refused = False
     try:
-        build_eval_config(
-            "LaF-train-G2-stride5-229",
-            "uem_tf32",
-            {"method": "uem_tf32", "manifest_frozen": True, "frozen_thresh_p": 0.5,
-             "calibration_split": "TRAIN-CAL-v1", "manifest_sha256": "0" * 64, "cache_pins": {}},
-        )
-    except ValueError:
-        tf32_refused = True
+        build_eval_config("LaF-train-G2-stride5-229", "uem_tf32", WS / FROZEN_CALIBRATION)
+    except ValueError as exc:
+        tf32_refused = "fp32 UEM cache" in str(exc)
     checks["refuse_tf32_on_confirm"] = tf32_refused
 
     # 5. Slot resolver pins exact fp32 UEM + E02 raw for Fisher + E03 SAM
@@ -814,11 +1195,49 @@ def _self_test() -> int:
                 },
                 "delta_b_minus_a": {"f1_mean": -0.01},
                 "bootstrap": {},
+                "calibration_validation": {"frozen_bundle": "simulated"},
+                # audit #70 corr. 2: pre-evaluation provenance (eval-time HEAD "e"*40 != upload HEAD "f"*40)
+                "provenance_before_eval": {
+                    "git_sha": "e" * 40, "git_dirty": False, "ckpt_sha256": "c" * 64,
+                    "manifest_sha256": sha256_file(WS / "manifests/road_anomaly_60.json"), "eval_sha": "d" * 64,
+                    "hashes_verified": True, "ckpt_sha256_by_name": {"synthetic.pt": "c" * 64}, "hash_problems": [],
+                    "manifest_n_items": 60, "captured_utc": "2026-12-25T00:00:00Z", "captured": "before_evaluation"},
             }
-            rid = upload_dual_to_forge(fake_res, out_json=outj, task_id="REGIME-B-selftest", stage="exp",
-                                       mode="disabled", clean_wait_min=0.0, run_dir=Path(td))
+            seen: list[str] = []
+            orig_init = tr.ForgeRun.__init__
+
+            def _spy(self: Any, *a: Any, **k: Any) -> None:
+                seen.append(k["provenance"].git_sha + "|" + str(k["config"].get("upload_git_sha")))
+                orig_init(self, *a, **k)
+            tr.ForgeRun.__init__ = _spy  # type: ignore[method-assign]
+            try:
+                rid = upload_dual_to_forge(fake_res, out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                           mode="disabled", run_dir=Path(td))
+            finally:
+                tr.ForgeRun.__init__ = orig_init  # type: ignore[method-assign]
             flat = _flatten_forge_metrics(fake_res)
             checks["forge_exp_contract_pass"] = rid is not None and flat["n_npz_sha_verified_at_read"] == 60.0
+            checks["forge_uses_pre_eval_provenance"] = seen == ["e" * 40 + "|" + "f" * 40]
+            orig_vh = tr._load_verify_hashes
+
+            class _BadVH:
+                @staticmethod
+                def verify(repo: Path) -> tuple[bool, list[str]]:
+                    return False, ["synthetic: manifests/ changed mid-run"]
+            tr._load_verify_hashes = lambda: _BadVH  # type: ignore[assignment]  # noqa: E731
+            try:
+                checks["upload_refuses_verify_fail_after_eval"] = _refused(
+                    lambda: upload_dual_to_forge(fake_res, out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                                 mode="disabled", run_dir=Path(td)),
+                    RuntimeError, expect="verify_hashes fails at upload")
+            finally:
+                tr._load_verify_hashes = orig_vh
+            bad_man = dict(fake_res, provenance_before_eval=dict(fake_res["provenance_before_eval"],
+                                                                 manifest_sha256="0" * 64))
+            checks["upload_refuses_manifest_changed"] = _refused(
+                lambda: upload_dual_to_forge(bad_man, out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                             mode="disabled", run_dir=Path(td)),
+                RuntimeError, expect="changed between evaluation and upload")
     finally:
         tr.git_state = orig_gs
 
@@ -836,17 +1255,20 @@ def main() -> int:
     p_cal = sub.add_parser("calibrate", help="Freeze operational thresh_p strictly on frozen TRAIN-CAL-v1")
     p_cal.add_argument("--methods", nargs="+", default=["uem", "e02_flowclas_raw", "e03_flowclas_sam", "e05_fisher"],
                        choices=VALID_METHODS)
-    p_cal.add_argument("--cache-dir", type=Path, default=None)
-    p_cal.add_argument("--score-key", type=str, default=None)
     p_cal.add_argument("--n-boot", type=int, default=N_BOOT)
     p_cal.add_argument("--out-json", type=Path, required=True)
+
+    p_ver = sub.add_parser("verify-calibration",
+                           help="Recompute thresholds from the DEC-010 pinned slots and compare to the frozen bundle")
+    p_ver.add_argument("--methods", nargs="+", default=list(VALID_METHODS), choices=VALID_METHODS)
+    p_ver.add_argument("--out-json", type=Path, required=True)
 
     p_ev = sub.add_parser("evaluate", help="Dual-regime (a official + b frozen TRAIN-CAL) evaluation")
     p_ev.add_argument("--split", required=True, choices=sorted(SPLIT_SPECS))
     p_ev.add_argument("--method", required=True, choices=VALID_METHODS)
-    p_ev.add_argument("--calibration-json", type=Path, required=True)
-    p_ev.add_argument("--cache-dir", type=Path, default=None)
-    p_ev.add_argument("--score-key", type=str, default=None)
+    p_ev.add_argument("--calibration-json", type=Path, default=WS / FROZEN_CALIBRATION,
+                      help=f"only the frozen DEC-010 bundle ({FROZEN_CALIBRATION}, sha256 "
+                           f"{FROZEN_CALIBRATION_SHA256[:12]}) is accepted")
     p_ev.add_argument("--n-boot", type=int, default=N_BOOT)
     p_ev.add_argument("--print-config-hash", action="store_true",
                       help="Print canonical config + sha256 for prospective CONFIRM registration (no evaluation)")
@@ -866,12 +1288,7 @@ def main() -> int:
         results = {}
         for m in args.methods:
             print(f"[v2_traincal_regime] calibrating {m} on frozen TRAIN-CAL-v1...", flush=True)
-            results[m] = calibrate_on_traincal(
-                m,
-                custom_cache_dir=args.cache_dir,
-                custom_score_key=args.score_key,
-                n_boot=args.n_boot,
-            )
+            results[m] = calibrate_on_traincal(m, n_boot=args.n_boot)
             print(f"  -> {m}: frozen_thresh_p={results[m]['frozen_thresh_p']:.6f} "
                   f"AP={results[m]['traincal_metrics']['AP']:.4f} "
                   f"f1_mean={results[m]['traincal_metrics']['f1_mean']:.4f} "
@@ -890,15 +1307,17 @@ def main() -> int:
         args.out_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(f"[v2_traincal_regime] wrote {args.out_json}", flush=True)
         return 0
+    if args.cmd == "verify-calibration":
+        rep = verify_frozen_calibration(args.methods)
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({k: v for k, v in rep.items() if k != "methods"}, indent=2), flush=True)
+        return 0 if rep["all_equal"] else 1
     if args.cmd == "evaluate":
-        bundle = json.loads(args.calibration_json.read_text(encoding="utf-8"))
-        cal = bundle["methods"][args.method] if "methods" in bundle else bundle
         if args.print_config_hash:
             from roadobs.governance import config_sha256
 
-            cfg, _, _ = build_eval_config(
-                args.split, args.method, cal, custom_cache_dir=args.cache_dir, custom_score_key=args.score_key
-            )
+            cfg, _, _, _ = build_eval_config(args.split, args.method, args.calibration_json)
             print(json.dumps({"config": cfg, "config_sha256": config_sha256(cfg)}, indent=2))
             return 0
         if args.out_json is None:
@@ -906,11 +1325,10 @@ def main() -> int:
         res = evaluate_dual_regime(
             args.split,
             args.method,
-            cal,
-            calibration_path=args.calibration_json,
-            custom_cache_dir=args.cache_dir,
-            custom_score_key=args.score_key,
+            args.calibration_json,
             n_boot=args.n_boot,
+            require_clean=bool(args.task_id) and args.stage == "exp" and args.mode != "disabled",
+            clean_wait_min=args.clean_wait_min,
         )
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
@@ -923,7 +1341,6 @@ def main() -> int:
                 mode=args.mode,
                 group=args.group,
                 agent=args.agent,
-                clean_wait_min=args.clean_wait_min,
             )
             res["forge_run_id"] = rid
             args.out_json.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
