@@ -387,7 +387,18 @@ def export_manifest_io(set_name: str, out_root: Path, *, allow_outside: bool = F
         _, entries, sha = manifest_io.read_manifest_verified(tmp)
         if len(entries) != len(items) or [e.seq_id for e in entries] != [x["seq_id"] for x in items]:
             raise ValueError("manifest_io parse != export (entries / seq_id)")
-        gid = governance.check_manifest_identity(tmp, MIO_SPLIT[set_name])
+        try:
+            gid = governance.check_manifest_identity(tmp, MIO_SPLIT[set_name])
+        except governance.GovernanceError as exc:
+            if not (allow_outside and f"belongs to manifests/{MIO_FROZEN_NAME[set_name]}" in str(exc)):
+                raise
+            # Post-DEC-011 self-test: the frozen manifest owns this split in WS, so verify FINAL/CONFIRM/tier
+            # against the real workspace directly without relaxing production anti-spoofing.
+            if governance.is_final_text(MIO_SPLIT[set_name]) or governance.tier_of(MIO_SPLIT[set_name]) != "EXPLORE":
+                raise
+            if governance.confirm_frames_in(doc["items"], WS):
+                raise
+            gid = {"manifest_tier": "EXPLORE"}
         if gid["manifest_tier"] != "EXPLORE":
             raise ValueError(f"export tier {gid['manifest_tier']} != EXPLORE")
     except Exception:
@@ -540,6 +551,13 @@ def self_test() -> int:
         c["limit_outside_selftest_refused"] = False
     except ValueError:
         c["limit_outside_selftest_refused"] = True
+    from roadobs import governance as _gov
+    c["frozen_h1_manifests_registered_explore"] = all(
+        (WS / "manifests" / MIO_FROZEN_NAME[s]).is_file()
+        and (gid_ := _gov.check_manifest_identity(WS / "manifests" / MIO_FROZEN_NAME[s], MIO_SPLIT[s]))["manifest_registered"]
+        and gid_["manifest_tier"] == "EXPLORE"
+        for s in SETS
+    )
     n_ok = sum(bool(v) for v in c.values())
     print(json.dumps({"v2_h1_static_paste_build_self_test": "PASS" if n_ok == len(c) else "FAIL",
                       "n_checks": len(c), "n_pass": n_ok, **c}, indent=2))

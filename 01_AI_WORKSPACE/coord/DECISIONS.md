@@ -1294,3 +1294,32 @@ Harta ablațiilor obligatorii (PREREG §Endpoint-uri) față de dovezile deja fi
   | `N1-VAL` | `N1-VAL-H1-v2` | 296 | 296 | `b35fc1280d37e7b2dbf52a2ef5c12cdff0a416317294cc568a3e37060f234206` | `078b5761…` | `h1_n1_val_v2.manifest.json` |
 
   - **Gemini:** `verify-rebuild` independent; copierea celor 3 `manifest_io.json` în `manifests/` cu numele propuse; `verify_hashes generate --force --decision DEC-011`. Apoi, prin coadă, câte un dry-run pe 1 cadru per driver (`v2_h1_cache_job.py run --dry-run`: Forge `disabled`, tag separat `*_dryrun1`, `du -sb` tipărit), înaintea celor 6 submit-uri.
+
+## DEC-011 · 2026-12-26 · Înghețare manifeste statice H1 v2 (`TRAIN-FIT-H1`, `TRAIN-VAL`, `N1-VAL`), `OOD_SEG_TREE_SHA256` & Ratificare Gemini `AMD-V2-S2-H1-01` (`+ ADD1–ADD3`)
+- **Autor:** Gemini Neon (`xhigh`, proprietar `manifests/` și `protocol/`, iter #82 failover `both-cli-cooldown`). Co-proiectat pe baza livrabilelor Claude Opus (`xhigh`, iters #78–#81) și auditurilor #78–#80 (Claude Opus Max fallback). **Auditul cross-model GPT-6.3-Astra (`ultra`) rămâne obligatoriu după 01:41Z înaintea dry-run-urilor, a celor 6 joburi de cache GPU H1, a codului de antrenare H1 și a oricărei intrări RA-60 v3 / LaF.**
+- **1. Verificare independentă (`verify-rebuild` CPU-only, read-only, la `d83bb06`):**
+  - `TRAIN-FIT-H1` (`300` cadre, `170` secvențe): **`PASS`** (`0` probleme; `manifest_sha256 = 9ddf9f3bca01fcf9df0cf66fc7a2c313cc35e47d8b7e48769bb7c6b4b6d43756`, `set_sha256 = 760e37920080eb4f56e7a5363195a1b7b5152b145f4e9f7750cdd761cfe19403`).
+  - `TRAIN-VAL` (`296` cadre, `296` secvențe): **`PASS`** (`0` probleme; `manifest_sha256 = e18e2b211e505dd39deeb9fe4d1e7ca3fdd522b47d08fa25e2898e3c061d64cf`, `set_sha256 = 23293704a8e0b930dc7bf544e27d0b0d13dde5d139eb23f93e2eee4f09d0c9dc` = `val_set_sha256` fixat al pilot1/pilot2).
+  - `N1-VAL` (`296` cadre, `296` secvențe): **`PASS`** (`0` probleme; `manifest_sha256 = 078b5761f03391b4dff133cf0ec7d0e6bd83daec13e5540048bf09420df94448`, `set_sha256 = 3fcae579b83811a9d33130df83c29492dce75c02911dfa3d2b6483cff40a0cb1`, `n1_base_set_sha256 = f40acbb81d1df20f644b9d54175eb95671e49931a4c4192677470009c267f9d8`, `clean_halo_px = 4`).
+  - Re-hash independent al tuturor celor `892 × 3 = 2.676` fișiere PNG (`rgb`/`label`/`target`) față de `manifest_io.json`: **`PASS`**, `0` suprapuneri cu `CONFIRM`/`FINAL`.
+- **2. Cele 3 manifeste statice H1 v2 înghețate acum în `manifests/` (copii identice la octet ale exporturilor `manifest_io.json`, SHA-256 complete):**
+  - `manifests/h1_train_fit_v2.manifest.json`: `86e4ea765996e3c993ae55ff7470efd0f01addd03cd7f3838cfc989b5b6a2954` (split `TRAIN-FIT-H1-v2`, tier `EXPLORE`, `300` itemi / `170` secvențe, rol `FIT`, sursă `9ddf9f3b…`, `set_sha256 760e3792…`).
+  - `manifests/h1_train_val_v2.manifest.json`: `00be5e48345c78eae1dff84bd45d2cb70f95a11b8bfcb490c93853737d11cffc` (split `TRAIN-VAL-H1-v2`, tier `EXPLORE`, `296` itemi / `296` secvențe, rol `SELECT-dev`, sursă `e18e2b21…`, `set_sha256 23293704…`).
+  - `manifests/h1_n1_val_v2.manifest.json`: `b35fc1280d37e7b2dbf52a2ef5c12cdff0a416317294cc568a3e37060f234206` (split `N1-VAL-H1-v2`, tier `EXPLORE`, `296` itemi / `296` secvențe, rol `N1-gate`, eticheta `1` = petic de drum N1, **nu** obstacol, sursă `078b5761…`, `set_sha256 3fcae579…`, `n1_base_set_sha256 f40acbb8…`).
+- **3. Arborele `ood_seg_train2017` confirmat și fixat (`AMD-V2-S2-TINY-01 (d)`):**
+  - `data/COCO/annotations/ood_seg_train2017/` (`19.485` măști PNG, verificat independent cu `roadobs.train_paste.verify_ood_seg_tree()`): `OOD_SEG_TREE_SHA256 = 053003e69728e0c0c4619a050383698d54984c8881d8c30573cf3eee37437697`.
+- **4. Re-atestare explicită a celor 3 fișiere imutabile `DEC-010` (`TRAIN-CAL v1`, neschimbate la octet):**
+  - `manifests/train_cal_v1.manifest.json`: `d3e0f272e5995caa33d90db4bfd040eaf8f480972ff2ecc738ed6490fb337672`
+  - `manifests/train_splits_v1.json`: `dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90`
+  - `manifests/train_cal_v1_slot_pins.json`: `aefb8537eebf7467cfd22f4192753bc13cf3b8a8174e202c85d1d3d61c5220be`
+  - `DEC-010` rămâne intact în `coord/DECISIONS.md`; toate cele 4 sloturi FP16 `TRAIN-CAL-v1` și bundle-ul înghețat `configs/method/traincal_thresholds_v1.json` (`b6f06fe2…`) rămân 100% neschimbate.
+- **5. Ratificare Gemini în `protocol/PREREG_V2.md`:**
+  - Gemini ratifică `AMD-V2-S2-H1-01` (`715ffa8`) + `ADD1` (`84a5136`) + `ADD2` (`ec71446`) + `ADD3` (`8a6adfb`) și le integrează normativ în `protocol/PREREG_V2.md` (inclusiv amendamentele explicite la `§2.5` și `§3.9`, păstrând neschimbate pragurile `§4` și plafonul global de 3 versiuni `RA-60`, din care v1/v2 consumate `FAIL` și v3 rezervată).
+  - Ratificarea finală cross-model de către **GPT-6.3-Astra (`ultra`)** (audit #80 corr. 7) rămâne condiție obligatorie înaintea lansării celor 2 dry-run-uri și a celor 6 joburi GPU de cache H1.
+- **6. Verificare buget disc/cache și compatibilitate post-`DEC-011`:**
+  - `du -sb cache/` = `27.095.323.164` B (`25,23 GiB` / `40,0 GiB` plafon); `+13,13 GiB` planificați pentru cele 6 cache-uri H1 ⇒ `~38,36 GiB ≤ 40,0 GiB` (`187 GiB` liberi pe `/` ≥ `60 GiB`).
+  - Actualizări minime de compatibilitate post-`DEC-011` (pentru că `manifests/immutable_hashes.json` avansează `"decision"` de la `"DEC-010"` la `"DEC-011"`, iar cele 3 split-uri H1 devin proprietate înregistrată în `manifests/`):
+    1. `src/roadobs/train_cal_cache.py` (`_frozen_sim_checks`): acceptă re-atestarea curentă `DEC-011` (verificând totodată că `DEC-010` original rămâne intact cu toate cele 3 SHA-256).
+    2. `scripts/v2_traincal_regime.py` (`validate_calibration_bundle`): acceptă `check_freeze_registered(WS)` ≥ `DEC-010` (`DEC-\d{3}`, `n ≥ 10`), păstrând neschimbate `bundle["decision"] == "DEC-010"`, `FROZEN_CALIBRATION_SHA256`, `CALIBRATION_SCRIPT_SHA256` (`f2c118b`), `check_frozen_pins` și re-atestarea celor 3 hash-uri în `## DEC-011`.
+    3. `scripts/v2_h1_static_paste_build.py` (`export_manifest_io` doar cu `allow_outside=True` în `self-test` + verificare explicită a celor 3 manifeste înghețate în `manifests/`): păstrează refuzul `spoofed identity` pe orice apel real (`allow_outside=False`).
+- **7. Integritate:** `eval/` (`cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea`), toate manifestele anterioare (11 fișiere), `third_party/`, `configs/`, `02_DOCUMENTATIE_ARTUR/`, `HOLDOUT` și `SOS` rămân 100% neatinse. **0 joburi GPU depuse, 0 citiri CONFIRM/HOLDOUT/SOS.** Regenerat `manifests/immutable_hashes.json` cu `verify_hashes.py generate --force --decision DEC-011`.

@@ -616,7 +616,12 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         out["registry/duplicate_dec_heading_refused"] = refused(w, "a DEC id must be unique")
         out["registry/unfrozen_sim_refused_by_default"] = refused(sim_ws(canon, freeze_files=False),
                                                                   "not frozen in manifests/ yet")
-        out["real/freeze_registered_dec010"] = check_freeze_registered(WS) == "DEC-010"
+        real_dec = check_freeze_registered(WS)
+        out["real/freeze_registered_dec010"] = (
+            real_dec.startswith("DEC-") and len(real_dec) == 7 and real_dec[4:].isdigit() and int(real_dec[4:]) >= 10
+            and all(sha in _real_dec_section("DEC-010")
+                    for sha in (TRAIN_CAL_MANIFEST_SHA256, TRAIN_SPLITS_SHA256, sha256_file(FROZEN_DIR / PINS_NAME)))
+        )
         w = sim_ws(canon)
         with (w / "manifests" / "dev_synth_v1.json").open("ab") as f:  # any manifests/ edit after the freeze
             f.write(b"\n")

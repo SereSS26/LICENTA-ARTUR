@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "algorithm": "sha256",
-  "generated_at_utc": "2026-12-25T05:52:12Z",
+  "generated_at_utc": "2026-12-25T23:22:50Z",
   "generated_by": "ai",
-  "decision": "DEC-010",
+  "decision": "DEC-011",
   "roots": {
     "eval": {
       "tree_sha256": "cf71407d067288deab59bb83978dc11c80533d6de92067574b1b230327fea5ea",
@@ -13,10 +13,13 @@
       }
     },
     "manifests": {
-      "tree_sha256": "7474c8028c257e5e8f4e777ffe9ff9dbdea268a70db1a75977dd29149f9a459d",
-      "n_files": 11,
+      "tree_sha256": "7d4d6542c2527462b8f78aeca35a9195cfb798c5dc9272e406cf4d43096a609a",
+      "n_files": 14,
       "files": {
         "manifests/dev_synth_v1.json": "303122aa2b560448020a0c6acf555b24912ca65d77f8b663146765ea6d77ccba",
+        "manifests/h1_n1_val_v2.manifest.json": "b35fc1280d37e7b2dbf52a2ef5c12cdff0a416317294cc568a3e37060f234206",
+        "manifests/h1_train_fit_v2.manifest.json": "86e4ea765996e3c993ae55ff7470efd0f01addd03cd7f3838cfc989b5b6a2954",
+        "manifests/h1_train_val_v2.manifest.json": "00be5e48345c78eae1dff84bd45d2cb70f95a11b8bfcb490c93853737d11cffc",
         "manifests/laf_train_g2_stride5_229.json": "09fddecb4638dc6f1234653a40947037ba8cc424e13e5a9c8a2c85b84012b905",
         "manifests/laf_train_valid_1030.json": "13a4a32608ff9abdd906e12b5edd9e004b510f178f54c0d81d7e57ecf7f7fb8c",
         "manifests/local_archives.json": "4604eb9eb195a044c3cff32bc7febed799c8a74ec311e552817552e85423be62",

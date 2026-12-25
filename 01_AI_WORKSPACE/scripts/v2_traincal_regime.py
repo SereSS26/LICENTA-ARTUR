@@ -576,8 +576,8 @@ def validate_calibration_bundle(method: str, bundle: Any) -> dict[str, Any]:
     if sha256_file(WS / TRAINCAL_MANIFEST_REL) != TRAIN_CAL_MANIFEST_SHA256:
         raise CalibrationError(f"{TRAINCAL_MANIFEST_REL} sha256 != DEC-010 pin")
     dec = check_freeze_registered(WS)
-    if dec != "DEC-010":
-        raise CalibrationError(f"TRAIN-CAL freeze registered under {dec!r}, expected DEC-010")
+    if not (dec.startswith("DEC-") and len(dec) == 7 and dec[4:].isdigit() and int(dec[4:]) >= 10):
+        raise CalibrationError(f"TRAIN-CAL freeze registered under {dec!r}, expected DEC-010 or later re-attestation")
     frozen = _frozen_slot_pins()
     roles = _resolve_traincal_slots(method)
     pins = cal.get("cache_pins")
