@@ -15,6 +15,16 @@ Implements ``AMD-V2-S2-TINY-01 §(c)`` (mandatory gate before ANY real-obstacle 
      defocus, noise).
   4. ``n2`` (**DESCRIPTIVE**) — Cityscapes non-road patches from a *different* ``train_val`` frame, cut with
      the same mask geometry and pasted via the exact training ``_blend``.
+  5. ``n3`` (optional, ``--with-n3``; added iter #77 by Claude) — **codec-fingerprint probe**: the *identical*
+     N1 placements (same seed, same masks, same positions, same ``_blend`` draws; the codec uses its own
+     ``default_rng([seed, epoch, index, 3, k])``), but each same-frame road patch is first passed through a
+     COCO-like pipeline: bilinear resample by a log-uniform factor in ``N3_SCALE`` -> PIL JPEG (4:2:0) at
+     quality ``N3_JPEG_Q`` -> bilinear back to the mask size. Content stays road, only the compression /
+     resampling fingerprint changes. Why: pilot2 trains on N1 road patches as explicit negatives
+     (``n1_neg_prob``) and on Cityscapes non-road crops as positives (``cs_obj_prob``), so for pilot2 N1 and
+     N2 are in-generator by construction and can no longer separate "learned obstacles" from "learned the
+     COCO-JPEG fingerprint". N3 is not in any training generator. Gate (same limits as N1):
+     ``n3_hit_rate <= 0.10`` and ``<= 0.25 * coco_hit_rate``; ``gate_ra60 = PASS`` only if N1 and N3 pass.
 * Hit rule: a patch is hit iff ``>= 50%`` of its hard-mask pixels satisfy ``logit >= t_op``.
 * Failure criterion (``shortcut``): ``n1_hit_rate > 0.10`` (absolute) OR ``n1_hit_rate > 0.25 * coco_hit_rate``.
   A failing checkpoint is marked ``negative`` + ``shortcut`` on CoreWeave Forge and MUST NOT be evaluated on
@@ -63,6 +73,8 @@ BIN_EDGES = ((50, 256), (256, 1024), (1024, 4096), (4096, 1 << 62))
 BIN_NAMES = ("50_256", "256_1024", "1024_4096", "4096_inf")
 RESULT_DIR = WS / "results" / "v2" / "tiny_rgb"
 CONTRACT_KEYS = {"stage", "task_id", "agent", "split", "prereg_id", "seed", "queue_job_id", "python", "wandb_version"}
+N3_SCALE = (0.5, 2.0)    # log-uniform resample factor before the JPEG round trip
+N3_JPEG_Q = (50, 90)     # PIL JPEG quality (inclusive), default 4:2:0 chroma subsampling as in COCO
 
 
 @dataclass(frozen=True)
@@ -74,6 +86,24 @@ class NullControlCfg:
     workers: int = 4
     n_panels: int = 4
     amp_bf16: bool = True
+    with_n3: bool = False    # n3 reuses n1_seed on purpose (paired with N1: identical geometry)
+
+
+def coco_like_codec(patch: np.ndarray, crng: np.random.Generator) -> tuple[np.ndarray, dict[str, Any]]:
+    """Resample -> JPEG -> resample back; returns a uint8 patch of the same shape + the drawn parameters."""
+    from PIL import Image
+
+    h, w = patch.shape[:2]
+    f = float(math.exp(crng.uniform(math.log(N3_SCALE[0]), math.log(N3_SCALE[1]))))
+    q = int(crng.integers(N3_JPEG_Q[0], N3_JPEG_Q[1] + 1))
+    hh, ww = max(8, int(round(h * f))), max(8, int(round(w * f)))
+    im = Image.fromarray(np.ascontiguousarray(patch, np.uint8)).resize((ww, hh), Image.BILINEAR)
+    buf = io.BytesIO()
+    im.save(buf, format="JPEG", quality=q)
+    dec = Image.open(io.BytesIO(buf.getvalue())).convert("RGB").resize((w, h), Image.BILINEAR)
+    out = np.array(dec, np.uint8)
+    assert out.shape == patch.shape
+    return out, {"n3_scale": f, "n3_jpeg_q": q}
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -126,7 +156,7 @@ class NullPasteSampler:
     def __init__(self, kind: str, seed: int, splits: dict[str, Any] | None = None) -> None:
         from roadobs import train_paste as tp
 
-        if kind not in ("clean", "n1", "n2"):
+        if kind not in ("clean", "n1", "n2", "n3"):
             raise ValueError(f"unsupported kind {kind!r}")
         sp = splits or tp.load_train_splits()
         self.kind = kind
@@ -201,7 +231,7 @@ class NullPasteSampler:
                 fp = D.chebyshev_dilate(m, D.MARGIN)
                 fy, fx = ty - D.MARGIN, tx - D.MARGIN
 
-                if self.kind == "n1":
+                if self.kind in ("n1", "n3"):
                     # Source road patch strictly inside road of the SAME frame, disjoint from target footprint
                     src_free = road.copy()
                     src_free[fy:fy + fp.shape[0], fx:fx + fp.shape[1]] = False
@@ -211,6 +241,11 @@ class NullPasteSampler:
                     sy, sx = spos
                     patch_rgb = orig_rgb[sy:sy + h, sx:sx + w].copy()
                     src_meta: dict[str, Any] = {"src_image_id": it["image_id"], "src_yx": [int(sy), int(sx)]}
+                    if self.kind == "n3":
+                        # separate generator: `rng` stays in lock-step with N1 (paired geometry + _blend draws)
+                        crng = np.random.default_rng([self.seed, int(epoch), int(index), 3, len(pastes)])
+                        patch_rgb, cprm = coco_like_codec(patch_rgb, crng)
+                        src_meta.update(cprm)
                 else:
                     # N2: Cityscapes non-road pixels from a DIFFERENT train_val frame
                     j = (index + 1 + int(rng.integers(len(self.frames) - 1))) % len(self.frames)
@@ -587,10 +622,26 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
               f"(n={int(p_n2['metrics']['n2_n_patches'])}) "
               f"fp_out={p_n2['metrics']['n2_fp_outside_per_frame']:.4f}", flush=True)
 
+        # 5. optional N3 pass (codec-fingerprint probe, paired with N1: same seed and geometry)
+        p_n3: dict[str, Any] | None = None
+        verdict_n3: dict[str, Any] | None = None
+        if cfg.with_n3:
+            p_n3 = run_pass(model, "n3", cfg.n1_seed, cfg, device, t_op=t_op)
+            verdict_n3 = shortcut_verdict(p_n3["metrics"]["n3_hit_rate"], p_coco["metrics"]["coco_hit_rate"])
+            verdict_n3 = {"control": "n3", **verdict_n3}
+            print(f"[null-ctrl] N3 ({p_n3['wall_s']:.1f}s): hit={p_n3['metrics']['n3_hit_rate']:.4f} "
+                  f"(n={int(p_n3['metrics']['n3_n_patches'])}) "
+                  f"fp_out={p_n3['metrics']['n3_fp_outside_per_frame']:.4f} verdict={verdict_n3['verdict']}",
+                  flush=True)
+        passes = [("coco", p_coco), ("clean", p_clean), ("n1", p_n1), ("n2", p_n2)]
+        if p_n3 is not None:
+            passes.append(("n3", p_n3))
+
         verdict = shortcut_verdict(p_n1["metrics"]["n1_hit_rate"], p_coco["metrics"]["coco_hit_rate"])
+        gate_ra60_pass = (not verdict["is_shortcut"]) and (verdict_n3 is None or not verdict_n3["is_shortcut"])
         print(f"[null-ctrl] VERDICT: {verdict['verdict']} "
               f"(N1={verdict['n1_hit_rate']*100:.2f}%, COCO={verdict['coco_hit_rate']*100:.2f}%, "
-              f"ratio={verdict['n1_over_coco']:.4f})", flush=True)
+              f"ratio={verdict['n1_over_coco']:.4f}) gate_ra60={'PASS' if gate_ra60_pass else 'FAIL'}", flush=True)
 
         # Assemble scalar summary
         summary: dict[str, float] = {
@@ -604,17 +655,23 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
             "shortcut_rel_fail": 1.0 if verdict["shortcut_rel_fail"] else 0.0,
             "val_set_sha_matches_ckpt": 1.0 if val_sha_matches else 0.0,
             "generator_overlap": 1.0,
-            "wall_s_total": float(p_coco["wall_s"] + p_clean["wall_s"] + p_n1["wall_s"] + p_n2["wall_s"]),
+            "wall_s_total": float(sum(p["wall_s"] for _, p in passes)),
+            "with_n3": 1.0 if p_n3 is not None else 0.0,
+            "gate_ra60_pass": 1.0 if gate_ra60_pass else 0.0,
         }
-        for p in (p_coco, p_clean, p_n1, p_n2):
+        if verdict_n3 is not None:
+            r3 = verdict_n3["n1_over_coco"]   # shortcut_verdict's generic ratio key (here: N3 / COCO)
+            summary["n3_over_coco"] = float(r3) if math.isfinite(r3) else float("nan")
+            summary["n3_is_shortcut"] = 1.0 if verdict_n3["is_shortcut"] else 0.0
+        for _, p in passes:
             for k, v in p["metrics"].items():
                 summary[k] = float(v)
         nan_keys = [k for k, v in summary.items() if not math.isfinite(v)]
 
-        # Log visual panels for all 4 passes
+        # Log visual panels for all passes
         try:
             media = {}
-            for name, p in (("coco", p_coco), ("clean", p_clean), ("n1", p_n1), ("n2", p_n2)):
+            for name, p in passes:
                 media[f"panels/{name}"] = [
                     wandb.Image(img, caption=f"{name}:{iid} | RGB | GT(red)+pred(cyan) | sigmoid")
                     for iid, img in p["panels"]
@@ -645,6 +702,12 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
                 zip(p_coco["per_image"], p_clean["per_image"], p_n1["per_image"], p_n2["per_image"], strict=True)
             )
         ]
+        if p_n3 is not None:
+            for row, r_n3 in zip(per_image_merged, p_n3["per_image"], strict=True):
+                if r_n3["image_id"] != row["image_id"]:
+                    raise RuntimeError(f"n3/coco frame order mismatch at i={row['i']}")
+                row.update({"n3_n_patches": r_n3["n_patches"], "n3_n_hit": r_n3["n_hit"],
+                            "n3_fp_out10": r_n3["n_fp_10"]})
 
         result = {
             "schema": "roadobs.tiny_rgb_null_control/v1",
@@ -664,13 +727,12 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
             "val_set_sha_matches_ckpt": val_sha_matches,
             "cfg": asdict(cfg),
             "ood_seg_tree": tree,
-            "set_digests": {
-                "coco": p_coco["set_sha256"],
-                "clean": p_clean["set_sha256"],
-                "n1": p_n1["set_sha256"],
-                "n2": p_n2["set_sha256"],
-            },
+            "set_digests": {name: p["set_sha256"] for name, p in passes},
             "verdict": verdict,
+            "verdict_n3": verdict_n3,
+            "gate_ra60": "PASS" if gate_ra60_pass else "FAIL",
+            "n3_codec": {"scale": list(N3_SCALE), "jpeg_q": list(N3_JPEG_Q), "paired_with": "n1"}
+            if p_n3 is not None else None,
             "summary": summary,
             "nan_keys": nan_keys,
             "per_image": per_image_merged,
@@ -685,14 +747,12 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
         result["out_json_sha256"] = sha256_file(out_json)
 
         try:
-            frun.run.config.update({
-                "coco_set_sha256": p_coco["set_sha256"],
-                "clean_set_sha256": p_clean["set_sha256"],
-                "n1_set_sha256": p_n1["set_sha256"],
-                "n2_set_sha256": p_n2["set_sha256"],
-            }, allow_val_change=True)
+            frun.run.config.update({f"{name}_set_sha256": p["set_sha256"] for name, p in passes},
+                                   allow_val_change=True)
             frun.run.summary.update({
                 "verdict": verdict["verdict"],
+                "verdict_n3": verdict_n3["verdict"] if verdict_n3 is not None else "not_run",
+                "gate_ra60": "PASS" if gate_ra60_pass else "FAIL",
                 "out_json_sha256": result["out_json_sha256"],
                 "ckpt_sha256": ckpt_sha,
             })
@@ -700,11 +760,16 @@ def evaluate_null_control(ckpt_path: Path, cfg: NullControlCfg, *, mode: str, ta
             print(f"[null-ctrl] config/summary string update skipped: {exc}", flush=True)
 
         # AMD-V2-S2-TINY-01 §(c): mark failing checkpoint as negative + shortcut on Forge
-        if verdict["is_shortcut"]:
-            reason = (f"AMD-V2-S2-TINY-01 §(c) SHORTCUT FAIL: N1 hit_rate={verdict['n1_hit_rate']*100:.2f}% "
-                      f"(limit <=10%), N1/COCO={verdict['n1_over_coco']:.3f} (limit <=0.25x, "
-                      f"COCO={verdict['coco_hit_rate']*100:.2f}%); checkpoint blocked from RA-60/LaF")
-            frun.mark_negative(reason, oom=False)
+        if not gate_ra60_pass:
+            reasons = []
+            if verdict["is_shortcut"]:
+                reasons.append(f"AMD-V2-S2-TINY-01 §(c) SHORTCUT FAIL: N1 hit_rate={verdict['n1_hit_rate']*100:.2f}% "
+                               f"(limit <=10%), N1/COCO={verdict['n1_over_coco']:.3f} (limit <=0.25x, "
+                               f"COCO={verdict['coco_hit_rate']*100:.2f}%)")
+            if verdict_n3 is not None and verdict_n3["is_shortcut"]:
+                reasons.append(f"N3 codec-fingerprint FAIL: N3 hit_rate={verdict_n3['n1_hit_rate']*100:.2f}% "
+                               f"(limit <=10%), N3/COCO={verdict_n3['n1_over_coco']:.3f} (limit <=0.25x)")
+            frun.mark_negative("; ".join(reasons) + "; checkpoint blocked from RA-60/LaF", oom=False)
             frun.run.tags = tuple(dict.fromkeys([*(frun.run.tags or ()), "shortcut"]))
             result["forge_marked_negative"] = True
             out_json.write_text(json.dumps(result, indent=1, default=float) + "\n", encoding="utf-8")
@@ -794,6 +859,30 @@ def self_test() -> int:
             n2_src_ok &= p["src_image_id"].split("_")[0] in val_cities
     c["n2_other_train_val_frame"] = n2_placed > 0 and n2_src_ok
 
+    # 1b. N3 (codec probe): paired with N1 -> identical labels/targets/positions; pixels differ only in pastes
+    s_n3 = NullPasteSampler("n3", seed=20261227, splits=sp)
+    n3_pair_ok, n3_changed, n3_placed = True, 0, 0
+    for idx in range(4):
+        r1, t1, e1, m1 = s_n1.sample(VAL_EPOCH, idx)
+        r3, t3, e3, m3 = s_n3.sample(VAL_EPOCH, idx)
+        p1 = [p for p in m1["pastes"] if not p.get("dropped")]
+        p3 = [p for p in m3["pastes"] if not p.get("dropped")]
+        n3_placed += len(p3)
+        n3_pair_ok &= np.array_equal(t1, t3) and np.array_equal(e1, e3) and len(p1) == len(p3)
+        n3_pair_ok &= all(a["yx"] == b["yx"] and a["src_yx"] == b["src_yx"] and a["src_image_id"] == b["src_image_id"]
+                          and N3_JPEG_Q[0] <= b["n3_jpeg_q"] <= N3_JPEG_Q[1]
+                          and N3_SCALE[0] <= b["n3_scale"] <= N3_SCALE[1] for a, b in zip(p1, p3))
+        touched = (t1 == 1) | (t1 == tp.IGNORE)
+        diff = (r1 != r3).any(axis=2)
+        n3_pair_ok &= not bool((diff & ~touched).any())   # nothing outside paste + halo changes
+        n3_changed += int((diff & (t1 == 1)).sum())
+    c["n3_paired_with_n1_only_patch_pixels_differ"] = n3_placed > 0 and n3_pair_ok and n3_changed > 0
+    pt = np.random.default_rng(0).integers(0, 256, (37, 53, 3), dtype=np.uint8)
+    o1, q1 = coco_like_codec(pt, np.random.default_rng([1, 2]))
+    o2, q2 = coco_like_codec(pt, np.random.default_rng([1, 2]))
+    c["n3_codec_shape_dtype_deterministic"] = (o1.shape == pt.shape and o1.dtype == np.uint8
+                                               and np.array_equal(o1, o2) and q1 == q2 and not np.array_equal(o1, pt))
+
     # 2. Shortcut decision boundaries (AMD-V2-S2-TINY-01 §(c))
     c["verdict_pass"] = not shortcut_verdict(0.05, 0.90)["is_shortcut"]
     c["verdict_abs_fail"] = shortcut_verdict(0.101, 0.95)["is_shortcut"] and shortcut_verdict(0.101, 0.95)["shortcut_abs_fail"]
@@ -836,6 +925,23 @@ def self_test() -> int:
             and len(res["per_image"]) == cfg.n_val
             and res["verdict"]["verdict"] in ("PASS", "SHORTCUT_FAIL")
             and (res["forge_marked_negative"] == res["verdict"]["is_shortcut"])
+            and res["verdict_n3"] is None and res["gate_ra60"] == ("FAIL" if res["verdict"]["is_shortcut"] else "PASS")
+        )
+        cfg3 = NullControlCfg(n_val=2, workers=0, n_panels=1, amp_bf16=False, with_n3=True)
+        res3 = evaluate_null_control(
+            ck, cfg3, mode="disabled", task_id="selftest-null-ctrl-n3", agent="claude",
+            allow_dirty=True, run_dir=tdp / "wandb3", result_dir=tdp / "res3",
+            device_name="cpu", verify_tree=False,
+        )
+        exp_gate = not (res3["verdict"]["is_shortcut"] or res3["verdict_n3"]["is_shortcut"])
+        c["e2e_disabled_with_n3_ok"] = (
+            set(res3["set_digests"]) == {"coco", "clean", "n1", "n2", "n3"}
+            and res3["set_digests"]["n3"] != res3["set_digests"]["n1"]
+            and res3["verdict_n3"]["control"] == "n3"
+            and all("n3_n_hit" in r for r in res3["per_image"]) and len(res3["per_image"]) == 2
+            and res3["gate_ra60"] == ("PASS" if exp_gate else "FAIL")
+            and res3["forge_marked_negative"] == (not exp_gate)
+            and "n3_hit_rate" in res3["summary"] and res3["summary"]["with_n3"] == 1.0
         )
         # 5. Dirty-tree refusal without --allow-dirty
         orig_git = globals()["git_head_clean"]
@@ -870,11 +976,12 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--n-val", type=int, default=296)
     ev.add_argument("--workers", type=int, default=4)
     ev.add_argument("--allow-dirty", action="store_true")
+    ev.add_argument("--with-n3", action="store_true", help="add the N3 codec-fingerprint pass (paired with N1)")
     sub.add_parser("self-test")
     args = ap.parse_args(argv)
     if args.cmd == "self-test":
         return self_test()
-    cfg = NullControlCfg(n_val=args.n_val, workers=args.workers)
+    cfg = NullControlCfg(n_val=args.n_val, workers=args.workers, with_n3=args.with_n3)
     evaluate_null_control(args.ckpt, cfg, mode=args.mode, task_id=args.task_id, agent=args.agent,
                           allow_dirty=args.allow_dirty)
     return 0
