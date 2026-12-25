@@ -24,10 +24,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -55,7 +57,7 @@ PC_MIN_COCO_HIT_RATE = 0.50
 PC_MAX_CLEAN_FP_PER_FRAME = 0.50
 PC_MAX_CLEAN_FRAC_FRAMES_WITH_FP = 0.50
 PC_PARITY_CFG_KEYS = ("val_seed", "n1_seed", "n_val")
-PC_PARITY_SET_KEYS = ("coco", "clean")
+PC_PARITY_SET_KEYS = ("coco", "clean", "n1_base")   # n1_base: audit #79 corr. 3
 
 # Planted-shortcut specs. A planted checkpoint is accepted only if its train_cfg.planted_shortcut.spec is listed
 # here AND this file at the checkpoint's worker_git_sha already contained the spec id (spec committed before the
@@ -205,7 +207,32 @@ def _default_commit_has_spec(git_sha: str, spec_id: str) -> bool:
     # "./" = relative to WS: the git root is the parent of 01_AI_WORKSPACE (iter #79 fix, caught on real history)
     show = subprocess.run(["git", "-C", str(WS), "show", f"{git_sha}:./{MODULE_REL}"],
                           capture_output=True, text=True, check=False)
-    return show.returncode == 0 and f'"{spec_id}"' in show.stdout
+    if show.returncode != 0:
+        return False
+    # audit #79 corr. 3: parse the spec table with ast at git_sha (a string match would accept a spec edited after
+    # training); the definition at git_sha must equal the current one, field by field.
+    specs = specs_from_source(show.stdout)
+    return specs is not None and spec_id in specs and specs[spec_id] == PLANTED_SHORTCUT_SPECS.get(spec_id)
+
+
+def specs_from_source(src: str) -> dict[str, Any] | None:
+    """``PLANTED_SHORTCUT_SPECS`` literal parsed with ``ast`` from a module source (None if absent / not literal)."""
+    import ast
+
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        tgt = node.target if isinstance(node, ast.AnnAssign) else (
+            node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None)
+        if isinstance(tgt, ast.Name) and tgt.id == "PLANTED_SHORTCUT_SPECS" and node.value is not None:
+            try:
+                val = ast.literal_eval(node.value)
+            except ValueError:
+                return None
+            return val if isinstance(val, dict) else None
+    return None
 
 
 def _forge_clean_online(doc: dict[str, Any], what: str) -> None:
@@ -259,6 +286,17 @@ def verify_gate_positive_control(entry: dict[str, Any], evaluated_ckpt_sha: str,
     if not commit_has_spec(str(sd.get("worker_git_sha") or ""), spec_id):
         raise ValueError(f"planted spec {spec_id} was not committed in {MODULE_REL} at the checkpoint's "
                          f"worker_git_sha {str(sd.get('worker_git_sha'))[:12]} (spec must precede training)")
+    # audit #79 corr. 3: the planted training itself ran from a clean tree, online in Forge
+    _forge_clean_online(sd, "planted training checkpoint")
+    # audit #79 corr. 3: the positive control injected the spec's cue on the N1 pass; the gate injected nothing
+    cue = doc.get("planted_cue") or {}
+    if (cue.get("spec") != spec_id or cue.get("pass") != ctrl or cue.get("injected") is not True
+            or not (isinstance(cue.get("n_injected"), int) and cue["n_injected"] > 0)):
+        raise ValueError(f"positive control does not record the injected {spec_id} cue on the {ctrl} pass "
+                         f"({cue}); RA-60 REFUSED")
+    gcue = gate_doc.get("planted_cue")
+    if gcue is not None and (gcue.get("injected") is not False or gcue.get("n_injected") not in (0, None)):
+        raise ValueError(f"the gate null control injected a planted cue ({gcue}); RA-60 REFUSED")
 
     # (ii) recompute the verdict from the numbers; the named control must flag the planted cue
     base = doc.get("verdict") or {}
@@ -304,7 +342,11 @@ def verify_gate_positive_control(entry: dict[str, Any], evaluated_ckpt_sha: str,
 # ----------------------------------------------------------------------------- registry (corr. 1)
 def load_registry(versions_path: Path = RA60_VERSIONS_FILE, *,
                   pinned: dict[int, str] = PINNED_CONSUMED_ENTRY_SHA256) -> tuple[dict[str, Any], str]:
-    data = _read_once(versions_path, "ra60_versions")
+    return _parse_registry(_read_once(versions_path, "ra60_versions"), pinned=pinned)
+
+
+def _parse_registry(data: bytes, *, pinned: dict[int, str] = PINNED_CONSUMED_ENTRY_SHA256
+                    ) -> tuple[dict[str, Any], str]:
     doc = json.loads(data.decode("utf-8"))
     versions = doc.get("versions")
     if not isinstance(versions, list) or len(versions) > RA60_MAX_VERSIONS:
@@ -326,6 +368,13 @@ def verify_registry_entry(ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, Any] 
                           pinned: dict[int, str] = PINNED_CONSUMED_ENTRY_SHA256, **pc_kw: Any) -> dict[str, Any]:
     """Max 3 pre-committed versions; the matching entry must be unconsumed and carry a validated positive control."""
     doc, reg_sha = load_registry(versions_path, pinned=pinned)
+    return _match_registry_entry(doc, reg_sha, ckpt_sha, cfg_sha, gate_doc, str(versions_path), pinned=pinned,
+                                 **pc_kw)
+
+
+def _match_registry_entry(doc: dict[str, Any], reg_sha: str, ckpt_sha: str, cfg_sha: str,
+                          gate_doc: dict[str, Any] | None, where: str, *, pinned: dict[int, str],
+                          **pc_kw: Any) -> dict[str, Any]:
     for idx, entry in enumerate(doc["versions"], start=1):
         if entry.get("ckpt_sha256") == ckpt_sha and entry.get("config_sha256") == cfg_sha:
             if entry.get("status") == "consumed" or entry.get("result_forge_run") or idx in pinned:
@@ -336,7 +385,7 @@ def verify_registry_entry(ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, Any] 
             return {"version_index": idx, "max_versions": RA60_MAX_VERSIONS, "registry_sha256": reg_sha,
                     "entry": entry, "gate_positive_control": pcv}
     raise ValueError(f"AMD-V2-S2-TINY-01 §(b)1: RA-60 version (ckpt={ckpt_sha[:12]}, cfg={cfg_sha[:12]}) "
-                     f"is not pre-registered in {versions_path}")
+                     f"is not pre-registered in {where}")
 
 
 # ----------------------------------------------------------------------------- dirty guard (corr. 5)
@@ -354,6 +403,110 @@ def assert_frozen_baseline_on_budgeted(split: str, method: str) -> None:
     if split in BUDGETED_SPLITS and method not in FROZEN_BASELINE_METHODS:
         raise ValueError(f"audit #78 corr. 5: method {method!r} is not a frozen 0-parameter baseline; a trained model "
                          f"on {split!r} must go through roadobs.ra60_budget.verify_registry_entry")
+
+
+# ----------------------------------------------------------------------------- single entry point (audit #79 corr. 1)
+RA60_VERSIONS_REL = "configs/method/tiny_rgb_ra60_versions.json"
+QUEUE_ROOT = WS / "queue"
+CLAIMS_ROOT = QUEUE_ROOT / "budget_claims"        # git-ignored, next to the queue; one O_EXCL file per (ckpt, cfg)
+CLAIM_SCHEMA = "roadobs.budget_claim/v1"
+_JOB_ID_RE = re.compile(r"^P[012]-\d{8}T\d{6}Z-[a-z0-9]+-[A-Za-z0-9._-]+$")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _real_git_state() -> tuple[str, bool]:
+    head = subprocess.run(["git", "-C", str(WS), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=False).stdout.strip()
+    st = subprocess.run(["git", "-C", str(WS), "status", "--porcelain"], capture_output=True, text=True, check=False)
+    return head, st.returncode == 0 and not st.stdout.strip()
+
+
+def _registry_bytes_at_head() -> bytes:
+    r = subprocess.run(["git", "-C", str(WS), "show", f"HEAD:./{RA60_VERSIONS_REL}"], capture_output=True,
+                       check=False)
+    if r.returncode != 0:
+        raise ValueError(f"audit #79 corr. 1: cannot read {RA60_VERSIONS_REL} at HEAD; REFUSED")
+    return r.stdout
+
+
+def _open_budgeted(split: str, ckpt_sha: str, cfg_sha: str, gate_doc: dict[str, Any] | None, mode: str, *,
+                   env: dict[str, str], git_state: tuple[str, bool], registry_bytes: Callable[[], bytes],
+                   laf_check: Callable[[], dict[str, Any]] | None, queue_root: Path, claims_root: Path,
+                   pinned: dict[int, str], pc_kw: dict[str, Any]) -> dict[str, Any]:
+    """Implementation; the public ``open_budgeted_scoring`` fixes every argument after ``mode`` to the real ones."""
+    if split not in BUDGETED_SPLITS:
+        raise ValueError(f"open_budgeted_scoring: {split!r} is not a budgeted split")
+    if mode != "online":
+        raise ValueError(f"audit #79 corr. 1: budgeted split {split!r} requires Forge mode 'online' (got {mode!r}); "
+                         "a disabled / offline score would leave no trace; REFUSED")
+    head, clean = git_state
+    if not clean or not re.fullmatch(r"[0-9a-f]{40}", head or ""):
+        raise ValueError(f"audit #79 corr. 1: budgeted split {split!r} requires a clean git tree; REFUSED")
+    job = str(env.get("ROADOBS_JOB_ID") or "")
+    if (not _JOB_ID_RE.fullmatch(job) or env.get("ROADOBS_GIT_SHA") != head or env.get("ROADOBS_GIT_DIRTY") != "0"
+            or not (queue_root / "running" / f"{job}.yaml").is_file()):
+        raise ValueError(f"audit #79 corr. 1: budgeted split {split!r} must run as the current gpu_queue_runner job "
+                         f"(ROADOBS_JOB_ID={job!r}, queue sha / clean flag / running yaml); REFUSED")
+    if not (_HEX64_RE.fullmatch(str(ckpt_sha)) and _HEX64_RE.fullmatch(str(cfg_sha))):
+        raise ValueError("open_budgeted_scoring: ckpt_sha / cfg_sha must be full SHA-256 hex digests")
+    if split == "RA-classic-60":
+        doc, reg_sha = _parse_registry(registry_bytes(), pinned=pinned)
+        info = _match_registry_entry(doc, reg_sha, ckpt_sha, cfg_sha, gate_doc, f"HEAD:{RA60_VERSIONS_REL}",
+                                     pinned=pinned, **pc_kw)
+        info = {**info, "registry_source": f"HEAD:{RA60_VERSIONS_REL}"}
+    else:
+        if laf_check is None:
+            raise ValueError("open_budgeted_scoring: LaF needs the governance CONFIRM registration check")
+        info = {"governance": laf_check()}
+    # atomic claim, written before the first label of the budgeted split is read
+    cdir = claims_root / split
+    cdir.mkdir(parents=True, exist_ok=True)
+    cpath = cdir / f"{ckpt_sha}_{cfg_sha}.json"
+    rec = {"schema": CLAIM_SCHEMA, "split": split, "ckpt_sha256": ckpt_sha, "config_sha256": cfg_sha,
+           "job_id": job, "git_sha": head, "forge_mode": mode, "pid": os.getpid(),
+           "claimed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "version_index": info.get("version_index"), "registry_sha256": info.get("registry_sha256")}
+    try:
+        fd = os.open(cpath, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+    except FileExistsError:
+        raise ValueError(f"audit #79 corr. 1: ({split}, ckpt {ckpt_sha[:12]}, cfg {cfg_sha[:12]}) already claimed "
+                         f"({cpath}); one score per pre-registered version; REFUSED") from None
+    data = json.dumps(rec, sort_keys=True, indent=2).encode("utf-8")
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    return {**info, "claim": {"path": str(cpath), "sha256": sha256_bytes(data), **rec}}
+
+
+def open_budgeted_scoring(split: str, *, ckpt_sha: str, cfg_sha: str, mode: str,
+                          gate_doc: dict[str, Any] | None = None, laf_config: dict[str, Any] | None = None,
+                          laf_manifest: str | Path | None = None, **caller_supplied: Any) -> dict[str, Any]:
+    """Audit #79 corr. 1: the ONLY way a trained model scores RA-classic-60 / LaF-229 (H1, H2, LaF evaluators).
+
+    Requires Forge ``online``, a clean tree, the current ``gpu_queue_runner`` job (``ROADOBS_JOB_ID`` + its
+    ``queue/running/<job>.yaml``, queue sha == HEAD), the RA-60 registry **as committed at HEAD** with the pins of
+    this module (LaF: ``governance.require_registered``, also at HEAD), and writes an ``O_EXCL`` claim per
+    (ckpt, cfg) before the first label. Any caller-supplied registry / pin / hook is refused.
+    """
+    if caller_supplied:
+        raise ValueError(f"audit #79 corr. 1: caller-supplied {sorted(caller_supplied)} refused (registry, pins and "
+                         "hooks are fixed in roadobs.ra60_budget); REFUSED")
+
+    def _laf() -> dict[str, Any]:
+        from roadobs import governance
+
+        if laf_config is None:
+            raise ValueError("open_budgeted_scoring: LaF-229 needs laf_config (the CONFIRM config dict)")
+        rec = governance.require_registered(split, laf_config, manifest_path=laf_manifest)
+        if rec.get("config_sha256") != cfg_sha or rec.get("registered") is not True:
+            raise ValueError("open_budgeted_scoring: LaF config hash != cfg_sha or not registered; REFUSED")
+        return rec
+
+    return _open_budgeted(split, ckpt_sha, cfg_sha, gate_doc, mode, env=dict(os.environ),
+                          git_state=_real_git_state(), registry_bytes=_registry_bytes_at_head,
+                          laf_check=_laf if split != "RA-classic-60" else None, queue_root=QUEUE_ROOT,
+                          claims_root=CLAIMS_ROOT, pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw={})
 
 
 # ----------------------------------------------------------------------------- self-test
@@ -381,12 +534,15 @@ def self_test() -> int:
         planted_bytes = b"planted-ckpt-bytes"
         planted_sha = sha256_bytes(planted_bytes)
         (tdp / "planted.pt").write_bytes(planted_bytes)
-        good_sd = {"train_cfg": {"planted_shortcut": {"spec": "ring2px_const_v1"}}, "worker_git_sha": "a" * 40}
+        good_sd = {"train_cfg": {"planted_shortcut": {"spec": "ring2px_const_v1"}}, "worker_git_sha": "a" * 40,
+                   "worker_git_clean": True, "forge_mode": "online", "forge_run_id": "plnt0001"}
         sd_box: dict[str, Any] = {"sd": good_sd}
         kw = {"ckpt_loader": lambda _b: sd_box["sd"], "commit_has_spec": lambda sha, spec: sha == "a" * 40}
         lim = {"abs_limit": SHORTCUT_ABS_MAX, "rel_limit": SHORTCUT_REL_MAX}
         gate_doc = {"schema": NULL_CONTROL_SCHEMA, "ckpt_sha256": ev_sha, "script_sha256": "s" * 64,
-                    "cfg": {"val_seed": 1, "n1_seed": 2, "n_val": 296}, "set_digests": {"coco": "C", "clean": "K"},
+                    "cfg": {"val_seed": 1, "n1_seed": 2, "n_val": 296},
+                    "set_digests": {"coco": "C", "clean": "K", "n1_base": "B"},
+                    "planted_cue": {"injected": False, "n_injected": 0},
                     "verdict": {"verdict": "PASS", "is_shortcut": False, "n1_hit_rate": 0.02,
                                 "coco_hit_rate": 0.9, **lim},
                     "forge_mode": "online", "forge_run_id": "abcd1234", "worker_git_clean": True,
@@ -394,7 +550,8 @@ def self_test() -> int:
         pc_doc = {**gate_doc, "ckpt_sha256": planted_sha, "forge_run_id": "wxyz5678",
                   "verdict": {"verdict": "SHORTCUT_FAIL", "is_shortcut": True, "n1_hit_rate": 0.60,
                               "coco_hit_rate": 0.85, **lim},
-                  "summary": {"clean_fp_outside_per_frame": 0.10, "clean_frac_frames_with_fp": 0.08}}
+                  "summary": {"clean_fp_outside_per_frame": 0.10, "clean_frac_frames_with_fp": 0.08},
+                  "planted_cue": {"spec": "ring2px_const_v1", "pass": "n1", "injected": True, "n_injected": 296}}
 
         def _pcj(name: str, d: dict[str, Any]) -> dict[str, Any]:
             p = tdp / f"{name}.json"
@@ -451,7 +608,8 @@ def self_test() -> int:
             **pc_doc, "verdict": {**pc_doc["verdict"], "abs_limit": 0.5}}))))
         c["valset_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("vs", {**pc_doc,
                                                                            "set_digests": {"coco": "Z",
-                                                                                           "clean": "K"}}))))
+                                                                                           "clean": "K",
+                                                                                           "n1_base": "B"}}))))
         c["seed_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("seed", {**pc_doc, "cfg": {**pc_doc["cfg"],
                                                                                               "val_seed": 9}}))))
         c["offline_pc_refused"] = _raises(lambda: _ok(_v3(_pcj("off", {**pc_doc, "forge_mode": "disabled"}))))
@@ -464,7 +622,30 @@ def self_test() -> int:
         c["no_planted_cfg_refused"] = _raises(lambda: _ok(_v3(good)))
         sd_box["sd"] = dict(good_sd, worker_git_sha="c" * 40)
         c["spec_not_committed_before_training_refused"] = _raises(lambda: _ok(_v3(good)), "spec must precede")
+        # audit #79 corr. 3: planted training clean + online; cue bound to the N1 pass; gate cue-free; n1_base parity
+        sd_box["sd"] = dict(good_sd, forge_mode="offline")
+        c["planted_training_offline_refused"] = _raises(lambda: _ok(_v3(good)), "planted training checkpoint")
+        sd_box["sd"] = dict(good_sd, worker_git_clean=False)
+        c["planted_training_dirty_refused"] = _raises(lambda: _ok(_v3(good)), "planted training checkpoint")
         sd_box["sd"] = good_sd
+        c["pc_without_injected_cue_refused"] = (
+            _raises(lambda: _ok(_v3(_pcj("nocue", {k: v for k, v in pc_doc.items() if k != "planted_cue"}))),
+                    "injected")
+            and _raises(lambda: _ok(_v3(_pcj("cue0", {**pc_doc, "planted_cue": {**pc_doc["planted_cue"],
+                                                                                 "n_injected": 0}}))), "injected")
+            and _raises(lambda: _ok(_v3(_pcj("cuespec", {**pc_doc, "planted_cue": {**pc_doc["planted_cue"],
+                                                                                    "spec": "h1_input_ring2px_v1"}}))),
+                        "injected"))
+        c["gate_with_injected_cue_refused"] = _raises(lambda: _ok(_v3(good), {
+            **gate_doc, "planted_cue": {"injected": True, "n_injected": 3}}), "gate null control injected")
+        c["n1_base_digest_mismatch_refused"] = _raises(lambda: _ok(_v3(_pcj("n1b", {
+            **pc_doc, "set_digests": {**pc_doc["set_digests"], "n1_base": "Q"}}))), "n1_base")
+        cur_src = (WS / MODULE_REL).read_text(encoding="utf-8")
+        edited = cur_src.replace('"train_cue_frac": 0.5,', '"train_cue_frac": 0.25,', 1)
+        c["ast_spec_parse_current_equal"] = specs_from_source(cur_src) == PLANTED_SHORTCUT_SPECS
+        c["ast_spec_edited_after_training_detected"] = (
+            specs_from_source(edited) is not None and specs_from_source(edited) != PLANTED_SHORTCUT_SPECS
+            and specs_from_source("x = 1") is None and specs_from_source("def (") is None)
         c["default_commit_has_spec_rejects_garbage"] = not _default_commit_has_spec("z" * 40, "ring2px_const_v1")
         # real git history: 84a5136 (iter #79) committed h1_input_ring2px_v1; 700c82a (iter #78) had no module
         _rev = lambda r: subprocess.run(["git", "-C", str(WS), "rev-parse", r], capture_output=True, text=True,
@@ -472,6 +653,52 @@ def self_test() -> int:
         c["real_git_spec_commit_check"] = (_default_commit_has_spec(_rev("84a5136"), "h1_input_ring2px_v1")
                                            and not _default_commit_has_spec(_rev("700c82a"), "h1_input_ring2px_v1")
                                            and not _default_commit_has_spec(_rev("84a5136"), "not_a_spec"))
+        # audit #79 corr. 1: single entry point (mode online, clean tree, queue job, registry at HEAD, O_EXCL claim)
+        qroot = tdp / "queue"
+        (qroot / "running").mkdir(parents=True)
+        job = "P1-20261226T000000Z-claude-V2-27-h1-ra60-v3"
+        (qroot / "running" / f"{job}.yaml").write_text("cmd: [x]\n", encoding="utf-8")
+        head = "d" * 40
+        env_ok = {"ROADOBS_JOB_ID": job, "ROADOBS_GIT_SHA": head, "ROADOBS_GIT_DIRTY": "0"}
+        cfg3 = "c" * 64
+        reg3 = json.dumps({"versions": old + [{"version": 3, "ckpt_sha256": ev_sha, "config_sha256": cfg3,
+                                               **good}]}).encode("utf-8")
+
+        def _ob(mode: str = "online", *, env: dict[str, str] = env_ok, gs: tuple[str, bool] = (head, True),
+                reg: bytes = reg3, split: str = "RA-classic-60", cfg: str = cfg3, croot: Path = tdp / "claims",
+                laf: Callable[[], dict[str, Any]] | None = None) -> dict[str, Any]:
+            return _open_budgeted(split, ev_sha, cfg, gate_doc, mode, env=env, git_state=gs,
+                                  registry_bytes=lambda: reg, laf_check=laf, queue_root=qroot, claims_root=croot,
+                                  pinned=PINNED_CONSUMED_ENTRY_SHA256, pc_kw=kw)
+
+        c["entry_disabled_offline_refused"] = (_raises(lambda: _ob("disabled"), "online")
+                                               and _raises(lambda: _ob("offline"), "online"))
+        c["entry_dirty_tree_refused"] = _raises(lambda: _ob(gs=(head, False)), "clean git tree")
+        c["entry_not_a_queue_job_refused"] = (
+            _raises(lambda: _ob(env={}), "gpu_queue_runner job")
+            and _raises(lambda: _ob(env={**env_ok, "ROADOBS_GIT_SHA": "e" * 40}), "gpu_queue_runner job")
+            and _raises(lambda: _ob(env={**env_ok, "ROADOBS_GIT_DIRTY": "1"}), "gpu_queue_runner job")
+            and _raises(lambda: _ob(env={**env_ok, "ROADOBS_JOB_ID": job + "-other"}), "gpu_queue_runner job"))
+        c["entry_unregistered_refused_without_claim"] = (
+            _raises(lambda: _ob(cfg="f" * 64), "not pre-registered") and not (tdp / "claims").exists())
+        first = _ob()
+        cp = Path(first["claim"]["path"])
+        c["entry_valid_claim_written"] = (first["version_index"] == 3 and cp.is_file()
+                                          and json.loads(cp.read_text())["job_id"] == job
+                                          and first["registry_source"].startswith("HEAD:"))
+        c["entry_second_claim_refused"] = _raises(lambda: _ob(), "already claimed")
+        lafd = _ob(split="LaF-train-G2-stride5-229", laf=lambda: {"registered": True, "config_sha256": cfg3})
+        c["entry_laf_claim_written"] = Path(lafd["claim"]["path"]).is_file() and \
+            _raises(lambda: _ob(split="LaF-train-G2-stride5-229", laf=None, cfg="a" * 64), "governance")
+        c["entry_public_rejects_caller_registry_pins_hooks"] = all(
+            _raises(lambda k=k: open_budgeted_scoring("RA-classic-60", ckpt_sha=ev_sha, cfg_sha=cfg3, mode="online",
+                                                      gate_doc=gate_doc, **{k: object()}), "caller-supplied")
+            for k in ("versions_path", "registry_path", "pinned", "ckpt_loader", "commit_has_spec", "claims_root"))
+        c["entry_public_disabled_offline_refused"] = all(
+            _raises(lambda m=m: open_budgeted_scoring("RA-classic-60", ckpt_sha=ev_sha, cfg_sha=cfg3, mode=m,
+                                                      gate_doc=gate_doc), "online") for m in ("disabled", "offline"))
+        c["entry_public_unbudgeted_refused"] = _raises(lambda: open_budgeted_scoring(
+            "DEV-synth-v1", ckpt_sha=ev_sha, cfg_sha=cfg3, mode="online"), "not a budgeted split")
         # corr. 5: dirty guard
         c["dirty_real_registry_refused"] = _raises(lambda: guard_budgeted_dirty(
             "RA-classic-60", allow_dirty=True, mode="disabled", registry_path=RA60_VERSIONS_FILE))

@@ -303,7 +303,14 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
         null_info = verify_null_control_pass(null_control_json, ckpt_sha,
                                              require_n3=requires_n3(require_train_cfg(sd)))
         gate_doc = null_info.pop("doc")
-        ra60_reg = verify_ra60_version_registered(ckpt_sha, ev_cfg_sha, ra60_versions_path, gate_doc=gate_doc)
+        if Path(ra60_versions_path).resolve() == RA60_VERSIONS_FILE.resolve():
+            # audit #79 corr. 1: the single entry point (online, clean, queue job, registry at HEAD, O_EXCL claim)
+            ra60_reg = _rb.open_budgeted_scoring(split, ckpt_sha=ckpt_sha, cfg_sha=ev_cfg_sha, mode=mode,
+                                                 gate_doc=gate_doc)
+        else:
+            verify_ra60_version_registered(ckpt_sha, ev_cfg_sha, ra60_versions_path, gate_doc=gate_doc)
+            raise ValueError("audit #79 corr. 1: a temporary RA-60 registry is verification-only (self-test); "
+                             "scoring REFUSED")
 
     captured_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -532,11 +539,11 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
     return result
 
 
-def _raises(fn: Any) -> bool:
+def _raises(fn: Any, match: str | None = None) -> bool:
     try:
         fn()
-    except ValueError:
-        return True
+    except ValueError as e:
+        return match is None or match in str(e)
     return False
 
 
@@ -683,6 +690,15 @@ def self_test() -> int:
                     for e in real_reg["versions"])                                               # consumed
         )
         c["ra60_budget_module_self_test"] = _rb.self_test() == 0
+        # audit #79 corr. 1: a temporary registry that matches is verification-only; the real one needs the entry point
+        _orig_vr = globals()["verify_ra60_version_registered"]
+        globals()["verify_ra60_version_registered"] = lambda *a, **k: {"version_index": 3}
+        try:
+            c["ra60_temp_registry_verification_only"] = _raises(lambda: evaluate(
+                "RA-classic-60", ck2, task_id="st", agent="gemini", mode="disabled", null_control_json=good_nc2,
+                ra60_versions_path=empty_reg, allow_dirty=True), "verification-only")
+        finally:
+            globals()["verify_ra60_version_registered"] = _orig_vr
         c["ra60_real_registry_v1_v2_consumed"] = all(
             e.get("status") == "consumed" and e.get("result_forge_run") for e in real_reg["versions"][:2])
 
