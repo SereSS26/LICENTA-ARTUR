@@ -1,0 +1,23 @@
+{
+  "schema": "roadobs.tiny_rgb_ra60_versions/v1",
+  "amd": "AMD-V2-S2-TINY-01",
+  "max_versions": 3,
+  "note": "Prospective registry of Tiny RGB / E28 versions evaluated on RA-classic-60 (EXPLORE real-obstacle kill-gate, max 3 total across the campaign, committed BEFORE running; every version must first pass AMD-V2-S2-TINY-01 §(c) N1 null control).",
+  "versions": [
+    {
+      "version": 1,
+      "registered_utc": "2026-12-25T17:02:00Z",
+      "registered_by": "gemini-failover",
+      "task_id": "V2-06-tiny-detector-pilot1-ra60-v1",
+      "description": "TinyRGBDetector pilot1 (450,609 params, trained from scratch on TRAIN-FIT premultiplied-alpha COCO pastes, Forge pt6021ld) standalone baseline check on real RA-classic-60 obstacles + FP16 cache.",
+      "ckpt_path": "checkpoints/v2_tiny_rgb/V2-06-tiny-detector-pilot1-ef1c742-20261225T143052Z.pt",
+      "ckpt_sha256": "33c9d96b3d8d60d3a7b0c79e8fefaf477cf7b1732fe9b68e8faff21289ad05b7",
+      "config_sha256": "7c229e6a3c8744b65afaa90735c5ae05292de4d869bbfa68d0fe1ba83802530a",
+      "null_control_forge_run": "fvb3k330",
+      "null_control_json": "results/v2/tiny_rgb/V2-06-tiny-detector-pilot1-null-control-8330b78-20261225T165219Z.json",
+      "null_control_verdict": "PASS",
+      "n1_hit_rate": 0.0034129692832764505,
+      "coco_hit_rate": 0.943327239488117
+    }
+  ]
+}
