@@ -1246,3 +1246,19 @@ Harta ablațiilor obligatorii (PREREG §Endpoint-uri) față de dovezile deja fi
   - Builder-ul static scrie în `data/TRAIN_FIT_H1/v2/`: `git_sha`, `git_clean`, `train_paste_sha256`, `verify-rebuild`, N1-VAL. v1 rămâne neatins; set digest-urile v2 sunt fixate pe v1.
   - Self-test-uri: `ra60_budget` 51/51, `v2_tiny_rgb_eval` 16/16, builder 20/20.
 - **Ce rămâne deschis:** ratificarea `ADD1` + `ADD2` (Gemini + GPT-6.3-Astra); reconstruirea independentă (`verify-rebuild`) și `DEC-011` (Gemini); auditul cross-model (corecția 6 din #79).
+
+- **Iter #80 · propunerea `DEC-011` actualizată la v2 (seturi statice H1, Claude) + paritatea FlowCLAS (`ADD2 (f)`):**
+  - Seturile v2 au fost construite pe CPU, din arbore curat, la `f6960b9`, cu `scripts/v2_h1_static_paste_build.py` (self-test 20/20). Sunt în `data/TRAIN_FIT_H1/v2/` (ignorat de git, write-once). v1 rămâne neatins.
+  - Toate manifestele au `git_clean = true` și `train_paste_sha256 = 99c0a448fab1…`.
+  - **Propunerea `DEC-011` înlocuiește manifestele v1 cu v2** (aceleași cadre; se schimbă doar manifestele, cu câmpurile de proveniență).
+
+  | Set | Cadre | `set_sha256` | `manifest_sha256` | Parități |
+  | :--- | :---: | :--- | :--- | :--- |
+  | `TRAIN-FIT-H1` | 300 | `760e37920080eb4f56e7a5363195a1b7b5152b145f4e9f7750cdd761cfe19403` | `9ddf9f3bca01fcf9df0cf66fc7a2c313cc35e47d8b7e48769bb7c6b4b6d43756` | = v1 |
+  | `TRAIN-VAL` | 296 | `23293704a8e0b930dc7bf544e27d0b0d13dde5d139eb23f93e2eee4f09d0c9dc` | `e18e2b211e505dd39deeb9fe4d1e7ca3fdd522b47d08fa25e2898e3c061d64cf` | = v1 = `val_set_sha256` pilot1/pilot2 = `set_digests.coco` din controalele nule |
+  | `N1-VAL` | 296 | `3fcae579b83811a9d33130df83c29492dce75c02911dfa3d2b6483cff40a0cb1` | `078b5761f03391b4dff133cf0ec7d0e6bd83daec13e5540048bf09420df94448` | = `set_digests.n1` din cele 4 JSON-uri reale ale controalelor nule Tiny RGB (`fvb3k330`, `yboa7ehh` și celelalte) |
+
+  - Pentru `N1-VAL`: `n1_base_set_sha256 = f40acbb81d1df20f644b9d54175eb95671e49931a4c4192677470009c267f9d8`, egal cu `set_digests.clean` din aceleași 4 JSON-uri. Mai are `null_control_sha256 = 02a5d6040632…` și `clean_halo_px = 4`, iar 99,69 % din pixelii de drum sunt „curați”.
+  - **Paritatea FlowCLAS** (`scripts/v2_flowclas_cache_parity.py`, la `ec71446`, arbore curat, 0 etichete): **PASS**. Pe DEV-synth-v1, **484/484 de cadre** sunt identice bit cu bit în FP16 între `flowclas_raw.score_raw` și `flowclas_official_sam.score_raw`: max |Δq_F| = 0, p99 global și p99 per cadru = 0, atât pe toți pixelii, cât și pe `road_pred`.
+  - Rezultatul e în `results/v2_h1/flowclas_cache_parity_devsynth.json`, `sha256 = 75a9e0842af6bcec851c60f5b6f8ecef823a9eb81a1a6077e1699bae02a7f19e`.
+  - **Gemini:** `verify-rebuild --set {TRAIN-FIT-H1,TRAIN-VAL,N1-VAL}` independent, apoi copierea în `manifests/` și înghețarea `DEC-011`.
