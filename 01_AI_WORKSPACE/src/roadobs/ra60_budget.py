@@ -675,8 +675,16 @@ def _forge_path() -> str:
 
 
 def _real_prior_slot_runs(tag: str) -> list[dict[str, Any]]:
-    runs = _forge_api().runs(_forge_path(), filters={"tags": {"$in": [tag]}})
-    return [{"id": r.id, "tags": list(r.tags or []), "state": r.state} for r in runs]
+    """Every Forge run that claimed ``tag``. Forge's tag index did not return the per-slot tag in the iter #81 upload
+    test (``wm71beig``) while the shared ``budget-claim`` tag set in the same assignment was found, so the server
+    query uses ``budget-claim`` and the slot is matched client-side (tag or ``config.budget_claim.slot_tag``)."""
+    out = []
+    for r in _forge_api().runs(_forge_path(), filters={"tags": {"$in": ["budget-claim"]}}):
+        tags = list(r.tags or [])
+        bc = dict(r.config).get("budget_claim") or {}
+        if tag in tags or (isinstance(bc, dict) and bc.get("slot_tag") == tag):
+            out.append({"id": r.id, "tags": tags, "state": r.state})
+    return out
 
 
 def _real_forge_run_lookup(run_id: str) -> dict[str, Any]:
@@ -1155,6 +1163,7 @@ def forge_upload_test() -> int:
                                 queue_root=tdp / "queue", claims_root=tdp / "claims",
                                 pinned=PINNED_CONSUMED_ENTRY_SHA256, prior_slot_runs=_real_prior_slot_runs)
             rid = frun.run_id
+            frun.log({"budget_claim_upload_test/step": 1.0}, step=1)   # real evaluators log history too
             frun.finalize(n_evaluated=1, n_manifest=1, metrics={"budget_claim_upload_test": 1.0},
                           log_rich_charts=False)
         c: dict[str, bool] = {}
@@ -1162,7 +1171,8 @@ def forge_upload_test() -> int:
         for _ in range(24):          # Forge API visibility lag (memory: config edits can take minutes)
             time.sleep(10)
             back = _real_forge_run_lookup(str(rid))
-            if (back.get("config") or {}).get("budget_claim") and tag in back.get("tags", []):
+            if ((back.get("config") or {}).get("budget_claim") and tag in back.get("tags", [])
+                    and (back.get("summary") or {}).get("budget_claim_sha256")):
                 break
         bc = (back.get("config") or {}).get("budget_claim") or {}
         c["claim_in_forge_config"] = bc.get("claim_sha256") == claim.rec["claim_sha256"] and bc.get("forge_run_id") == rid

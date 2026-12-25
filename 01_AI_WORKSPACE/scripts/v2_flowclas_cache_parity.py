@@ -18,6 +18,7 @@ satisfy it. A FAIL blocks every H1 cache job and needs a new addendum.
 Usage::
 
     python scripts/v2_flowclas_cache_parity.py run          # writes results/v2_h1/flowclas_cache_parity_devsynth.json
+    python scripts/v2_flowclas_cache_parity.py upload       # audit #80 corr. 3: the pinned JSON -> Forge (CPU)
     python scripts/v2_flowclas_cache_parity.py self-test
 """
 from __future__ import annotations
@@ -45,6 +46,8 @@ GLOBAL_P99_MAX = 0.005
 FRAME_P99_MAX = 0.05
 N_BINS = 20001                      # exact-enough histogram of |Δ| on [0, 1] (bin 5e-5)
 OUT = WS / "results/v2_h1/flowclas_cache_parity_devsynth.json"
+# audit #80 corr. 3: the measured result (iter #80, ec71446) is pinned; upload refuses any other bytes
+RESULT_SHA256 = "75a9e0842af6bcec851c60f5b6f8ecef823a9eb81a1a6077e1699bae02a7f19e"
 SCHEMA = "roadobs.flowclas_cache_parity/v1"
 
 
@@ -163,14 +166,44 @@ def self_test() -> int:
     return 0 if n_ok == len(c) else 1
 
 
+def upload() -> int:
+    """Audit #80 corr. 3: log the pinned parity JSON (artifact + scalars) in an online Forge run, from a clean tree."""
+    from roadobs.tracking import ForgeRun, collect_provenance
+
+    raw = OUT.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != RESULT_SHA256:
+        raise SystemExit(f"{OUT.name}: sha256 != pinned {RESULT_SHA256[:12]}; upload REFUSED")
+    if subprocess.run(["git", "-C", str(WS), "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+        raise SystemExit("v2_flowclas_cache_parity upload: run from a clean tree")
+    doc = json.loads(raw.decode("utf-8"))
+    scal = {k: float(v) for k, v in doc.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    scal.update({"pass": float(doc["verdict"] == "PASS"), "all_bit_identical": float(doc["all_bit_identical"])})
+    cfg = {"parity_result_sha256": RESULT_SHA256, "parity_git_sha": doc["git_sha"],
+           "parity_script_sha256": doc["script_sha256"], "cache_a": doc["cache_a"], "cache_b": doc["cache_b"],
+           "rule": doc["rule"], "amd": "AMD-V2-S2-H1-01-ADD2 (f) + ADD3 (a)",
+           "scope_note": "measured on DEV-synth-v1 (flowclas.py 9bdaa80e vs 675dd40e); RA-60 / LaF equivalence "
+                         "(4f11bdc0) is a code argument (ADD3 (a))"}
+    with ForgeRun(stage="debug", task_id="V2-S2-H1-flowclas-cache-parity-devsynth", agent="claude", split=SPLIT,
+                  prereg_id="PREREG_V2", provenance=collect_provenance(), config=cfg, mode="online",
+                  tags=("group:V2-S2-H1", "parity", "scores-only", "labels-read:0")) as frun:
+        frun.log_artifact_file(OUT, name="flowclas-cache-parity-devsynth-json", artifact_type="parity")
+        frun.finalize(n_evaluated=int(doc["n_frames"]), n_manifest=int(doc["n_frames"]),
+                      metrics={f"parity/{k}": v for k, v in scal.items()}, log_rich_charts=False)
+        print(f"[parity-upload] Forge run {frun.run_id}: verdict={doc['verdict']} n={doc['n_frames']}", flush=True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run")
+    sub.add_parser("upload")
     sub.add_parser("self-test")
     a = ap.parse_args(argv)
     if a.cmd == "self-test":
         return self_test()
+    if a.cmd == "upload":
+        return upload()
     if subprocess.run(["git", "-C", str(WS), "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
         raise SystemExit("v2_flowclas_cache_parity: run from a clean tree (result would not be attributable)")
     if OUT.exists():
