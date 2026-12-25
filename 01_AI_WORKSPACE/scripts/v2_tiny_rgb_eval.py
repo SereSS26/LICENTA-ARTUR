@@ -157,7 +157,7 @@ def eval_cached_baselines(split: str, raw_man: dict[str, Any], entries: list[Any
     """Re-evaluate UEM and E05 Fisher from verified FP16 caches on the exact same manifest entries for paired bootstrap."""
     import smiyc_wrapper as sw
     from roadobs import cache_io
-    from diag_v2_01 import fisher_score
+    from diag_v2_01 import fisher_score, road_reference
 
     spec = ALLOWED_SPLITS[split]
     uem_dir = WS / spec["uem_cache"]
@@ -176,8 +176,8 @@ def eval_cached_baselines(split: str, raw_man: dict[str, Any], entries: list[Any
         f_arr = cache_io.read_cached_frame(fc_dir, fc_recs[entry.image_id])
         u_llr = u_arr["llr"].astype(np.float32)
         f_raw = f_arr["score_raw"].astype(np.float32)
-        sem = u_arr["sem_argmax"]
-        e05_s, _ = fisher_score(u_llr, f_raw, sem)
+        ref_mask, _ = road_reference(u_arr["sem_argmax"])
+        e05_s = fisher_score([u_llr, f_raw], ref_mask)
         ev_uem.add(entry.image_id, u_llr, lbl)
         ev_e05.add(entry.image_id, e05_s, lbl)
     res_uem = ev_uem.finalize()
@@ -643,6 +643,22 @@ def self_test() -> int:
             and len(recs) == 2
             and math.isfinite(res["metrics"]["AP"])
         )
+
+        # 7. Real cached-baseline Fisher + paired bootstrap path on 2 RA-60 frames (no fidelity check on subset)
+        from roadobs import manifest_io
+        raw_ra, ent_ra, _ = manifest_io.read_manifest_verified(WS / "manifests/road_anomaly_60.json")
+        raw_sub = {**raw_ra, "items": raw_ra["items"][:2]}
+        ent_sub = ent_ra[:2]
+        remap_ra = {str(k): int(v) for k, v in (raw_ra.get("label_remap") or {}).items()}
+        lbls_ra = [manifest_io.load_label_verified(it, remap_ra, WS) for it in raw_sub["items"]]
+        orig_ref = ALLOWED_SPLITS["RA-classic-60"]["e05_ref_json"]
+        ALLOWED_SPLITS["RA-classic-60"]["e05_ref_json"] = None
+        try:
+            bl = eval_cached_baselines("RA-classic-60", raw_sub, ent_sub, lbls_ra)
+        finally:
+            ALLOWED_SPLITS["RA-classic-60"]["e05_ref_json"] = orig_ref
+        c["cached_baselines_e05_ok"] = ("uem" in bl and "e05" in bl and bl["n_npz_verified"] == 4
+                                        and math.isfinite(bl["e05"].metrics["AP"]))
 
     good = all(c.values())
     print(json.dumps({"v2_tiny_rgb_eval_self_test": "PASS" if good else "FAIL",
