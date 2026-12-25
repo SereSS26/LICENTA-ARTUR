@@ -32,6 +32,7 @@ import json
 import math
 import os
 import subprocess
+import re
 import sys
 import time
 from pathlib import Path
@@ -311,7 +312,7 @@ def _worker(args: argparse.Namespace) -> int:
                          "lat_ms": round(lat_ms[-1], 1)})
         del src_masks, all_m, st
         torch.cuda.empty_cache()
-        if idx % 10 == 0 or idx == len(items):
+        if True:  # every frame: the DEC-009 driver logs live/frames_done from this line
             print(f"[coverage] {idx}/{len(items)} {iid} props={img_rows[-1]['n_prop_after_nms']} "
                   f"lat={lat_ms[-1] / 1000:.1f}s elapsed={(time.time() - t_start) / 60:.1f}min", flush=True)
 
@@ -352,21 +353,34 @@ def sam_precision_desc(data: dict[str, Any]) -> str:
     return "fp32 weights, no autocast (torch-default TF32 flags, not recorded by this pre-#61 run)"
 
 
-def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path) -> str | None:
-    from diag_v2_01 import _wait_clean_tree, flowclas_ckpts, uem_ckpts
-    from roadobs.governance import tier_tags
-    from roadobs.tracking import REQUIRED_EVAL_SUMMARY_KEYS, ForgeRun, collect_provenance
+def coverage_provenance() -> Any:
+    from diag_v2_01 import flowclas_ckpts, uem_ckpts
+    from roadobs.tracking import collect_provenance
 
-    if args.stage == "exp" and args.mode != "disabled":
+    return collect_provenance(ckpt_paths={**uem_ckpts(), **flowclas_ckpts(with_sam=True)},
+                              manifest_path=WS / "manifests/laf_train_g2_stride5_229.json")
+
+
+def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path, live_run: Any = None,
+            prov: Any = None, session: dict[str, float] | None = None) -> str | None:
+    """``live_run`` = the ForgeRun opened before the GPU worker (DEC-009, stats_pid=worker.pid); without it this is
+    the ``--upload-only`` re-upload of a saved JSON (no live telemetry, recorded as such in the config)."""
+    from diag_v2_01 import _wait_clean_tree
+    from roadobs.governance import tier_tags
+    from roadobs.tracking import REQUIRED_EVAL_SUMMARY_KEYS, ForgeRun
+
+    if live_run is None and args.stage == "exp" and args.mode != "disabled":
         _wait_clean_tree(args.clean_wait_min)
     metrics = {k: float("nan") for k in REQUIRED_EVAL_SUMMARY_KEYS}  # pixel/segment metrics: not applicable
     metrics.update({k: data[k] for k in ("lat_p50_ms", "lat_p95_ms", "vram_peak_alloc_gib", "vram_peak_reserved_gib")})
     metrics.update(data["metrics"])
     metrics["gate_coverage_at32_iou50_bin50_256"] = data["gate"]["coverage_at32_iou50_bin50_256"]
     metrics["gate_tiny_rgb_p0"] = float(data["gate"]["decision"] == "TINY_RGB_P0")
+    sess = session or {}
+    for k in ("forge_init_s", "forge_session_s", "session_minus_worker_s"):
+        metrics[k] = float(sess.get(k, float("nan")))
     allow_nan = {k for k, v in metrics.items() if isinstance(v, float) and math.isnan(v)}
-    prov = collect_provenance(ckpt_paths={**uem_ckpts(), **flowclas_ckpts(with_sam=True)},
-                              manifest_path=WS / "manifests/laf_train_g2_stride5_229.json")
+    prov = prov if prov is not None else coverage_provenance()
     from roadobs.tracking import verify_worker_manifest_sha  # audit #62 corr. 2 (also on --upload-only)
     verify_worker_manifest_sha(data["config"].get("manifest_sha256"), WS / "manifests/laf_train_g2_stride5_229.json",
                                prov)
@@ -388,15 +402,91 @@ def _upload(data: dict[str, Any], args: argparse.Namespace, out_json: Path) -> s
                                   "NOT a complete evaluation", "n_manifest_full": data["n_manifest"]})
     else:
         cfg["eval_scope"] = "complete"
-    with ForgeRun(stage=args.stage, task_id=args.task_id, agent="claude", split=data["split"], prereg_id="PREREG_V2",
-                  provenance=prov, config=cfg, mode=args.mode,
-                  tags=("group:V2-04-sam-proposals", "gate:coverage@K", *tier_tags(data["split"]),
-                        *(("subset", "incomplete-eval") if subset else ()))) as run:
+    cfg["forge_session"] = ("live for the whole GPU worker (DEC-009, stats_pid=worker.pid, 5 s sampling)"
+                            if live_run is not None else "upload-only re-upload of a saved JSON (no live telemetry)")
+    tags = ("group:V2-04-sam-proposals", "gate:coverage@K", *tier_tags(data["split"]),
+            *(("subset", "incomplete-eval") if subset else ()))
+
+    def fin(run: Any) -> str | None:
         run.log_artifact_file(out_json, name=f"{args.task_id}-json", artifact_type="diagnostic")
         run.finalize(n_evaluated=data["n_evaluated"], n_manifest=n, metrics=metrics, per_image=data["per_image"],
                      per_component=data["per_component"] or None, allow_nan_keys=allow_nan)
         print(f"[coverage] Forge ({args.mode}): run_id={run.run_id} url={run.url}", flush=True)
         return run.run_id
+
+    if live_run is not None:
+        try:
+            live_run.run.config.update(cfg, allow_val_change=True)
+            live_run.run.tags = tuple(dict.fromkeys((*(live_run.run.tags or ()), *tags)))
+        except Exception as exc:  # noqa: BLE001 - disabled mode; summary + tables still carry the result
+            print(f"[coverage] live config update skipped: {exc}", flush=True)
+        return fin(live_run)
+    with ForgeRun(stage=args.stage, task_id=args.task_id, agent="claude", split=data["split"], prereg_id="PREREG_V2",
+                  provenance=prov, config=cfg, mode=args.mode, tags=tags) as run:
+        return fin(run)
+
+
+PROG_RE = re.compile(r"\[coverage\] (\d+)/(\d+) \S+ props=(\d+) lat=([0-9.]+)s")
+
+
+def drive_live(args: argparse.Namespace, out_json: Path, cmd: list[str], prov: Any = None) -> str | None:
+    """DEC-009 (audit #65 corr. 5): ForgeRun opened before the SAM worker, kept live until finalize, System
+    telemetry sampled on the worker pid; the worker blocks on stdin until the run is initialised ('go')."""
+    from roadobs.governance import tier_tags
+    from roadobs.tracking import ForgeRun, verify_worker_manifest_sha
+
+    if args.limit and args.stage == "exp":  # refuse before any GPU work (the upload would refuse anyway)
+        raise SystemExit("coverage: --limit subset cannot run as stage=exp; use --stage smoke")
+    prov = prov if prov is not None else coverage_provenance()
+    reserved = set(prov.as_config()) | {"split"}  # ForgeRun contract keys (same mapping as _upload)
+    out_json.unlink(missing_ok=True)
+    t_proc = time.time()
+    proc = subprocess.Popen(cmd, cwd=str(WS), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    try:
+        with ForgeRun(stage=args.stage, task_id=args.task_id, agent="claude", split=SPLIT, prereg_id="PREREG_V2",
+                      provenance=prov, config={**{(f"cfg_{k}" if k in reserved else k): v
+                                                  for k, v in coverage_config().items()}, "live_init": True},
+                      mode=args.mode, tags=("group:V2-04-sam-proposals", "forge:live", *tier_tags(SPLIT)),
+                      stats_pid=proc.pid, stats_sampling_interval=5.0) as run:
+            forge_init_s = time.time() - t_proc
+            t_session = time.time()
+            assert proc.stdin is not None
+            try:
+                proc.stdin.write("go\n")
+                proc.stdin.flush()
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
+            print(f"[coverage] ForgeRun initialised in {forge_init_s:.1f} s; worker released ('go')", flush=True)
+            if args.mode != "disabled":
+                try:
+                    run.run.define_metric("live/frames_done")
+                    run.run.define_metric("live/*", step_metric="live/frames_done")
+                except Exception:  # noqa: BLE001
+                    pass
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                print(line, end="", flush=True)
+                m = PROG_RE.search(line)
+                if m:
+                    i, n_tot = int(m.group(1)), int(m.group(2))
+                    run.log({"live/frames_done": i, "live/progress_pct": round(100.0 * i / max(n_tot, 1), 2),
+                             "live/props_after_nms": int(m.group(3)), "live/last_lat_s": float(m.group(4))})
+            rc = proc.wait()
+            if rc != 0 or not out_json.exists():
+                raise RuntimeError(f"coverage worker exited with code {rc} (no result JSON)")
+            data = json.loads(out_json.read_text(encoding="utf-8"))
+            verify_worker_manifest_sha(data["config"].get("manifest_sha256"),
+                                       WS / "manifests/laf_train_g2_stride5_229.json", prov)
+            session_s = time.time() - t_session
+            ww = data.get("wall_s")
+            sess = {"forge_init_s": forge_init_s, "forge_session_s": session_s,
+                    "session_minus_worker_s": session_s - float(ww) if isinstance(ww, (int, float)) else float("nan")}
+            return _upload(data, args, out_json, live_run=run, prov=prov, session=sess)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
 
 
 # ---------------------------------------------------------------------------------------------- self-test (CPU)
@@ -465,7 +555,8 @@ def _self_test() -> int:
                     "limit": None, "metrics": summarize(comp), "gate": {"coverage_at32_iou50_bin50_256": 1.0, "decision": "n/a"},
                     "lat_p50_ms": 1.0, "lat_p95_ms": 2.0, "vram_peak_alloc_gib": 1.0, "vram_peak_reserved_gib": 1.5,
                     "per_image": [{"image_id": "a"}, {"image_id": "b"}], "per_component": comp}
-            ns = argparse.Namespace(stage="exp", mode="disabled", task_id="COV-selftest", clean_wait_min=0.0)
+            ns = argparse.Namespace(stage="exp", mode="disabled", task_id="COV-selftest", clean_wait_min=0.0,
+                                    limit=None)
             from diag_v2_01 import uem_ckpts as _u  # noqa: F401  (import check only)
             import diag_v2_01 as dv
             ou, of = dv.uem_ckpts, dv.flowclas_ckpts
@@ -490,6 +581,43 @@ def _self_test() -> int:
                 except Exception as exc:  # noqa: BLE001
                     ok["upload_sha_mismatch_refused"] = type(exc).__name__ == "ContractError"
                 ok["precision_not_bf16"] = "bf16" not in sam_precision_desc(data) and "fp32" in sam_precision_desc(data)
+                # audit #65 corr. 5: live driver - ForgeRun before the worker, stats_pid, 'go', per-frame progress
+                live = dict(data, wall_s=0.1)
+                src = Path(td) / "src.json"; src.write_text(json.dumps(live), encoding="utf-8")
+                wj = Path(td) / "w.json"
+                stub = Path(td) / "stub.py"
+                stub.write_text("import sys\nassert sys.stdin.readline().strip() == 'go', 'started before Forge'\n"
+                                "for i in range(1, 4): print(f'[coverage] {i}/3 img{i} props=12 lat=2.5s elapsed=0.1min')\n"
+                                f"open({str(wj)!r}, 'w').write(open({str(src)!r}).read())\n", encoding="utf-8")
+                logged: list[dict[str, Any]] = []
+                fins: list[dict[str, Any]] = []
+                inits: list[str] = []
+                o_log, o_fin, o_init = tr.ForgeRun.log, tr.ForgeRun.finalize, tr.ForgeRun.__init__
+                tr.ForgeRun.log = lambda self, m, step=None: logged.append(dict(m))  # type: ignore[method-assign]
+
+                def spy_fin(self: Any, **kw: Any) -> None:
+                    fins.append({"pid": self.stats_pid, "iv": self.stats_sampling_interval,
+                                 "init": kw["metrics"]["forge_init_s"], "sess": kw["metrics"]["forge_session_s"]})
+                    return o_fin(self, **kw)
+
+                def spy_init(self: Any, *a: Any, **kw: Any) -> None:
+                    inits.append(kw["task_id"])
+                    o_init(self, *a, **kw)
+
+                tr.ForgeRun.finalize, tr.ForgeRun.__init__ = spy_fin, spy_init  # type: ignore[method-assign]
+                try:
+                    rid = drive_live(ns, wj, [sys.executable, str(stub)])
+                finally:
+                    tr.ForgeRun.log, tr.ForgeRun.finalize, tr.ForgeRun.__init__ = o_log, o_fin, o_init  # type: ignore
+                ok["live_progress"] = [r["live/frames_done"] for r in logged] == [1, 2, 3]
+                ok["live_one_run_stats_pid"] = (inits == ["COV-selftest"] and len(fins) == 1
+                                                and fins[0]["pid"] is not None and fins[0]["iv"] == 5.0
+                                                and fins[0]["init"] >= 0 and fins[0]["sess"] > 0 and rid is not None)
+                try:  # a --limit subset is refused before the worker starts
+                    drive_live(argparse.Namespace(**{**vars(ns), "limit": 2}), wj, [sys.executable, "-c", "1/0"])
+                    ok["live_subset_exp_refused"] = False
+                except SystemExit:
+                    ok["live_subset_exp_refused"] = True
             finally:
                 dv.uem_ckpts, dv.flowclas_ckpts = ou, of
     finally:
@@ -525,6 +653,7 @@ def main() -> int:
     ap.add_argument("--clean-wait-min", type=float, default=90.0)
     ap.add_argument("--worker-out", type=Path, default=None)
     ap.add_argument("--upload-only", action="store_true")
+    ap.add_argument("--wait-go", action="store_true", help="(internal) worker: block on stdin 'go' from the driver")
     args = ap.parse_args()
     os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
     if args.self_test:
@@ -535,15 +664,18 @@ def main() -> int:
         print(json.dumps({"config": c, "config_sha256": config_sha256(c)}, indent=2))
         return 0
     if args.worker_out is not None:
+        if args.wait_go:  # audit #65 corr. 5: no GPU work before the driver's ForgeRun is initialised
+            go = sys.stdin.readline().strip()
+            if go != "go":
+                raise SystemExit(f"worker: driver did not send 'go' (got {go!r}); no GPU work done")
         return _worker(args)
     out_json = args.out_json if args.out_json.is_absolute() else WS / args.out_json
     if not args.upload_only:
-        cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker-out", str(out_json)]
+        cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker-out", str(out_json), "--wait-go"]
         if args.limit:
             cmd += ["--limit", str(args.limit)]
-        rc = subprocess.run(cmd, cwd=str(WS)).returncode
-        if rc != 0 or not out_json.exists():
-            return rc or 1
+        drive_live(args, out_json, cmd)  # DEC-009: live for the whole GPU execution
+        return 0
     data = json.loads(out_json.read_text(encoding="utf-8"))
     _upload(data, args, out_json)
     return 0
