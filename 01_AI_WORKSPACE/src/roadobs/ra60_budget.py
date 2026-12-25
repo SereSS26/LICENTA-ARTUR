@@ -202,7 +202,8 @@ def _default_commit_has_spec(git_sha: str, spec_id: str) -> bool:
                          capture_output=True, check=False)
     if anc.returncode != 0:
         return False
-    show = subprocess.run(["git", "-C", str(WS), "show", f"{git_sha}:{MODULE_REL}"],
+    # "./" = relative to WS: the git root is the parent of 01_AI_WORKSPACE (iter #79 fix, caught on real history)
+    show = subprocess.run(["git", "-C", str(WS), "show", f"{git_sha}:./{MODULE_REL}"],
                           capture_output=True, text=True, check=False)
     return show.returncode == 0 and f'"{spec_id}"' in show.stdout
 
@@ -465,6 +466,12 @@ def self_test() -> int:
         c["spec_not_committed_before_training_refused"] = _raises(lambda: _ok(_v3(good)), "spec must precede")
         sd_box["sd"] = good_sd
         c["default_commit_has_spec_rejects_garbage"] = not _default_commit_has_spec("z" * 40, "ring2px_const_v1")
+        # real git history: 84a5136 (iter #79) committed h1_input_ring2px_v1; 700c82a (iter #78) had no module
+        _rev = lambda r: subprocess.run(["git", "-C", str(WS), "rev-parse", r], capture_output=True, text=True,
+                                        check=False).stdout.strip()
+        c["real_git_spec_commit_check"] = (_default_commit_has_spec(_rev("84a5136"), "h1_input_ring2px_v1")
+                                           and not _default_commit_has_spec(_rev("700c82a"), "h1_input_ring2px_v1")
+                                           and not _default_commit_has_spec(_rev("84a5136"), "not_a_spec"))
         # corr. 5: dirty guard
         c["dirty_real_registry_refused"] = _raises(lambda: guard_budgeted_dirty(
             "RA-classic-60", allow_dirty=True, mode="disabled", registry_path=RA60_VERSIONS_FILE))
