@@ -7,9 +7,15 @@ sampler on ``TRAIN`` only (``manifests/train_splits_v1.json``, DEC-010 pin ``dfc
 * Geometry = DEV-synth v1 rules (``scripts/g2_devsynth_build.py``: ``scale_object`` area refinement into the bin,
   ``sample_position`` with a 4 px Chebyshev free-road ring, pastes never touch), but bins are drawn with P0 emphasis
   (``BIN_PROBS``: 50–256 px = 0.5) and a fraction of frames stays a clean negative.
-* "Realistic blending" (DEV-synth is a hard paste): Gaussian-feathered alpha (``sigma`` 0.4–1.2 px), partial colour
-  match of the object mean to the surrounding road ring (``beta`` 0–0.5), defocus blur (0–0.8 px) and sensor noise
-  (0–3 DN) on the object only. The GT is the hard (pre-feather) mask; the soft halo outside it is ``IGNORE``.
+* Soft paste (DEV-synth is a hard paste), audit #74 corr. 1: **premultiplied alpha** -- the object colour field is
+  defocus is a normalised convolution over the object's own pixels only (``blur(o*hard)/blur(hard)``) and the
+  halo takes the colour of the nearest object pixel, so neither the COCO background inside the bbox nor the zero
+  padding can leak into it; the halo is ``alpha*c_edge+(1-alpha)*road`` and stays between the road colour and the
+  object-edge colour. Steps: partial colour match of the object mean to
+  the surrounding road ring (``beta`` 0-0.5), defocus = normalised blur inside the object (0-0.8 px) with the edge
+  width ``sqrt(sigma^2 + defocus^2)`` (``sigma`` 0.4-1.2 px), sensor noise (0-3 DN) weighted by alpha. The GT is
+  the hard (pre-feather) mask; the soft halo outside it is ``IGNORE``. This is *a* soft-paste generator, not a claim
+  of photometric realism (audit #74: results on generator-built splits are "in-generator", AMD-V2-S2-TINY-01).
 * Deterministic: ``np.random.default_rng([seed, epoch, index])``; no file is written (no data on disk, AGENTS §1.3).
 
 Zero LaF / CONFIRM / HOLDOUT / SOS access: only paths under ``data/Cityscapes/*/train`` and ``data/COCO/*train2017``
@@ -31,6 +37,10 @@ SPLITS_REL = "manifests/train_splits_v1.json"
 TRAIN_SPLITS_SHA256 = "dfc2943760ea01e9d3b444489503fc470e70c2df252ce8522808924c38f7ff90"
 COCO_MASKS = WS / "data/COCO/annotations/ood_seg_train2017"
 COCO_IMAGES = WS / "data/COCO/train2017"
+# audit #74 corr. 6 (P3): the whole ood_seg_train2017 tree (19,485 masks = DEC-010 count), computed iter #75 with
+# ``ood_seg_tree_sha256``; proposed for DEC-011 (manifests/ belongs to Gemini). Checked once per training run.
+OOD_SEG_TREE_SHA256 = "053003e69728e0c0c4619a050383698d54984c8881d8c30573cf3eee37437697"
+OOD_SEG_N_FILES = 19485
 ROAD_ID, OOD_ID = 7, 254
 IGNORE = 255
 HALO_MIN_ALPHA = 0.02
@@ -58,16 +68,50 @@ def ds() -> Any:
     return _DS
 
 
-def _check_train_path(p: Path) -> Path:
+def _check_train_path(p: Path, cities: frozenset[str] | None = None, coco_ids: frozenset[str] | None = None) -> Path:
+    """Lexical TRAIN-only guard (data/Cityscapes and data/COCO are symlinks to ~/datasets; normpath removes ".."). With
+    ``cities`` / ``coco_ids`` (audit #74 corr. 6) a Cityscapes path must lie in one of the role's cities and a COCO
+    path must be one of the role's ids, so a ``train_fit`` sampler can never open TRAIN-CAL (cologne / tubingen, the
+    ``train_cal`` COCO donors) or the other role."""
     import os
 
-    # lexical (data/Cityscapes and data/COCO are symlinks to ~/datasets); normpath removes any ".." component
     rel = os.path.normpath(os.path.relpath(os.path.abspath(p), WS)).replace(os.sep, "/")
-    ok = (rel.startswith(("data/Cityscapes/leftImg8bit/train/", "data/Cityscapes/gtFine/train/"))
-          or rel.startswith((str(COCO_MASKS.relative_to(WS)) + "/", str(COCO_IMAGES.relative_to(WS)) + "/")))
+    cs = ("data/Cityscapes/leftImg8bit/train/", "data/Cityscapes/gtFine/train/")
+    co = (str(COCO_MASKS.relative_to(WS)) + "/", str(COCO_IMAGES.relative_to(WS)) + "/")
+    ok = rel.startswith(cs) or rel.startswith(co)
+    if ok and cities is not None and rel.startswith(cs):
+        parts = rel.split("/")
+        ok = len(parts) == 6 and parts[4] in cities and parts[5].startswith(parts[4] + "_")
+    if ok and coco_ids is not None and rel.startswith(co):
+        ok = rel.count("/") == 4 if rel.startswith(co[0]) else rel.count("/") == 3
+        stem = Path(rel).stem
+        ok = ok and stem in coco_ids
     if not ok:
-        raise PermissionError(f"train_paste opens TRAIN sources only, refused: {rel}")
+        raise PermissionError(f"train_paste opens TRAIN sources of the sampled role only, refused: {rel}")
     return p
+
+
+def ood_seg_tree_sha256(root: Path | None = None) -> tuple[str, int]:
+    """SHA-256 over the sorted lines ``"<sha256(file)>  <name>\\n"`` of every regular file of the mask tree."""
+    import os
+
+    root = root or COCO_MASKS
+    h, n = hashlib.sha256(), 0
+    for nm in sorted(os.listdir(root)):
+        fp = root / nm
+        if not fp.is_file() or fp.is_symlink():
+            raise ValueError(f"ood_seg_train2017: non-regular entry {nm}")
+        h.update(f"{hashlib.sha256(fp.read_bytes()).hexdigest()}  {nm}\n".encode())
+        n += 1
+    return h.hexdigest(), n
+
+
+def verify_ood_seg_tree(root: Path | None = None) -> dict[str, Any]:
+    sha, n = ood_seg_tree_sha256(root)
+    if sha != OOD_SEG_TREE_SHA256 or n != OOD_SEG_N_FILES:
+        raise ValueError(f"ood_seg_train2017 tree {sha[:12]} / {n} files != pin {OOD_SEG_TREE_SHA256[:12]} / "
+                         f"{OOD_SEG_N_FILES}")
+    return {"ood_seg_tree_sha256": sha, "ood_seg_n_files": n}
 
 
 def load_train_splits(path: Path | None = None) -> dict[str, Any]:
@@ -91,52 +135,73 @@ class PasteConfig:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-def load_coco_object(cid: str) -> tuple[np.ndarray, np.ndarray] | None:
+def load_coco_object(cid: str, coco_ids: frozenset[str] | None = None) -> tuple[np.ndarray, np.ndarray] | None:
     from PIL import Image
 
-    m = np.array(Image.open(_check_train_path(COCO_MASKS / f"{cid}.png")).convert("L")) == OOD_ID
+    m = np.array(Image.open(_check_train_path(COCO_MASKS / f"{cid}.png", coco_ids=coco_ids)).convert("L")) == OOD_ID
     obj, area = ds().largest_cc(m)
     if area < 50:
         return None
-    img = np.array(Image.open(_check_train_path(COCO_IMAGES / f"{cid}.jpg")).convert("RGB"))
+    img = np.array(Image.open(_check_train_path(COCO_IMAGES / f"{cid}.jpg", coco_ids=coco_ids)).convert("RGB"))
     if img.shape[:2] != m.shape:
         return None
     y0, x0, y1, x1 = ds().bbox(obj)
     return img[y0:y1, x0:x1].copy(), obj[y0:y1, x0:x1].copy()
 
 
-def _blend(base: np.ndarray, obj: np.ndarray, mask: np.ndarray, y: int, x: int, road: np.ndarray,
-           rng: np.random.Generator, cfg: PasteConfig) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
-    """Composite ``obj`` (hard ``mask``) at top-left (y, x); returns (alpha over the padded box, box slices, params)."""
+def _normconv(num: np.ndarray, den: np.ndarray, sigma: float) -> tuple[np.ndarray, np.ndarray]:
+    """Normalised convolution: ``blur(num) / blur(den)`` (``num`` premultiplied by ``den``) + ``blur(den)``."""
     import cv2
 
+    bd = cv2.GaussianBlur(den, (0, 0), sigma, borderType=cv2.BORDER_CONSTANT)
+    bn = cv2.GaussianBlur(num, (0, 0), sigma, borderType=cv2.BORDER_CONSTANT)
+    return bn / np.maximum(bd, 1e-6)[..., None], bd
+
+
+def _blend(base: np.ndarray, obj: np.ndarray, mask: np.ndarray, y: int, x: int, road: np.ndarray,
+           rng: np.random.Generator, cfg: PasteConfig) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
+    """Composite ``obj`` (hard ``mask``) at top-left (y, x) with premultiplied alpha; returns (alpha over the padded
+    box, box, params). Only object pixels (``hard > 0``) ever contribute colour: the COCO bbox background and the
+    padding have zero weight in the defocus blur, and each halo pixel takes the colour of its nearest object pixel,
+    so every halo pixel is a convex mix of the road and the adjacent object-edge colour."""
+    import cv2
+
+    sig = float(rng.uniform(*cfg.feather_sigma))
+    beta = float(rng.uniform(*cfg.color_beta))
+    dsig = float(rng.uniform(*cfg.defocus_sigma))
+    nz = float(rng.uniform(*cfg.noise_dn))
+    s_edge = math.hypot(sig, dsig)
     h, w = mask.shape
-    pad = 3
+    pad = int(math.ceil(3.0 * s_edge)) + 1
     H, W = base.shape[:2]
     y0, x0, y1, x1 = max(0, y - pad), max(0, x - pad), min(H, y + h + pad), min(W, x + w + pad)
     hard = np.zeros((y1 - y0, x1 - x0), np.float32)
     hard[y - y0:y - y0 + h, x - x0:x - x0 + w] = mask
     o = np.zeros((y1 - y0, x1 - x0, 3), np.float32)
     o[y - y0:y - y0 + h, x - x0:x - x0 + w] = obj
-    sig = float(rng.uniform(*cfg.feather_sigma))
-    alpha = np.clip(cv2.GaussianBlur(hard, (0, 0), sig), 0.0, 1.0)
-    alpha = np.where(hard > 0, np.maximum(alpha, 0.5), alpha)  # GT pixels stay >= 50 % object
-    alpha = np.where(alpha < HALO_MIN_ALPHA, 0.0, alpha).astype(np.float32)  # every changed pixel is GT or halo
+    inside = hard > 0
+    o[~inside] = 0.0  # COCO bbox background never enters the colour field
     bb = base[y0:y1, x0:x1].astype(np.float32)
-    ring = road[y0:y1, x0:x1] & (hard == 0)
-    beta = float(rng.uniform(*cfg.color_beta))
+    ring = road[y0:y1, x0:x1] & ~inside
     if ring.any():
-        mo = o[hard > 0].mean(axis=0)
-        o = o + beta * (bb[ring].mean(axis=0) - mo)
-    dsig = float(rng.uniform(*cfg.defocus_sigma))
-    if dsig > 0.05:
-        o = cv2.GaussianBlur(o, (0, 0), dsig)
-    nz = float(rng.uniform(*cfg.noise_dn))
-    o = o + rng.normal(0.0, nz, o.shape).astype(np.float32)
-    out = alpha[..., None] * o + (1.0 - alpha[..., None]) * bb
+        o[inside] += beta * (bb[ring].mean(axis=0) - o[inside].mean(axis=0))
+    if dsig > 0.05:  # defocus inside the object, renormalised by the object's own support
+        o_d, _ = _normconv(o * hard[..., None], hard, dsig)
+        o = np.where(inside[..., None], o_d, 0.0).astype(np.float32)
+    # object colour extended into the halo from the nearest object pixel (never the bbox background / padding)
+    from scipy import ndimage
+
+    _, (iy, ix) = ndimage.distance_transform_edt(~inside, return_indices=True)
+    col = o[iy, ix].astype(np.float32)
+    alpha = np.clip(cv2.GaussianBlur(hard, (0, 0), s_edge, borderType=cv2.BORDER_CONSTANT), 0.0, 1.0)
+    alpha = np.where(inside, np.maximum(alpha, 0.5), alpha)  # GT pixels stay >= 50 % object
+    alpha = np.where(alpha < HALO_MIN_ALPHA, 0.0, alpha).astype(np.float32)  # every changed pixel is GT or halo
+    col = col + rng.normal(0.0, nz, col.shape).astype(np.float32) if nz > 0 else col
+    col = np.clip(col, 0.0, 255.0)
+    out = alpha[..., None] * col + (1.0 - alpha[..., None]) * bb
     base[y0:y1, x0:x1] = np.clip(np.rint(out), 0, 255).astype(np.uint8)
     return alpha, np.array([y0, x0, y1, x1]), {"feather_sigma": sig, "color_beta": beta, "defocus_sigma": dsig,
-                                               "noise_dn": nz}
+                                               "noise_dn": nz, "edge_sigma": s_edge}
 
 
 class TrainPasteSampler:
@@ -151,6 +216,10 @@ class TrainPasteSampler:
         self.role, self.seed, self.cfg = role, int(seed), cfg or PasteConfig()
         self.frames = list(sp["cityscapes"][role]["items"])
         self.coco_ids = list(sp["coco_ood_train2017"][role]["ids"])
+        self.cities = frozenset(sp["cityscapes"][role]["cities"])
+        self.coco_set = frozenset(str(i) for i in self.coco_ids)
+        if any(f.get("city") not in self.cities for f in self.frames):
+            raise ValueError(f"{role}: frame outside the role's cities")
         if not self.frames or not self.coco_ids:
             raise ValueError(f"empty {role} pool")
         p = np.asarray(self.cfg.bin_probs, np.float64)
@@ -166,8 +235,8 @@ class TrainPasteSampler:
         D = ds()
         rng = np.random.default_rng([self.seed, int(epoch), int(index)])
         it = self.frames[index % len(self.frames)]
-        rgb = np.array(Image.open(_check_train_path(WS / it["image"])).convert("RGB"))
-        lab = np.array(Image.open(_check_train_path(WS / it["label"])))
+        rgb = np.array(Image.open(_check_train_path(WS / it["image"], self.cities)).convert("RGB"))
+        lab = np.array(Image.open(_check_train_path(WS / it["label"], self.cities)))
         road = lab == ROAD_ID
         free = road.copy()
         target = np.zeros(lab.shape, np.uint8)
@@ -181,7 +250,7 @@ class TrainPasteSampler:
             placed = False
             for _t in range(self.cfg.max_tries):
                 cid = self.coco_ids[int(rng.integers(len(self.coco_ids)))]
-                src = load_coco_object(cid)
+                src = load_coco_object(cid, self.coco_set)
                 if src is None:
                     continue
                 sc = D.scale_object(src[0], src[1], int(src[1].sum()), target_area, lo, hi)
@@ -240,7 +309,78 @@ def _self_test() -> int:
         _check_train_path(WS / "data/Cityscapes/leftImg8bit/val/frankfurt/x.png")
     except PermissionError:
         c["refuse_non_train_path"] = True
+    import tempfile
+
+    c["ood_seg_tree_pinned"] = verify_ood_seg_tree()["ood_seg_n_files"] == OOD_SEG_N_FILES
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as td:
+        (Path(td) / "000000000009.png").write_bytes(b"x")
+        try:
+            verify_ood_seg_tree(Path(td))
+            c["ood_seg_tree_other_refused"] = False
+        except ValueError:
+            c["ood_seg_tree_other_refused"] = True
     s = TrainPasteSampler("train_fit", seed=7, splits=sp)
+    # audit #74 corr. 6: role-restricted guard (TRAIN-CAL cities / donors and the other role refused)
+    cal_id = sp["coco_ood_train2017"]["train_cal"]["ids"][0]
+    val_id = sp["coco_ood_train2017"]["train_val"]["ids"][0]
+    refused = 0
+    for bad in (WS / "data/Cityscapes/leftImg8bit/train/cologne/cologne_000000_000019_leftImg8bit.png",
+                WS / "data/Cityscapes/gtFine/train/tubingen/tubingen_000000_000019_gtFine_labelIds.png",
+                WS / f"data/Cityscapes/leftImg8bit/train/{sorted(val_c)[0]}/{sorted(val_c)[0]}_0_leftImg8bit.png",
+                COCO_MASKS / f"{cal_id}.png", COCO_IMAGES / f"{cal_id}.jpg", COCO_IMAGES / f"{val_id}.jpg",
+                COCO_IMAGES / "sub" / f"{s.coco_ids[0]}.jpg"):
+        try:
+            _check_train_path(bad, s.cities, s.coco_set)
+        except PermissionError:
+            refused += 1
+    ok_paths = 0
+    for good in (WS / s.frames[0]["image"], WS / s.frames[0]["label"]):
+        ok_paths += _check_train_path(good, s.cities, s.coco_set) == good
+    ok_paths += _check_train_path(COCO_IMAGES / f"{s.coco_ids[0]}.jpg", s.cities, s.coco_set) is not None
+    c["role_guard_refuses_cal_and_other_role"] = refused == 7 and ok_paths == 3
+    # audit #74 corr. 1: premultiplied alpha, constant case (road 128, object 200 inside a black COCO bbox background)
+    const_ok, n_halo_const = True, 0
+    for k, prm in enumerate(((0.4, 0.0), (1.2, 0.0), (0.8, 0.8), (1.2, 0.8))):
+        cf = PasteConfig(feather_sigma=(prm[0], prm[0]), defocus_sigma=(prm[1], prm[1]), color_beta=(0.0, 0.0),
+                         noise_dn=(0.0, 0.0))
+        yy, xx = np.mgrid[:21, :25]
+        msk = ((yy - 10) ** 2 / 81.0 + (xx - 12) ** 2 / 121.0) <= 1.0
+        ob = np.zeros((21, 25, 3), np.uint8)
+        ob[msk] = 200
+        base = np.full((64, 64, 3), 128, np.uint8)
+        al, box, _ = _blend(base, ob, msk, 20, 18, np.ones((64, 64), bool), np.random.default_rng(k), cf)
+        hard = np.zeros((64, 64), bool)
+        hard[20:41, 18:43] = msk
+        y0, x0, y1, x1 = (int(v) for v in box)
+        hal = np.zeros((64, 64), bool)
+        hal[y0:y1, x0:x1] = al > 0
+        hal &= ~hard
+        n_halo_const += int(hal.sum())
+        v = base[hal]
+        const_ok &= bool(hal.any()) and int(v.min()) >= 128 and int(v.max()) <= 200
+        const_ok &= bool((base[hard] >= 164).all()) and bool((base[~hard & ~hal] == 128).all())
+    c["halo_between_road_and_object_constant_case"] = const_ok
+    # real train_fit frames: halo pixel (IGNORE) vs [road colour, colour of the nearest GT pixel] +- 6 DN, <= 1 %
+    from PIL import Image
+
+    n_h = n_out = 0
+    for idx in range(15):
+        rgb, tgt, _ev, meta = s.sample(0, idx)
+        if not (tgt == 1).any():
+            continue
+        it = s.frames[idx]
+        base = np.array(Image.open(WS / it["image"]).convert("RGB")).astype(np.int16)
+        hal = tgt == IGNORE
+        _, (iy, ix) = ndimage.distance_transform_edt(tgt != 1, return_indices=True)
+        edge = rgb[iy, ix].astype(np.int16)
+        lo_c = np.minimum(base, edge) - 6
+        hi_c = np.maximum(base, edge) + 6
+        r = rgb.astype(np.int16)
+        out = ((r < lo_c) | (r > hi_c)).any(axis=2) & hal
+        n_h += int(hal.sum())
+        n_out += int(out.sum())
+    frac_out = n_out / max(n_h, 1)
+    c["real_frames_halo_out_of_interval_le_1pct"] = n_h > 1000 and frac_out <= 0.01
     a = s.sample(0, 3)
     b = s.sample(0, 3)
     c["deterministic"] = all(np.array_equal(x, y) for x, y in zip(a[:3], b[:3])) and a[3] == b[3]
@@ -272,7 +412,8 @@ def _self_test() -> int:
     c["image_unchanged_outside_obstacle_and_halo"] = outside_ok
     good = all(c.values())
     print(json.dumps({"train_paste_self_test": "PASS" if good else "FAIL", "n_checks": len(c), "n_placed": n_placed,
-                      "bins_seen": bins_seen, **c}, indent=2))
+                      "bins_seen": bins_seen, "halo_px_constant_case": n_halo_const, "real_halo_px": n_h,
+                      "real_halo_out_of_interval": n_out, "real_halo_out_frac": round(frac_out, 5), **c}, indent=2))
     return 0 if good else 1
 
 

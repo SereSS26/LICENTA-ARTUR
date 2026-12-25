@@ -361,9 +361,9 @@ def block_bootstrap_ci(res: Any, stat: str, *, n_boot: int = N_BOOT, seed: int =
 
 def cmd_fisher(args: argparse.Namespace) -> int:
     import smiyc_wrapper as sw
-    from eval_uem_dd import load_label
     from roadobs.cache_io import load_cache_meta, npz_sha_verified_count, read_cached_frame
     from roadobs.governance import require_registered, tier_of
+    from roadobs.manifest_io import iter_entries_items, load_label_verified, read_manifest_verified
 
     split = args.split
     if split not in SPLITS:
@@ -376,8 +376,9 @@ def cmd_fisher(args: argparse.Namespace) -> int:
     gov = require_registered(split, cfg)  # CONFIRM -> committed registry entry with this exact hash, else refuse
     print(f"[diag_v2_01] governance: {gov}", flush=True)
     man_p = WS / man_rel
-    raw = json.loads(man_p.read_text(encoding="utf-8"))
-    entries = sw.load_manifest(man_p)
+    # audit #74 corr. 4: ONE read; SHA of the parsed bytes == the registered config's manifest_sha256; entries
+    # (seq_id = bootstrap blocks) built from the same bytes
+    raw, entries, man_sha = read_manifest_verified(man_p, cfg["manifest_sha256"])
     caches = {}
     for name, pin in (("uem", cfg["uem_cache"]), ("flowclas", cfg["flowclas_cache"])):
         d = WS / pin["dir"]
@@ -392,15 +393,12 @@ def cmd_fisher(args: argparse.Namespace) -> int:
     evs = {"E05": mk(), "uem": mk(), "flowclas": mk()}
     n_fb, t_fuse = 0, []
     sat = {"pos": 0, "neg": 0, "n_pos": 0, "n_neg": 0, "pos_any_expert": 0}
-    for e, item in zip(entries, raw["items"]):
+    for e, item in iter_entries_items(raw, entries):  # strict zip + image_id check (audit #74 corr. 4)
         fu = read_cached_frame(caches["uem"][0], caches["uem"][1][e.image_id])
         ff = read_cached_frame(caches["flowclas"][0], caches["flowclas"][1][e.image_id])
         if fu["llr"].shape != ff[args.flowclas_key].shape:
             raise SystemExit(f"{e.image_id}: shape {fu['llr'].shape} vs {ff[args.flowclas_key].shape}")
-        lbl_p = WS / item["label"]
-        if "label_sha256" in item and sha256_file(lbl_p) != item["label_sha256"]:
-            raise SystemExit(f"label sha mismatch {e.image_id}")
-        lbl = load_label(lbl_p, raw.get("label_remap", {}))
+        lbl = load_label_verified(item, raw.get("label_remap", {}), WS)  # one read, label_sha256 mandatory
         t0 = time.perf_counter()
         ref, fb = road_reference(fu["sem_argmax"])
         n_fb += int(fb)

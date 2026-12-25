@@ -198,7 +198,6 @@ def _worker(args: argparse.Namespace) -> int:
 
     import smiyc_wrapper as sw
     from diag_v2_01 import D0_PARENT, D0_PARENT_SHA256, SMALL_BINS, fisher_score, road_reference, sha256_file
-    from eval_uem_dd import load_label
     from roadobs.cache_io import load_cache_meta, npz_sha_verified_count, read_cached_frame
     from roadobs.governance import require_registered
     from roadobs.inference.uem_dd import read_image_rgb
@@ -210,7 +209,10 @@ def _worker(args: argparse.Namespace) -> int:
     gov = require_registered(SPLIT, cfg)
     git_sha, git_dirty = git_state(WS)
     man_p = WS / "manifests/laf_train_g2_stride5_229.json"
-    raw = json.loads(man_p.read_text(encoding="utf-8"))
+    # audit #74 corr. 4: ONE read, SHA of the parsed bytes == the registered config's manifest_sha256
+    from roadobs.manifest_io import load_label_verified, read_manifest_verified
+
+    raw, _entries, _man_sha = read_manifest_verified(man_p, cfg["manifest_sha256"])
     items = raw["items"][: args.limit] if args.limit else raw["items"]
     if sha256_file(WS / D0_PARENT) != D0_PARENT_SHA256:
         raise SystemExit("D0 parent sha mismatch")
@@ -245,11 +247,11 @@ def _worker(args: argparse.Namespace) -> int:
     t_start = time.time()
     for idx, it in enumerate(items, 1):
         iid = it["image_id"]
-        ip, lp = WS / it["image"], WS / it["label"]
-        if sha256_file(ip) != it["sha256"] or sha256_file(lp) != it["label_sha256"]:
+        ip = WS / it["image"]
+        if sha256_file(ip) != it["sha256"]:
             raise RuntimeError(f"SHA-256 mismatch on {iid}")
         img = read_image_rgb(ip)
-        lbl = load_label(lp, raw.get("label_remap", {}))
+        lbl = load_label_verified(it, raw.get("label_remap", {}), WS)  # decoded from the SHA-verified bytes
         h, w = lbl.shape
         fu = read_cached_frame(caches["uem_cache"][0], caches["uem_cache"][1][iid])
         ff = read_cached_frame(caches["flowclas_cache"][0], caches["flowclas_cache"][1][iid])
