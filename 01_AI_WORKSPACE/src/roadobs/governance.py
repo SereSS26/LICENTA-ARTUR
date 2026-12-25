@@ -239,9 +239,13 @@ def check_manifest_identity(manifest_path: str | Path, split: str | None = None,
     by_split: dict[str, str] = {}
     for r in reg:
         try:
-            by_split[str(json.loads((ws / r).read_text(encoding="utf-8")).get("split"))] = r
+            doc = json.loads((ws / r).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        # only manifests (dict with 'items') own a split; DEC-010's train_cal_v1_slot_pins.json also carries
+        # "split": "TRAIN-CAL-v1" and must not take it over from the frozen TRAIN-CAL manifest
+        if isinstance(doc, dict) and isinstance(doc.get("items"), list):
+            by_split[str(doc.get("split"))] = r
     registered = rel in reg
     if rel.startswith(f"{REGISTERED_MANIFEST_DIR}/") and not registered:
         raise GovernanceError(f"{rel}: manifest under manifests/ is not in {HASHES_REL} (unregistered identity)")
@@ -401,12 +405,20 @@ def _self_test() -> int:
         if not (WS / rel).is_file() or not isinstance(json.loads((WS / rel).read_text(encoding="utf-8")).get("items"),
                                                       list):
             continue  # local_archives / third_party_pins: registered, but not evaluation manifests
+        if rel.startswith("results/") and (WS / "manifests" / Path(rel).name).is_file():
+            # DEC-010: the frozen copy in manifests/ owns TRAIN-CAL-v1, the results/v2 copy is now a spoofed identity
+            try:
+                check_manifest_identity(rel)
+                ok[f"identity_unfrozen_copy_refused:{rel}"] = False
+            except GovernanceError as e:
+                ok[f"identity_unfrozen_copy_refused:{rel}"] = "spoofed identity" in str(e)
+            continue
         try:
             idn = check_manifest_identity(rel)
-            ok[f"identity_ok:{Path(rel).name}"] = idn["manifest_registered"] == rel.startswith("manifests/")
+            ok[f"identity_ok:{rel}"] = idn["manifest_registered"] == rel.startswith("manifests/")
         except GovernanceError as e:
             print(f"identity FAIL {rel}: {e}")
-            ok[f"identity_ok:{Path(rel).name}"] = False
+            ok[f"identity_ok:{rel}"] = False
     with tempfile.TemporaryDirectory() as td:
         tw = Path(td)
         (tw / "manifests").mkdir()
@@ -457,8 +469,24 @@ def _self_test() -> int:
         ok["id_explore_tmp_ok"] = not check_manifest_identity(man("tmp/m6.json", "X-explore", "data/ok/a.png"),
                                                               ws=tw)["manifest_registered"]
         ok["id_tmp_confirm_frame_refused"] = refused_id(man("tmp/m7.json", "X-explore", "data/ok/l.png", "zz"))
+        # DEC-010 regression: a registered non-manifest json (slot pins, no 'items') carrying the same split, sorted
+        # after the manifest, must not take the split over; a spoofing manifest is still refused
+        pins_rel = "manifests/dev_slot_pins.json"
+        (tw / pins_rel).write_text(json.dumps({"split": "DEV-synth-v1", "slots": {}}))
+        rec = json.loads((tw / HASHES_REL).read_text())
+        rec["roots"]["manifests"]["files"][pins_rel] = hashlib.sha256((tw / pins_rel).read_bytes()).hexdigest()
+        (tw / HASHES_REL).write_text(json.dumps(rec))
+        ok["id_pins_doc_does_not_own_split"] = check_manifest_identity(reg_rel, "DEV-synth-v1", tw)["manifest_registered"]
+        ok["id_spoofed_split_refused_with_pins_doc"] = refused_id("tmp/m4.json")
         (tw / reg_rel).write_text(json.dumps({"split": "DEV-synth-v1", "items": []}) + " ")
         ok["id_modified_refused"] = refused_id(reg_rel)
+    # real workspace, read-only: the DEC-010 frozen TRAIN-CAL manifest owns its split (EXPLORE, registered)
+    try:
+        r = check_manifest_identity("manifests/train_cal_v1.manifest.json", "TRAIN-CAL-v1")
+        ok["real_traincal_manifest_identity_ok"] = r["manifest_registered"] and r["manifest_tier"] == "EXPLORE"
+    except GovernanceError as exc:
+        print(f"[governance] TRAIN-CAL identity refused: {exc}")
+        ok["real_traincal_manifest_identity_ok"] = False
     # audit #62 corr. 1: renamed / copied CONFIRM manifests are refused on the REAL workspace, whatever they are called
     ok["sos_dotted_dir_final"] = all(is_final_text(t) for t in ("S.O.S./0/frame.png", "data/s.o.s/0/x.png",
                                                                 "S0O0S/a.png", "x/S.O.S.0/y.png"))

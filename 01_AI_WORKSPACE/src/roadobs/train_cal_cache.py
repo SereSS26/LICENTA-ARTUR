@@ -126,8 +126,9 @@ def _verify_hashes_module() -> Any:
 def check_freeze_registered(workspace: Path) -> str:
     """Audit #68 corr. 1 (P2): a TRAIN-CAL freeze counts only if it went through a decision + ``verify_hashes
     generate``: ``verify_hashes.verify(workspace)`` passes (eval/ + manifests/ == immutable_hashes.json), the record
-    lists the three files with their pinned SHA-256, and its ``decision`` is a ``DEC-NNN`` heading present in
-    ``coord/DECISIONS.md``. Returns the decision id."""
+    lists the three files with their pinned SHA-256, and its ``decision`` is a ``DEC-NNN`` heading present exactly once
+    in ``coord/DECISIONS.md`` whose section states the full registered SHA-256 of all three files (audit #69 corr. 1:
+    an older DEC such as DEC-007 is refused). Returns the decision id."""
     import re
 
     vh = _verify_hashes_module()
@@ -150,8 +151,20 @@ def check_freeze_registered(workspace: Path) -> str:
         raise CachePolicyError(f"{vh.HASHES_RELPATH} decision {dec!r} is not a DEC-NNN id")
     decisions = workspace / "coord" / "DECISIONS.md"
     text = decisions.read_text(encoding="utf-8") if decisions.exists() else ""
-    if not re.search(rf"^## {re.escape(dec)} ", text, flags=re.M):
+    heads = list(re.finditer(rf"^## {re.escape(dec)} ", text, flags=re.M))
+    if not heads:
         raise CachePolicyError(f"{dec} (immutable_hashes decision) has no heading in coord/DECISIONS.md")
+    if len(heads) > 1:
+        raise CachePolicyError(f"{dec} has {len(heads)} headings in coord/DECISIONS.md (a DEC id must be unique)")
+    # audit #69 corr. 1 (P2): the DEC section (its heading up to the next '## ' heading) must state the full
+    # registered SHA-256 of the three frozen files, so re-using an older DEC (e.g. DEC-007) is not a freeze
+    nxt = re.compile(r"^## ", flags=re.M).search(text, heads[0].end())
+    section = text[heads[0].start():nxt.start() if nxt else len(text)]
+    missing = [n for n in want if not re.search(rf"(?<![0-9a-fA-F]){files[f'manifests/{n}']}(?![0-9a-fA-F])",
+                                                section)]
+    if missing:
+        raise CachePolicyError(f"{dec} section in coord/DECISIONS.md does not state the full registered sha256 of "
+                               f"{missing}: a TRAIN-CAL freeze DEC must name the frozen files' hashes")
     return dec
 
 
@@ -305,11 +318,68 @@ def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = F
                 raise CachePolicyError(f"npz SHA-256 mismatch for {iid} in {tag}")
             n_hashed += 1
     report = {"tag": tag, "manifest": _rel(manifest_path), "manifest_frozen": frozen,
-              "verify_frames_requested": verify_frames_requested, "verify_frames": verify_frames,
+              "allow_unfrozen": bool(allow_unfrozen), "verify_frames_requested": verify_frames_requested, "verify_frames": verify_frames,
               "manifest_sha256": TRAIN_CAL_MANIFEST_SHA256, "cache_key": key, "git_sha": git_sha,
               "frames_jsonl_sha256": meta["frames_jsonl_sha256"], "n_frames": len(rec_ids),
               "npz_rehashed": n_hashed, "pinned": pin is not None, "ok": True}
     return meta, recs, manifest["items"], report
+
+
+def _sim_dec_text(w: Path, dec: str = "DEC-010", sha_len: int = 64) -> str:
+    """A /tmp DECISIONS.md section naming the sim workspace's three files with (the first ``sha_len`` hex of) their
+    SHA-256."""
+    lines = [f"## {dec} · sim · TRAIN-CAL v1 freeze"]
+    for name in (MANIFEST_NAME, SPLITS_NAME, PINS_NAME):
+        p = w / "manifests" / name
+        if p.exists():
+            lines.append(f"- `manifests/{name}`: `{sha256_file(p)[:sha_len]}`")
+    return "\n".join(lines) + "\n"
+
+
+def _sim_ws(w: Path, *, pins: dict[str, Any] | None = None, splits_bytes: bytes | None = None,
+            raw_text: str | None = None, regen: str | None | bool = "DEC-010", dec_text: str | bool = True,
+            freeze_files: bool = True) -> Path:
+    """Self-test only: a /tmp workspace = the real manifests/ *without* the three DEC-010 files (pre-freeze state),
+    eval/ symlinked read-only, then the three files copied in (``freeze_files``), the registry regenerated with
+    ``regen`` (False = files copied after a pre-freeze ``generate``) and coord/DECISIONS.md = ``dec_text`` (True = a
+    DEC-010 section with the three full SHA-256, False = no file). Never writes outside ``w``."""
+    import shutil
+
+    vh = _verify_hashes_module()
+    d = w / "manifests"
+    shutil.copytree(FROZEN_DIR, d, symlinks=True)
+    for name in (MANIFEST_NAME, SPLITS_NAME, PINS_NAME):
+        (d / name).unlink(missing_ok=True)
+    (w / "eval").symlink_to(WS / "eval")
+    (w / "coord").mkdir()
+    vh._write_json_atomic(w / vh.HASHES_RELPATH, vh.build_record(w, "DEC-007"))  # pre-freeze registry
+    if freeze_files:
+        shutil.copyfile(UNFROZEN_MANIFEST, d / MANIFEST_NAME)
+        if splits_bytes is None:
+            shutil.copyfile(UNFROZEN_SPLITS, d / SPLITS_NAME)
+        else:
+            (d / SPLITS_NAME).write_bytes(splits_bytes)
+        if raw_text is not None:
+            (d / PINS_NAME).write_text(raw_text, encoding="utf-8")
+        elif pins is not None:
+            (d / PINS_NAME).write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if regen is not False:
+        vh._write_json_atomic(w / vh.HASHES_RELPATH, vh.build_record(w, regen))
+    if dec_text is not False:
+        (w / "coord" / "DECISIONS.md").write_text(_sim_dec_text(w) if dec_text is True else dec_text,
+                                                  encoding="utf-8")
+    return w
+
+
+def _real_dec_section(dec: str) -> str:
+    """Read-only: the real ``## dec `` section of coord/DECISIONS.md (heading up to the next '## ')."""
+    import re
+
+    text = (WS / "coord" / "DECISIONS.md").read_text(encoding="utf-8")
+    m = re.search(rf"^## {re.escape(dec)} .*?(?=^## |\Z)", text, flags=re.M | re.S)
+    if m is None:
+        raise CachePolicyError(f"{dec} not found in coord/DECISIONS.md")
+    return m.group(0)
 
 
 def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
@@ -381,8 +451,21 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         edit_meta(d, git_sha=head, cache_key=k2, runner_code_sha256=det2["runner_code_sha256"])
         out["mut/regen_other_git_sha_refused"] = head != SLOT_PINS[tag]["git_sha"] and refused(root)
         saved = SLOT_PINS.pop(tag)
-        try:  # the same regenerated slot is self-consistent: only the committed pin catches it
-            out["mut/regen_passes_only_without_pin"] = not refused(root)
+        try:  # the same regenerated slot is self-consistent: only the pins catch it. Post-DEC-010 the frozen pin file
+            # in manifests/ still lists the slot, so dropping the code pin alone is refused (DEC-010 / audit #69) ...
+            try:
+                open_slot(tag, allow_unfrozen=True, cache_root=root)
+                out["mut/regen_without_code_pin_refused_by_frozen_pin_file"] = False
+            except CachePolicyError as exc:
+                out["mut/regen_without_code_pin_refused_by_frozen_pin_file"] = "!= committed SLOT_PINS" in str(exc)
+            # ... and it passes only in a /tmp workspace whose pin file also drops the slot (no pin anywhere)
+            w = _sim_ws(Path(td) / "w_nopin", pins=pins_document())
+            try:
+                open_slot(tag, allow_unfrozen=True, cache_root=root, _sim_workspace=w)
+                out["mut/regen_passes_only_without_any_pin"] = True
+            except CachePolicyError as exc:
+                print(f"[train_cal_cache] unexpected refusal: {exc}")
+                out["mut/regen_passes_only_without_any_pin"] = False
             try:
                 open_slot(tag, allow_unfrozen=False, cache_root=root)
                 out["mut/unpinned_refused_without_allow_unfrozen"] = False
@@ -435,28 +518,9 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
     with tempfile.TemporaryDirectory(prefix="tcc_frz_", dir="/tmp") as td:
         n = [0]
 
-        def sim_ws(pins: dict[str, Any] | None = None, splits_bytes: bytes | None = None, raw_text: str | None = None,
-                   regen: str | None | bool = "DEC-010", dec_heading: bool = True) -> Path:
+        def sim_ws(pins: dict[str, Any] | None = None, **kw: Any) -> Path:
             n[0] += 1
-            w = Path(td) / f"w{n[0]}"
-            shutil.copytree(FROZEN_DIR, w / "manifests", symlinks=True)  # includes the real immutable_hashes.json
-            (w / "eval").symlink_to(WS / "eval")
-            (w / "coord").mkdir()
-            if dec_heading:
-                (w / "coord" / "DECISIONS.md").write_text("## DEC-010 · sim · TRAIN-CAL v1 freeze\n", encoding="utf-8")
-            d = w / "manifests"
-            shutil.copyfile(UNFROZEN_MANIFEST, d / MANIFEST_NAME)
-            if splits_bytes is None:
-                shutil.copyfile(UNFROZEN_SPLITS, d / SPLITS_NAME)
-            else:
-                (d / SPLITS_NAME).write_bytes(splits_bytes)
-            if raw_text is not None:
-                (d / PINS_NAME).write_text(raw_text, encoding="utf-8")
-            elif pins is not None:
-                (d / PINS_NAME).write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            if regen is not False:  # False = files copied without `verify_hashes generate`
-                vh._write_json_atomic(w / vh.HASHES_RELPATH, vh.build_record(w, regen))
-            return w
+            return _sim_ws(Path(td) / f"w{n[0]}", pins=pins, **kw)
 
         def refused(w: Path, expect: str, **kw: Any) -> bool:
             try:
@@ -483,6 +547,9 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         _, _, _, rep = open_slot(tag, _sim_workspace=good, verify_frames=False)  # verify_frames forced True
         out["frozen/control_passes_reported_simulated"] = rep["manifest_frozen"] == "simulated" and rep["ok"]
         out["frozen/simulated_is_never_true"] = rep["manifest_frozen"] is not True
+        _, _, _, rep_u = open_slot(tag, _sim_workspace=good, allow_unfrozen=True)  # audit #69 P3: reported
+        out["frozen/report_allow_unfrozen_field"] = (rep["allow_unfrozen"] is False and rep_u["allow_unfrozen"] is True
+                                                     and rep_u["npz_rehashed"] == 0)
         out["frozen/verify_frames_forced_295"] = (rep["verify_frames"] is True and rep["verify_frames_requested"]
                                                  is False and rep["npz_rehashed"] == N_FRAMES)
         out["frozen/reformatted_equal_json_passes"] = passes(sim_ws(raw_text=json.dumps(canon)))
@@ -490,8 +557,26 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         out["registry/files_copied_without_regen_refused"] = refused(sim_ws(canon, regen=False),
                                                                      "verify_hashes.verify() fails")
         out["registry/regen_without_decision_refused"] = refused(sim_ws(canon, regen=None), "is not a DEC-NNN id")
-        out["registry/decision_not_in_decisions_md_refused"] = refused(sim_ws(canon, dec_heading=False),
+        out["registry/decision_not_in_decisions_md_refused"] = refused(sim_ws(canon, dec_text=False),
                                                                        "has no heading in coord/DECISIONS.md")
+        # audit #69 corr. 1 (P2): the DEC section must state the three full registered SHA-256
+        sha_msg = "does not state the full registered sha256"
+        out["registry/dec_section_without_shas_refused"] = refused(
+            sim_ws(canon, dec_text="## DEC-010 · sim · TRAIN-CAL v1 freeze (no hashes)\n"), sha_msg)
+        w = sim_ws(canon)
+        (w / "coord" / "DECISIONS.md").write_text(_sim_dec_text(w, sha_len=12), encoding="utf-8")
+        out["registry/dec_section_truncated_shas_refused"] = refused(w, sha_msg)
+        # `generate --force --decision DEC-007` + the real DEC-007 section (no TRAIN-CAL hashes) + a DEC-010 section
+        # that does name them: an older DEC is refused, the hashes must be in *its* section
+        w = sim_ws(canon, regen="DEC-007", dec_text=False)
+        (w / "coord" / "DECISIONS.md").write_text(_real_dec_section("DEC-007") + _sim_dec_text(w), encoding="utf-8")
+        out["registry/old_dec007_reused_refused"] = refused(w, sha_msg)
+        w = sim_ws(canon, dec_text=False)
+        (w / "coord" / "DECISIONS.md").write_text(_sim_dec_text(w) + _sim_dec_text(w), encoding="utf-8")
+        out["registry/duplicate_dec_heading_refused"] = refused(w, "a DEC id must be unique")
+        out["registry/unfrozen_sim_refused_by_default"] = refused(sim_ws(canon, freeze_files=False),
+                                                                  "not frozen in manifests/ yet")
+        out["real/freeze_registered_dec010"] = check_freeze_registered(WS) == "DEC-010"
         w = sim_ws(canon)
         with (w / "manifests" / "dev_synth_v1.json").open("ab") as f:  # any manifests/ edit after the freeze
             f.write(b"\n")
@@ -589,12 +674,13 @@ def _self_test() -> int:
         ok["unpinned_slot_refused"] = False
     except CachePolicyError:
         ok["unpinned_slot_refused"] = True
-    if not FROZEN_MANIFEST.exists():
-        try:
-            locate_manifest()
-            ok["unfrozen_refused_by_default"] = False
-        except CachePolicyError:
-            ok["unfrozen_refused_by_default"] = True
+    # post-DEC-010 the real manifests/ is the frozen path (the pre-freeze default refusal is simulated in
+    # registry/unfrozen_sim_refused_by_default)
+    try:
+        ok["real_locate_manifest_frozen_true"] = locate_manifest() == (FROZEN_MANIFEST, True)
+    except CachePolicyError as exc:
+        print(f"[train_cal_cache] real manifests/ not frozen: {exc}")
+        ok["real_locate_manifest_frozen_true"] = False
     ok.update(_mutation_checks())
     ok.update(_frozen_sim_checks())
     good = all(ok.values())
