@@ -2,7 +2,7 @@
   "schema": "roadobs.tiny_rgb_ra60_versions/v1",
   "amd": "AMD-V2-S2-TINY-01",
   "max_versions": 3,
-  "note": "Prospective registry of Tiny RGB / E28 versions evaluated on RA-classic-60 (EXPLORE real-obstacle kill-gate, max 3 total across the campaign, committed BEFORE running; every version must first pass AMD-V2-S2-TINY-01 §(c) N1 null control).",
+  "note": "Prospective registry of Tiny RGB / E28 versions evaluated on RA-classic-60 (EXPLORE real-obstacle kill-gate, max 3 total across the campaign, committed BEFORE running; every version must first pass AMD-V2-S2-TINY-01 \u00a7(c) N1 null control).",
   "versions": [
     {
       "version": 1,
@@ -17,7 +17,33 @@
       "null_control_json": "results/v2/tiny_rgb/V2-06-tiny-detector-pilot1-null-control-8330b78-20261225T165219Z.json",
       "null_control_verdict": "PASS",
       "n1_hit_rate": 0.0034129692832764505,
-      "coco_hit_rate": 0.943327239488117
+      "coco_hit_rate": 0.943327239488117,
+      "failed_attempts": [
+        {
+          "forge_run_id": "20ijj89v",
+          "reason": "TypeError in fisher_score (E05 reference) before any metric was computed; fixed in 33b2187; re-run 0c1qg6be with the identical checkpoint (same version)",
+          "noted_by": "claude-iter077"
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "registered_utc": "2026-12-25T21:05:00Z",
+      "registered_by": "claude-iter077",
+      "task_id": "V2-06-tiny-detector-pilot2-ra60-v2",
+      "description": "TinyRGBDetector pilot2 (c9312e3: cs_obj_prob 0.5, n1_neg_prob 0.25, joint_domain_rand; 8000 steps; Forge o7sdmj78) on real RA-classic-60 obstacles. Gate pre-registered in b3f2664: N1 PASS and N3 codec-fingerprint PASS (gate_ra60).",
+      "ckpt_path": "checkpoints/v2_tiny_rgb/V2-06-tiny-detector-pilot2-domainrand-c9312e3-20261225T174959Z.pt",
+      "ckpt_sha256": "eae8c216af656840c2df3a54d8de3de9331005beb94e047d7700f6478dd48a06",
+      "config_sha256": "cfe6273bf86050ae0741a095409622c1dafef18335a740c985d423c219e9a839",
+      "null_control_forge_run": "yboa7ehh",
+      "null_control_json": "results/v2/tiny_rgb/V2-06-tiny-detector-pilot2-null-control-n3-b3f2664-20261225T205906Z.json",
+      "null_control_json_sha256": "23e6c7d75d971b55755c1883f97ad74a9ffc8a0230273703c344fda8ecc7a507",
+      "null_control_verdict": "PASS",
+      "gate_ra60": "PASS",
+      "n1_hit_rate": 0.07337883959044368,
+      "n3_hit_rate": 0.07167235494880546,
+      "coco_hit_rate": 0.8812,
+      "n2_hit_rate_in_generator": 0.5721
     }
   ]
 }

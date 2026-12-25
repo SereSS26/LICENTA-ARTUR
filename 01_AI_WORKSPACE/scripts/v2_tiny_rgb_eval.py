@@ -106,8 +106,19 @@ def config_sha256(cfg: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def verify_null_control_pass(null_json: Path, expected_ckpt_sha: str) -> dict[str, Any]:
-    """AMD-V2-S2-TINY-01 §(c): RA-60 requires a verified PASS null-control JSON for the exact checkpoint."""
+def requires_n3(train_cfg: dict[str, Any] | None) -> bool:
+    """N3 is mandatory when the training generator contains N1 negatives or Cityscapes positives (N1/N2 in-generator)."""
+    tc = train_cfg or {}
+    return float(tc.get("n1_neg_prob", 0.0) or 0.0) > 0.0 or float(tc.get("cs_obj_prob", 0.0) or 0.0) > 0.0
+
+
+def verify_null_control_pass(null_json: Path, expected_ckpt_sha: str, *, require_n3: bool = False) -> dict[str, Any]:
+    """AMD-V2-S2-TINY-01 §(c): RA-60 requires a verified PASS null-control JSON for the exact checkpoint.
+
+    Iter #77 (Claude, b3f2664 pre-registration): if the JSON carries an N3 codec-fingerprint verdict or a
+    ``gate_ra60`` field, both must be PASS; for checkpoints trained with N1 negatives / CS positives
+    (``require_n3``) the N3 verdict is mandatory.
+    """
     from roadobs.cache_io import read_regular_bytes
 
     data = read_regular_bytes(null_json, "null_control_json")
@@ -124,7 +135,22 @@ def verify_null_control_pass(null_json: Path, expected_ckpt_sha: str) -> dict[st
             or not math.isfinite(n1) or not math.isfinite(coco) or coco <= 0.0
             or n1 > 0.10 or n1 > 0.25 * coco):
         raise ValueError(f"AMD-V2-S2-TINY-01 §(c): checkpoint failed N1 anti-shortcut gate ({v}); RA-60 REFUSED")
+    v3 = doc.get("verdict_n3")
+    gate = doc.get("gate_ra60")
+    if v3 is not None:
+        n3 = float(v3.get("n1_hit_rate", float("nan")))   # shortcut_verdict's generic key (N3 hit rate here)
+        if (v3.get("control") != "n3" or v3.get("verdict") != "PASS" or v3.get("is_shortcut") is not False
+                or not math.isfinite(n3) or n3 > 0.10 or n3 > 0.25 * coco):
+            raise ValueError(f"N3 codec-fingerprint gate failed ({v3}); RA-60 REFUSED")
+    if gate is not None and gate != "PASS":
+        raise ValueError(f"null-control gate_ra60={gate!r}; RA-60 REFUSED")
+    if require_n3 and (v3 is None or gate != "PASS"):
+        raise ValueError("N3 null control is mandatory for checkpoints trained with N1 negatives / CS positives "
+                         "(N1/N2 are in-generator); run v2_tiny_rgb_null_control.py --with-n3; RA-60 REFUSED")
     return {
+        "n3_hit_rate": float(v3["n1_hit_rate"]) if v3 is not None else None,
+        "gate_ra60": gate,
+        "require_n3": bool(require_n3),
         "json": str(null_json.relative_to(WS)) if null_json.is_relative_to(WS) else str(null_json),
         "sha256": jsha,
         "forge_run_id": doc.get("forge_run_id"),
@@ -320,16 +346,17 @@ def evaluate(split: str, ckpt_path: Path, *, task_id: str, agent: str, mode: str
     ev_cfg = canonical_eval_config(split, ckpt_sha, man_sha, amp_bf16=amp_bf16)
     ev_cfg_sha = config_sha256(ev_cfg)
 
+    sd = torch.load(io.BytesIO(ckpt_bytes), map_location="cpu", weights_only=False)
     null_info: dict[str, Any] | None = None
     ra60_reg: dict[str, Any] | None = None
     if split == "RA-classic-60":
         if null_control_json is None:
             raise ValueError("AMD-V2-S2-TINY-01 §(c): --null-control-json is MANDATORY for RA-classic-60")
-        null_info = verify_null_control_pass(null_control_json, ckpt_sha)
+        null_info = verify_null_control_pass(null_control_json, ckpt_sha,
+                                             require_n3=requires_n3(sd.get("train_cfg")))
         ra60_reg = verify_ra60_version_registered(ckpt_sha, ev_cfg_sha, ra60_versions_path)
 
     captured_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    sd = torch.load(io.BytesIO(ckpt_bytes), map_location="cpu", weights_only=False)
     device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
     model = TinyRGBDetector().to(device)
     model.load_state_dict(sd["state_dict"])
@@ -595,6 +622,36 @@ def self_test() -> int:
             c["ra60_shortcut_fail_refused"] = False
         except ValueError:
             c["ra60_shortcut_fail_refused"] = True
+
+        # 3b. N3 codec-fingerprint gate (iter #77): mandatory for N1-negative / CS-positive training generators
+        base_doc = {"schema": "roadobs.tiny_rgb_null_control/v1", "ckpt_sha256": ck_sha,
+                    "verdict": {"verdict": "PASS", "is_shortcut": False, "n1_hit_rate": 0.01, "coco_hit_rate": 0.90}}
+        v3_ok = {"control": "n3", "verdict": "PASS", "is_shortcut": False, "n1_hit_rate": 0.02, "coco_hit_rate": 0.90}
+        v3_bad = {"control": "n3", "verdict": "SHORTCUT_FAIL", "is_shortcut": True, "n1_hit_rate": 0.40,
+                  "coco_hit_rate": 0.90}
+
+        def _try(doc: dict[str, Any], need: bool) -> bool:
+            pth = tdp / "nc3.json"
+            pth.write_text(json.dumps(doc), encoding="utf-8")
+            try:
+                verify_null_control_pass(pth, ck_sha, require_n3=need)
+                return True
+            except ValueError:
+                return False
+
+        c["n3_required_flag_from_train_cfg"] = (
+            requires_n3({"n1_neg_prob": 0.25, "cs_obj_prob": 0.0}) and requires_n3({"cs_obj_prob": 0.5})
+            and not requires_n3({"n1_neg_prob": 0.0, "cs_obj_prob": 0.0}) and not requires_n3(None)
+        )
+        c["n3_gate_enforced"] = (
+            _try(base_doc, False)                                                       # pilot1-style: N1 only
+            and not _try(base_doc, True)                                                # pilot2-style w/o N3
+            and _try({**base_doc, "verdict_n3": v3_ok, "gate_ra60": "PASS"}, True)
+            and not _try({**base_doc, "verdict_n3": v3_bad, "gate_ra60": "FAIL"}, True)
+            and not _try({**base_doc, "verdict_n3": v3_bad, "gate_ra60": "FAIL"}, False)  # N3 FAIL never passes
+            and not _try({**base_doc, "verdict_n3": v3_ok, "gate_ra60": "FAIL"}, False)
+            and not _try({**base_doc, "verdict_n3": {**v3_ok, "n1_hit_rate": 0.11}, "gate_ra60": "PASS"}, True)
+        )
 
         # 4. RA-60 refused when version not registered
         good_nc = tdp / "good_nc.json"
