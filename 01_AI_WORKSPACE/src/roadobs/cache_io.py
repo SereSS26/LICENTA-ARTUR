@@ -17,11 +17,14 @@ Guarantees:
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -51,6 +54,30 @@ def sha256_file(path: Path) -> str:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
+
+
+def read_regular_bytes(path: Path, what: str = "cache file") -> bytes:
+    """Audit #72 corr. 1/3: read ``path`` exactly once and return the bytes that the caller both hashes and decodes.
+
+    The final component is opened with ``O_NOFOLLOW`` (a symlinked npz / sidecar / meta is refused, so it cannot point
+    a slot at bytes outside it) and ``O_NONBLOCK`` (a FIFO cannot block the open); a non-regular file is refused."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise CachePolicyError(f"{what} {path} is a symlink (refused: cache files must be regular files inside "
+                                   "their slot, external npz symlink refused)") from exc
+        raise
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise CachePolicyError(f"{what} {path} is not a regular file (refused)")
+        return f.read()
+
+
+def npz_name_for(image_id: str) -> str:
+    """The writer's npz file name for ``image_id`` (``/`` -> ``__``); a frames.jsonl record must name exactly this."""
+    return image_id.replace("/", "__") + ".npz"
 
 
 def check_split_allowed(split: str, manifest_path: str | Path | None = None) -> None:
@@ -275,7 +302,9 @@ class ScoreCacheWriter:
         *,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        safe_id = image_id.replace("/", "__")
+        safe_id = npz_name_for(image_id)[: -len(".npz")]
+        if image_id in self._records or any(r["file"] == f"{safe_id}.npz" for r in self._records.values()):
+            raise CachePolicyError(f"frame {image_id!r} (npz {safe_id}.npz) already written in this slot")
         clean = _validate_arrays(arrays)
         hw = list(next(iter(clean.values())).shape)
         dst = self.dir / f"{safe_id}.npz"
@@ -331,12 +360,22 @@ def load_cache_meta(
     expected_frames_sha256: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Readers of results that matter (CONFIRM / SELECT) must pin all three ``expected_*`` values in a committed
-    config (``configs/method/v2_confirm_registry.json``); any drift refuses the read."""
+    config (``configs/method/v2_confirm_registry.json``); any drift refuses the read.
+
+    Audit #72 corr. 1 (P1): ``cache_meta.json`` and ``frames.jsonl`` are each read once (``read_regular_bytes``, no
+    symlinks) and the frames SHA-256 is checked on the very bytes that are parsed. Every record must be unique
+    (``image_id``, ``file`` and npz ``sha256``), name exactly ``npz_name_for(image_id)`` and be a regular non-symlink
+    file in ``cache_dir``; the record count must equal ``n_frames`` (and ``total_bytes`` the summed sizes). The returned
+    dict keeps the frames.jsonl line order (the order of the hashed bytes)."""
     meta_path = cache_dir / "cache_meta.json"
     sidecar_path = cache_dir / "frames.jsonl"
+    if cache_dir.is_symlink():
+        raise CachePolicyError(f"score cache directory {cache_dir} is a symlink (refused)")
     if not meta_path.exists() or not sidecar_path.exists():
         raise FileNotFoundError(f"incomplete score cache at {cache_dir}")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta = json.loads(read_regular_bytes(meta_path, "cache_meta.json").decode("utf-8"))
+    if not isinstance(meta, dict):
+        raise CachePolicyError(f"cache_meta.json in {cache_dir} is not a JSON object")
     check_split_allowed(str(meta.get("split", "")), cache_dir)  # reader-side FINAL refusal (audit #60 corr. 2)
     if meta.get("manifest"):
         check_split_allowed(str(meta.get("split", "")), str(meta["manifest"]))
@@ -352,15 +391,45 @@ def load_cache_meta(
         raise CachePolicyError(f"cache written from a dirty tree (git_dirty={meta.get('git_dirty')!r})")
     if expected_frames_sha256 is not None and meta.get("frames_jsonl_sha256") != expected_frames_sha256:
         raise CachePolicyError(f"frames.jsonl pin mismatch: {meta.get('frames_jsonl_sha256')} != {expected_frames_sha256}")
-    if sha256_file(sidecar_path) != meta.get("frames_jsonl_sha256"):
+    side = read_regular_bytes(sidecar_path, "frames.jsonl")  # one read: hashed bytes == parsed bytes
+    if hashlib.sha256(side).hexdigest() != meta.get("frames_jsonl_sha256"):
         raise CachePolicyError(f"frames.jsonl SHA-256 mismatch in {cache_dir}")
     by_id: dict[str, dict[str, Any]] = {}
-    for line in sidecar_path.read_text(encoding="utf-8").splitlines():
+    files: set[str] = set()
+    shas: set[str] = set()
+    for line in side.decode("utf-8").splitlines():
         if not line.strip():
             continue
         r = json.loads(line)
+        if not isinstance(r, dict) or not isinstance(r.get("image_id"), str) or not r["image_id"]:
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: record without a string image_id: {str(r)[:120]}")
+        iid = r["image_id"]
         check_record_file(r, cache_dir)
-        by_id[r["image_id"]] = r
+        sha = r.get("sha256")
+        if iid in by_id:
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: duplicate image_id {iid!r}")
+        if r["file"] != npz_name_for(iid):
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: {iid!r} names {r['file']!r} != its own npz "
+                                   f"{npz_name_for(iid)!r} (record -> npz binding refused)")
+        if r["file"] in files:
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: npz {r['file']!r} shared by two records")
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: {iid!r} sha256 {sha!r} is not 64 hex")
+        if sha in shas:
+            raise CachePolicyError(f"frames.jsonl in {cache_dir}: npz sha256 {sha[:12]} shared by two records "
+                                   f"(duplicated frame bytes refused, at {iid!r})")
+        files.add(r["file"])
+        shas.add(sha)
+        by_id[iid] = r
+    try:
+        n_meta = int(meta.get("n_frames", -1))
+    except (TypeError, ValueError):
+        n_meta = -1
+    if n_meta != len(by_id):
+        raise CachePolicyError(f"{cache_dir}: frames.jsonl holds {len(by_id)} records != cache_meta n_frames "
+                               f"{meta.get('n_frames')!r}")
+    if "total_bytes" in meta and meta["total_bytes"] != sum(int(r.get("size_bytes", -1)) for r in by_id.values()):
+        raise CachePolicyError(f"{cache_dir}: cache_meta total_bytes != sum of frames.jsonl size_bytes")
     return meta, by_id
 
 
@@ -370,13 +439,26 @@ _RECORD_FILE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*\.npz$")
 def check_record_file(rec: dict[str, Any], cache_dir: Path) -> Path:
     """Audit #71 corr. 3 (P2): a frames.jsonl record names a bare ``<name>.npz`` INSIDE its cache/slot directory (the
     writer stores ``dst.name``). Absolute paths, ``..``, sub-directories, separators and hidden names are refused, so a
-    rewritten sidecar cannot point a reader at an npz outside the slot. Returns ``cache_dir / file`` (not resolved:
-    the /tmp mutation sims symlink the real slot's npz, whose bytes are still SHA-checked at read)."""
+    rewritten sidecar cannot point a reader at an npz outside the slot.
+
+    Audit #72 corr. 3 (P2): the entry itself must be a regular file, never a symlink (``lstat`` here; the read is
+    ``O_NOFOLLOW`` in ``read_cached_frame``), so a symlink in the slot cannot point at an npz outside it. The mutation
+    sims hardlink the real npz (same inode, regular file) instead of symlinking it."""
     f = rec.get("file")
     if not isinstance(f, str) or not _RECORD_FILE_RE.fullmatch(f) or Path(f).name != f or ".." in f:
         raise CachePolicyError(f"frames.jsonl record {rec.get('image_id')!r}: npz path {f!r} is not a bare *.npz "
                                f"inside {cache_dir} (external npz path refused)")
-    return cache_dir / f
+    p = cache_dir / f
+    try:
+        st = os.lstat(p)
+    except FileNotFoundError as exc:
+        raise CachePolicyError(f"frames.jsonl record {rec.get('image_id')!r}: npz {p} is missing") from exc
+    if stat.S_ISLNK(st.st_mode):
+        raise CachePolicyError(f"frames.jsonl record {rec.get('image_id')!r}: npz {p} is a symlink (external npz "
+                               "symlink refused)")
+    if not stat.S_ISREG(st.st_mode):
+        raise CachePolicyError(f"frames.jsonl record {rec.get('image_id')!r}: npz {p} is not a regular file")
+    return p
 
 
 _NPZ_SHA_VERIFIED = [0]  # audit #68 corr. 2: per-process count of npz SHA-256 checks passed at read
@@ -390,15 +472,14 @@ def npz_sha_verified_count() -> int:
 
 def read_cached_frame(cache_dir: Path, rec: dict[str, Any], *, verify_sha: bool = True) -> dict[str, np.ndarray]:
     p = check_record_file(rec, cache_dir)
+    # one O_NOFOLLOW read: the SHA-256 is checked on the very bytes that are decoded (no hash-then-reopen window,
+    # no symlink swapped in between the lstat above and the open)
+    data = read_regular_bytes(p, "cached npz")
     if verify_sha:
-        # one read: the SHA-256 is checked on the very bytes that are decoded (no hash-then-reopen window)
-        data = p.read_bytes()
         if hashlib.sha256(data).hexdigest() != rec["sha256"]:
             raise CachePolicyError(f"SHA-256 mismatch on cached frame {p}")
         _NPZ_SHA_VERIFIED[0] += 1
-        src: Any = io.BytesIO(data)
-    else:
-        src = p
+    src: Any = io.BytesIO(data)
     with np.load(src) as z:
         out = {k: z[k] for k in z.files}
     for k, arr in out.items():
@@ -582,8 +663,157 @@ def _self_test() -> int:
         chk("explore_slot_purged", we.replaced_cache_key == k1 and not any(we.dir.glob("*.npz"))
             and not (we.dir / "cache_meta.json").exists() and we.meta.get("replaced_cache_key") == k1)
 
+    for name, ok in _audit72_checks().items():
+        chk(name, ok)
     print(json.dumps({"self_test": "PASS", "passed": len(checks), "total": len(checks)}, indent=2))
     return 0
+
+
+def _audit72_checks() -> dict[str, bool]:
+    """Audit #72 corr. 1 + 3 (synthetic, temp dir only): frames.jsonl hashed and parsed from the same bytes; the
+    auditor's 60-ids / 59-npz sidecar (originals' npz hashes kept) refused; record uniqueness / n_frames; symlinked
+    npz / sidecar / meta / slot refused; FIFO refused without blocking; a hardlinked npz (sim pattern) accepted."""
+    c: dict[str, bool] = {}
+    g = "c" * 40
+
+    def refused(fn: Any, expect: str) -> bool:
+        try:
+            fn()
+        except CachePolicyError as exc:
+            if expect not in str(exc):
+                print(f"[cache_io] refused for another reason (want {expect!r}): {exc}", file=sys.stderr)
+            return expect in str(exc)
+        return False
+
+    with tempfile.TemporaryDirectory(prefix="roadobs_a72_") as td:
+        root = Path(td) / "cache"
+        w = ScoreCacheWriter(split="DEV-test", tag="a72", cache_key="k" * 64, manifest_path="manifests/dev.json",
+                             meta={}, git_sha=g, git_dirty=False, cache_root=root, min_free_gib=0.1)
+        n = 60
+        for i in range(n):
+            w.write_frame(f"seq/f{i:02d}", {"score": np.full((4, 4), i, np.float32)})
+        w.finalize()
+        d = w.dir
+        good_side = (d / "frames.jsonl").read_bytes()
+        good_meta = (d / "cache_meta.json").read_bytes()
+        recs = [json.loads(ln) for ln in good_side.decode().splitlines()]
+        meta0, by0 = load_cache_meta(d)
+        c["a72/control_60_frames"] = len(by0) == n and list(by0) == [r["image_id"] for r in recs]
+        c["a72/writer_name_binding"] = all(r["file"] == npz_name_for(r["image_id"]) for r in recs)
+
+        def put(lines: list[dict[str, Any]], **meta_upd: Any) -> None:
+            body = "".join(json.dumps(r, sort_keys=True) + "\n" for r in lines).encode()
+            (d / "frames.jsonl").write_bytes(body)
+            m = json.loads(good_meta)
+            m["frames_jsonl_sha256"] = hashlib.sha256(body).hexdigest()  # self-consistent attacker (unpinned read)
+            m.update(meta_upd)
+            (d / "cache_meta.json").write_bytes(json.dumps(m, indent=2, sort_keys=True).encode())
+
+        def restore() -> None:
+            (d / "frames.jsonl").write_bytes(good_side)
+            (d / "cache_meta.json").write_bytes(good_meta)
+
+        # the auditor's case: 60 ids, record 59 points at record 58's npz with record 58's original sha256
+        dup = [dict(r) for r in recs]
+        dup[59] = {**dup[59], "file": recs[58]["file"], "sha256": recs[58]["sha256"], "size_bytes": recs[58]["size_bytes"]}
+        put(dup)
+        c["a72/60_ids_59_npz_refused"] = refused(lambda: load_cache_meta(d), "record -> npz binding refused")
+        # same with the npz bytes copied under the right name (binding ok, duplicated bytes)
+        (d / recs[59]["file"]).rename(d / "spare.npz")
+        (d / recs[59]["file"]).write_bytes((d / recs[58]["file"]).read_bytes())
+        dup2 = [dict(r) for r in recs]
+        dup2[59] = {**dup2[59], "sha256": recs[58]["sha256"], "size_bytes": recs[58]["size_bytes"]}
+        put(dup2, total_bytes=sum(r["size_bytes"] for r in dup2))
+        c["a72/duplicated_npz_bytes_refused"] = refused(lambda: load_cache_meta(d), "shared by two records")
+        (d / recs[59]["file"]).unlink()
+        (d / "spare.npz").rename(d / recs[59]["file"])
+        put(recs + [recs[0]], n_frames=n + 1)
+        c["a72/duplicate_image_id_refused"] = refused(lambda: load_cache_meta(d), "duplicate image_id")
+        put(recs[:-1])
+        c["a72/n_frames_mismatch_refused"] = refused(lambda: load_cache_meta(d), "!= cache_meta n_frames")
+        put(recs, total_bytes=1)
+        c["a72/total_bytes_mismatch_refused"] = refused(lambda: load_cache_meta(d), "total_bytes")
+        put([{k: v for k, v in r.items() if k != "sha256"} if i == 3 else r for i, r in enumerate(recs)])
+        c["a72/missing_sha_refused"] = refused(lambda: load_cache_meta(d), "is not 64 hex")
+        restore()
+
+        # race: frames.jsonl rewritten (to the 60-ids / 59-npz body + matching meta) right after the single read
+        bad_body = "".join(json.dumps(r, sort_keys=True) + "\n" for r in dup).encode()
+        reads: list[str] = []
+        orig_rrb = globals()["read_regular_bytes"]
+        orig_open, orig_rb, orig_rt = open, Path.read_bytes, Path.read_text
+        import builtins
+
+        def _rrb(path: Path, what: str = "cache file") -> bytes:
+            data = orig_rrb(path, what)
+            reads.append(Path(path).name)
+            if Path(path).name == "frames.jsonl":
+                (d / "frames.jsonl").write_bytes(bad_body)
+                m = json.loads(good_meta)
+                m["frames_jsonl_sha256"] = hashlib.sha256(bad_body).hexdigest()
+                (d / "cache_meta.json").write_bytes(json.dumps(m).encode())
+            return data
+
+        def _bop(file: Any, *a: Any, **k: Any) -> Any:
+            if isinstance(file, (str, Path)) and Path(file).name == "frames.jsonl":
+                reads.append("builtins.open")
+            return orig_open(file, *a, **k)
+
+        def _prb(self: Path) -> bytes:
+            if self.name == "frames.jsonl":
+                reads.append("Path.read_bytes")
+            return orig_rb(self)
+
+        def _prt(self: Path, *a: Any, **k: Any) -> str:
+            if self.name == "frames.jsonl":
+                reads.append("Path.read_text")
+            return orig_rt(self, *a, **k)
+        globals()["read_regular_bytes"] = _rrb
+        builtins.open, Path.read_bytes, Path.read_text = _bop, _prb, _prt  # type: ignore[method-assign]
+        try:
+            _, by_r = load_cache_meta(d)
+        finally:
+            globals()["read_regular_bytes"] = orig_rrb
+            builtins.open, Path.read_bytes, Path.read_text = orig_open, orig_rb, orig_rt  # type: ignore[method-assign]
+        c["a72/race_parsed_bytes_are_hashed_bytes"] = (by_r == by0 and by_r[recs[59]["image_id"]]["file"]
+                                                       == recs[59]["file"])
+        c["a72/race_single_sidecar_read"] = reads == ["cache_meta.json", "frames.jsonl"]
+        c["a72/race_rewritten_refused_next_load"] = refused(lambda: load_cache_meta(d), "record -> npz binding")
+        restore()
+
+        # symlinks: npz / frames.jsonl / cache_meta.json / slot directory
+        outside = Path(td) / "outside"
+        outside.mkdir()
+        tgt = d / recs[5]["file"]
+        ext = outside / tgt.name
+        ext.write_bytes(tgt.read_bytes())  # same bytes outside the slot: SHA would match, the symlink must not
+        tgt.unlink()
+        tgt.symlink_to(ext)
+        c["a72/symlink_npz_refused_meta"] = refused(lambda: load_cache_meta(d), "is a symlink")
+        c["a72/symlink_npz_refused_read"] = refused(lambda: read_cached_frame(d, recs[5]), "is a symlink")
+        c["a72/symlink_npz_refused_read_noverify"] = refused(lambda: read_cached_frame(d, recs[5], verify_sha=False),
+                                                             "is a symlink")
+        c["a72/symlink_npz_refused_at_open"] = refused(lambda: read_regular_bytes(tgt), "is a symlink")
+        tgt.unlink()
+        os.link(ext, tgt)  # the sims' pattern: a hardlink is a regular file, same inode
+        c["a72/hardlink_npz_accepted"] = (read_cached_frame(d, recs[5])["score"][0, 0] == 5
+                                          and len(load_cache_meta(d)[1]) == n)
+        for fname in ("frames.jsonl", "cache_meta.json"):
+            real = d / fname
+            moved = outside / fname
+            real.rename(moved)
+            real.symlink_to(moved)
+            c[f"a72/symlink_{fname}_refused"] = refused(lambda: load_cache_meta(d), "is a symlink")
+            real.unlink()
+            moved.rename(real)
+        lnk = d.parent / "a72_link"
+        lnk.symlink_to(d, target_is_directory=True)
+        c["a72/symlink_slot_dir_refused"] = refused(lambda: load_cache_meta(lnk), "is a symlink")
+        fifo = outside / "f.npz"
+        os.mkfifo(fifo)
+        c["a72/fifo_refused_without_blocking"] = refused(lambda: read_regular_bytes(fifo), "not a regular file")
+        c["a72/control_after_restore"] = len(load_cache_meta(d)[1]) == n
+    return c
 
 
 def main() -> int:

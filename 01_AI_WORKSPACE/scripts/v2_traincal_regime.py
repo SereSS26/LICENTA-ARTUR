@@ -156,6 +156,46 @@ SPLIT_SPECS: dict[str, dict[str, str]] = {
 # audit #70 corr. 1: no "cache" method (it read TRAIN-CAL / target caches from an arbitrary --cache-dir, bypassing
 # open_slot and the DEC-010 pins); every method maps to pinned TRAIN-CAL slots in _resolve_traincal_slots.
 VALID_METHODS = ("uem", "uem_tf32", "e02_flowclas_raw", "e03_flowclas_sam", "e05_fisher", "e05_fisher_tf32")
+
+# Audit #72 corr. 3 (P2): committed (cache_key, git_sha, frames_jsonl_sha256) of every target cache (EXPLORE + CONFIRM).
+# The UEM precision is read from cache_meta and trusted only if the cache_key re-derives from it (uem_cache_preproc);
+# pinning the key here closes the self-consistent rewrite (meta preproc edited + key recomputed) on EXPLORE targets
+# too. CONFIRM values == the cache_pins of the prospective registry entries (1496629; checked by _audit72_checks).
+TARGET_CACHE_PINS: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("DEV-synth-v1", "flowclas_official_sam"): ("5103425fe553417fc060585dbbaf96a47792e0ed6a32f1c0435af2d9e790b8d5",
+                                                "c2649ad4b19c5c3883d91d2cbcc6a9129293314a",
+                                                "f1bb96ca5a08bfb285fcb5a7b426f2e1381d75c266f0771e1ef7df8ab1861496"),
+    ("DEV-synth-v1", "flowclas_raw"): ("ccf3871bf94e82042d1f165dad3bd025c63b08d92b26d952e47e0f82e0d12e40",
+                                       "6d7b4510b0778fdff9f58c766fba3fa59d316153",
+                                       "a00dced004c863ca1a0423ef159718fd9751df33a174885644cb046678b4062c"),
+    ("DEV-synth-v1", "uem_dd_z1_tf32_wb9_naive"): ("a67f3b56d6e6896bde7ef0503a9be6a58e36c5a5248c77941769ca5f022913b0",
+                                                   "f150047d448466f7adee919959087e90827e64e2",
+                                                   "ff8b20febea0059469e2e88cec234ead80d95cd2150797f83386e5169b227c0e"),
+    ("LaF-train-G2-stride5-229", "flowclas_official_sam"): (
+        "ff6da3901735967ee683f87cb1232a528715360323ab0d7884431e8fa52d81ef", "47e83006b8e7e0cdc76f58f343d20d37502d93f6",
+        "81742d1f360fb09bfb1098af07086b9b93cf24e1827cd9451a598b915db4effa"),
+    ("LaF-train-G2-stride5-229", "uem_dd_z1_fp32"): (
+        "b43a5447d0ee8761d1525a24c6c924556cadd8036cc9838a38ff706dadf9dac9", "fb261d83d1c114900ff5e928a12525606679e1a0",
+        "4af9cb15b627674f113ab8c8a37679587cf89e2ad4d44bdbe0181f273eaf0c4c"),
+    ("RA-classic-60", "flowclas_official_sam"): ("529b2605b5782b42625bddc2180340f1f1c06786a7a18df2ee7ed0df401d8778",
+                                                 "266b9b2d1a4fc6bd1d5dc2640c59a318d459199f",
+                                                 "ce5110b1bac9ed95a849ac2640fcac0ffc653fdecbf90e54e849be67551c6168"),
+    ("RA-classic-60", "uem_dd_z1_fp32"): ("3c953e1c703ef44d5cf27921f842d1a79fb79cd632033ba6ac7fc45c9a98db46",
+                                          "fb261d83d1c114900ff5e928a12525606679e1a0",
+                                          "d8d79d09d94a582ad6f72babf10785a817597fdbdced79a365a79aec7168c2ba"),
+    ("SMIYC-AT-val-10", "flowclas_official_sam"): ("4053cb4aaf896896b417e72a2107cc01e514f99c656bd4a1bdeab3818649411b",
+                                                   "abaf111045f2af03733ddbbb7f919a78250597ec",
+                                                   "34810cef48657b38c74707d04db1cdc46ebd4e1da32f0e2e8585cdfe0784c1c7"),
+    ("SMIYC-AT-val-10", "uem_dd_z1_fp32"): ("4d2476e3668cee909d351994da9b19150ffdf8564f30717dd0f0277a370031d1",
+                                            "fb261d83d1c114900ff5e928a12525606679e1a0",
+                                            "742942283697a8e0598bf82a701e2cab5c350d179e1fc61641bed2c8ded45346"),
+    ("SMIYC-OT-val-30", "flowclas_official_sam"): ("250e244abf41de622c236250b1cb48746bb58c5dd6bafd5d2f50940fd6ad2011",
+                                                   "fb261d83d1c114900ff5e928a12525606679e1a0",
+                                                   "46a548262ca8c15c676b74963f3ee912a0341bdf4d0a2abcccaaf73d7f633209"),
+    ("SMIYC-OT-val-30", "uem_dd_z1_fp32"): ("42c439d269dea9b320793da7e7e6e7f428a234b2f0dd9d2406452a2626d8b0b0",
+                                            "fb261d83d1c114900ff5e928a12525606679e1a0",
+                                            "9afa66dbf5377386bba4d2221fef38e1154b60aae030c304407984bda2f12aba"),
+}
 BOOT_STATS = ("AP", "f1_mean", "recall_bin_50_256", "recall_bin_256_1024", "fp_per_frame")
 N_BOOT, BOOT_SEED = 2000, 0
 _EXTRA_FINAL_RE = re.compile(
@@ -170,6 +210,98 @@ def sha256_file(p: Path) -> str:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
+
+
+def decode_label_bytes(data: bytes, remap: dict[str, int], name: str = "label") -> np.ndarray:
+    """``eval_uem_dd.load_label`` semantics (cv2 ``IMREAD_UNCHANGED``, first channel, uint8, ``label_remap`` LUT) applied
+    to bytes already read and SHA-verified (audit #72 corr. 2); bit-exact vs ``load_label`` (``_audit72_checks``)."""
+    import cv2
+
+    raw = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    if raw is None:
+        raise ValueError(f"could not decode label {name}")
+    if raw.ndim == 3:
+        raw = raw[:, :, 0]
+    arr = raw.astype(np.uint8, copy=False)
+    if remap:
+        lut = np.arange(256, dtype=np.uint8)
+        for k, v in remap.items():
+            lut[int(k)] = int(v)
+        return lut[arr]
+    return arr.copy()
+
+
+def load_label_verified(item: dict[str, Any], remap: dict[str, int]) -> np.ndarray:
+    """Audit #72 corr. 2 (P1): the label is read ONCE; its SHA-256 is checked against the manifest's ``label_sha256``
+    (mandatory: every item of the 6 target manifests and TRAIN-CAL carries it) and the very same bytes are decoded.
+    No re-open of the path after the hash (the old code hashed the file, then ``cv2.imread`` re-read it)."""
+    exp = item.get("label_sha256")
+    if not isinstance(exp, str) or not re.fullmatch(r"[0-9a-f]{64}", exp):
+        raise ValueError(f"manifest item {item.get('image_id')!r} has no label_sha256: unverified labels refused")
+    lbl_p = WS / item["label"]
+    data = lbl_p.read_bytes()
+    if hashlib.sha256(data).hexdigest() != exp:
+        raise ValueError(f"label sha mismatch on {item.get('image_id')}")
+    return decode_label_bytes(data, remap, str(lbl_p))
+
+
+def read_manifest_once(man_p: Path, expected_sha256: str) -> dict[str, Any]:
+    """The manifest whose items (label paths + ``label_sha256``) drive the evaluation is parsed from the very bytes
+    whose SHA-256 is checked against the value recorded in the config / pinned for TRAIN-CAL (audit #72)."""
+    data = man_p.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError(f"{man_p.name}: manifest SHA-256 != {expected_sha256[:12]} recorded before evaluation")
+    raw = json.loads(data.decode("utf-8"))
+    if not isinstance(raw, dict) or not isinstance(raw.get("items"), list):
+        raise ValueError(f"{man_p.name}: manifest without an items list")
+    return raw
+
+
+def uem_cache_preproc(meta: dict[str, Any]) -> dict[str, Any]:
+    """Audit #72 corr. 3 (P2): the UEM precision / preproc of a cache, taken from its own ``cache_meta.json`` and
+    trusted only if the ``cache_key`` re-derives from those meta fields exactly as ``eval_uem_dd._uem_cache_writer``
+    builds it (model, ckpt SHA-256, manifest SHA-256 of the file on disk, preproc, code SHA-256, channels, git_sha for
+    schema v2). Independent of the directory name; for CONFIRM caches the key itself is pinned in the registry."""
+    from roadobs.cache_io import SCHEMA_V1, SCHEMA_VERSION, CachePolicyError, compute_cache_key
+
+    if meta.get("model") != "UEM-D-D":
+        raise CachePolicyError(f"cache model {meta.get('model')!r} is not UEM-D-D")
+    pre = meta.get("preproc")
+    if not isinstance(pre, dict) or pre.get("precision") not in ("fp32", "tf32", "bf16"):
+        raise CachePolicyError(f"UEM cache preproc.precision missing/unknown: {pre!r}")
+    schema = meta.get("schema")
+    if schema not in (SCHEMA_V1, SCHEMA_VERSION):
+        raise CachePolicyError(f"UEM cache schema {schema!r} unsupported")
+    man_rel = str(meta.get("manifest", ""))
+    man_p = (WS / man_rel).resolve()
+    if Path(man_rel).is_absolute() or not man_p.is_relative_to(WS) or not man_p.is_file():
+        raise CachePolicyError(f"UEM cache manifest {man_rel!r} is not a file inside the workspace")
+    try:
+        key = compute_cache_key(model_name="UEM-D-D", ckpt_sha256=meta["ckpt_sha256"],
+                                manifest_sha256=sha256_file(man_p), preproc_spec=pre,
+                                runner_code_sha256=json.dumps(meta["code_sha256"], sort_keys=True),
+                                extra={"channels": meta["channels"]},
+                                git_sha=meta["git_sha"] if schema == SCHEMA_VERSION else None)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise CachePolicyError(f"UEM cache meta lacks a cache_key field: {exc}") from exc
+    if key != meta.get("cache_key"):
+        raise CachePolicyError(f"UEM cache_key {str(meta.get('cache_key'))[:12]} does not re-derive from its meta "
+                               f"(preproc {pre!r}; precision not bound to the key, refused)")
+    return dict(pre)
+
+
+def check_uem_preproc_matches_slot(pre: dict[str, Any], method: str, where: str) -> str:
+    """The target UEM preproc (precision, fast path, window/stride, z) must equal the TRAIN-CAL slot's spec that the
+    frozen threshold of ``method`` was calibrated on (``train_cal_cache.SLOT_SPECS``). Returns the precision."""
+    from roadobs.train_cal_cache import SLOT_SPECS
+
+    slots = _resolve_traincal_slots(method)
+    tag = slots.get("primary", slots.get("uem"))[0]
+    want = SLOT_SPECS[tag]["preproc"]
+    if pre != want:
+        raise CalibrationError(f"{where}: UEM preproc {pre!r} != TRAIN-CAL slot {tag!r} preproc {want!r} "
+                               f"(precision mismatch refused)")
+    return str(pre["precision"])
 
 
 def check_target_allowed(split: str, manifest_path: Path | str | None = None) -> None:
@@ -214,9 +346,13 @@ def _resolve_traincal_slots(method: str) -> dict[str, tuple[str, str]]:
 
 def _resolve_target_caches(split: str, method: str) -> dict[str, tuple[Path, str]]:
     """Return role -> (cache_dir, array_key) for the requested method on target ``split``."""
+    from roadobs.cache_io import CACHE_ROOT, slot_dir
+
     spec = SPLIT_SPECS[split]
     root = WS / "cache" / "score_maps" / split
     out = _resolve_target_caches_raw(spec, root, method)
+    # audit #72 corr. 3: every target slot through cache_io.slot_dir (safe components, symlinked split/tag refused)
+    out = {r: (slot_dir(CACHE_ROOT, split, cdir.name), k) for r, (cdir, k) in out.items()}
     # audit #71 corr. 1 (P1): the UEM precision of the target cache must match the TRAIN-CAL slot the frozen threshold
     # was calibrated on (tf32 methods -> a *_tf32_* cache, fp32 methods -> a *_fp32 cache); RA-60 tf32 read fp32 maps.
     want = "tf32" if method in TF32_METHODS else "fp32"
@@ -249,10 +385,8 @@ def _resolve_target_caches_raw(spec: dict[str, str], root: Path, method: str) ->
     raise ValueError(f"unsupported method {method!r}")
 
 
-def _cache_pin(cache_dir: Path) -> dict[str, Any]:
-    from roadobs.cache_io import load_cache_meta
-
-    meta, _ = load_cache_meta(cache_dir)
+def _cache_pin(cache_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
+    """Pin record of a target cache built from the meta returned by its single ``load_cache_meta`` read."""
     rel = str(cache_dir.relative_to(WS)) if cache_dir.is_relative_to(WS) else str(cache_dir)
     return {
         "dir": rel,
@@ -269,35 +403,51 @@ def _load_target_caches(
     manifest_path: Path,
     n_entries: int,
     split: str,
-) -> tuple[dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, dict[str, Any]]]:
+    *,
+    method: str,
+    _target_pins: dict[tuple[str, str], tuple[str, str, str]] = TARGET_CACHE_PINS,
+) -> tuple[dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, dict[str, Any]], dict[str, Any]]:
+    """Each target cache is read ONCE (``load_cache_meta``: meta + frames.jsonl hashed and parsed from the same bytes,
+    audit #72 corr. 1); split / manifest / count and, for the UEM role, the preproc (precision bound to the cache_key,
+    audit #72 corr. 3) are checked on that very meta. Returns (loaded, pins, uem_precision_verified)."""
     from roadobs.cache_io import CachePolicyError, load_cache_meta
     from roadobs.train_cal_cache import SPLIT as TC_SPLIT
 
     loaded: dict[str, tuple[Path, dict[str, dict[str, Any]], str]] = {}
     pins: dict[str, dict[str, Any]] = {}
+    uem_checked: dict[str, Any] = {}
     tc_root = (WS / "cache" / "score_maps" / TC_SPLIT).resolve()
+    uem_roles = ("primary",) if method in ("uem", "uem_tf32") else ("uem",) if method in (
+        "e05_fisher", "e05_fisher_tf32") else ()
     for role, (cdir, key) in cache_spec.items():
         if cdir.resolve().is_relative_to(tc_root):
             raise CachePolicyError(f"{cdir}: TRAIN-CAL caches are read only via train_cal_cache.open_slot (audit #70)")
-        raw_meta = json.loads((cdir / "cache_meta.json").read_text(encoding="utf-8"))
-        if raw_meta.get("split") != split or raw_meta.get("manifest") != SPLIT_SPECS[split]["manifest"]:
-            raise CachePolicyError(f"{cdir}: cache_meta split/manifest {raw_meta.get('split')!r}/"
-                                   f"{raw_meta.get('manifest')!r} != target {split!r}/{SPLIT_SPECS[split]['manifest']!r}")
-        pin = _cache_pin(cdir)
-        meta, recs = load_cache_meta(
-            cdir,
-            expected_cache_key=pin["cache_key"],
-            expected_git_sha=pin["git_sha"],
-            expected_frames_sha256=pin["frames_jsonl_sha256"],
-        )
+        tpin = _target_pins.get((split, cdir.name))
+        if tpin is None:
+            raise CachePolicyError(f"{split}/{cdir.name}: no committed TARGET_CACHE_PINS entry (audit #72 corr. 3)")
+        meta, recs = load_cache_meta(cdir, expected_cache_key=tpin[0], expected_git_sha=tpin[1],
+                                     expected_frames_sha256=tpin[2])
+        if meta.get("split") != split or meta.get("manifest") != SPLIT_SPECS[split]["manifest"]:
+            raise CachePolicyError(f"{cdir}: cache_meta split/manifest {meta.get('split')!r}/"
+                                   f"{meta.get('manifest')!r} != target {split!r}/{SPLIT_SPECS[split]['manifest']!r}")
         if Path(meta["manifest"]).name != manifest_path.name or int(meta["n_frames"]) != n_entries:
             raise ValueError(
                 f"cache {cdir} manifest/count mismatch: {meta['manifest']} ({meta['n_frames']}) "
                 f"vs {manifest_path.name} ({n_entries})"
             )
+        if role in uem_roles:
+            pre = uem_cache_preproc(meta)
+            prec = check_uem_preproc_matches_slot(pre, method, f"{split!r}/{method!r} target {cdir.name!r}")
+            uem_checked = {"role": role, "dir": cdir.name, "precision": prec, "preproc": pre,
+                           "cache_key": meta["cache_key"], "bound_by": "cache_key re-derived from cache_meta fields"}
+        elif meta.get("model") == "UEM-D-D":
+            raise CachePolicyError(f"{cdir}: UEM cache in non-UEM role {role!r} for {method!r}")
+        pin = _cache_pin(cdir, meta)
         loaded[role] = (cdir, recs, key)
         pins[role] = {**pin, "score_key": key}
-    return loaded, pins
+    if uem_roles and not uem_checked:
+        raise CalibrationError(f"{split!r}/{method!r}: no UEM role verified")
+    return loaded, pins, uem_checked
 
 
 def _compute_score(
@@ -540,9 +690,10 @@ def calibrate_on_traincal(
 ) -> dict[str, Any]:
     """Freeze operational thresh_p strictly on frozen TRAIN-CAL-v1 via ``open_slot(..., allow_unfrozen=False)``."""
     import smiyc_wrapper as sw
-    from eval_uem_dd import load_label
     from roadobs.cache_io import CACHE_ROOT, npz_sha_verified_count, slot_dir
     from roadobs.train_cal_cache import SPLIT as TC_SPLIT
+    from roadobs.train_cal_cache import SLOT_SPECS
+    from roadobs.train_cal_cache import TRAIN_CAL_MANIFEST_SHA256 as TC_MANIFEST_SHA256
     from roadobs.train_cal_cache import locate_manifest, open_slot
 
     slots = _resolve_traincal_slots(method)  # audit #70 corr. 1: unknown/"cache" methods refused before any read
@@ -553,7 +704,7 @@ def calibrate_on_traincal(
     prov = preflight_provenance(method, man_p, require_clean=require_clean, clean_wait_min=clean_wait_min)
     prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
     frozen_pins = _frozen_slot_pins()
-    raw = json.loads(man_p.read_text(encoding="utf-8"))
+    raw = read_manifest_once(man_p, TC_MANIFEST_SHA256)  # audit #72: items parsed from the hashed (pinned) bytes
     entries = sw.load_manifest(man_p)
 
     loaded: dict[str, tuple[Path, dict[str, dict[str, Any]], str]] = {}
@@ -561,6 +712,8 @@ def calibrate_on_traincal(
     for role, (tag, key) in slots.items():
         meta, recs, _, rep = open_slot(tag, allow_unfrozen=False, verify_frames=True)
         check_slot_report(tag, rep, frozen_pins)
+        if SLOT_SPECS[tag]["family"] == "uem":  # audit #72 corr. 3: precision from the slot's own (key-bound) meta
+            check_uem_preproc_matches_slot(uem_cache_preproc(meta), method, f"TRAIN-CAL slot {tag!r}")
         cdir = slot_dir(CACHE_ROOT, TC_SPLIT, tag)
         loaded[role] = (cdir, recs, key)
         pins[role] = {
@@ -584,10 +737,9 @@ def calibrate_on_traincal(
     t0 = time.perf_counter()
     c0 = npz_sha_verified_count()
     for e, item in zip(entries, raw["items"], strict=True):
-        lbl_p = WS / item["label"]
-        if "label_sha256" in item and sha256_file(lbl_p) != item["label_sha256"]:
-            raise ValueError(f"label sha mismatch on {e.image_id}")
-        lbl = load_label(lbl_p, raw.get("label_remap", {}))
+        if e.image_id != item.get("image_id"):
+            raise ValueError(f"manifest entry/item id mismatch: {e.image_id!r} != {item.get('image_id')!r}")
+        lbl = load_label_verified(item, raw.get("label_remap", {}))  # audit #72 corr. 2: decoded from hashed bytes
         score = _compute_score(method, e.image_id, loaded)
         ev.add(e.image_id, score, lbl)
     n_npz_verified = int(npz_sha_verified_count() - c0)
@@ -694,8 +846,10 @@ def build_eval_config(
     calibration_path: Path | str,
     *,
     _validated: tuple[dict[str, Any], dict[str, Any]] | None = None,
-) -> tuple[dict[str, Any], Path, dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, Any]]:
-    """Return (config, manifest, loaded caches, calibration report). The calibration is always loaded from
+) -> tuple[dict[str, Any], Path, dict[str, tuple[Path, dict[str, dict[str, Any]], str]], dict[str, Any],
+           dict[str, Any]]:
+    """Return (config, manifest, loaded caches, calibration report, verified UEM precision). The calibration is always
+    loaded from
     ``calibration_path`` and validated (``load_frozen_calibration``); ``_validated`` only avoids re-validating
     inside ``evaluate_dual_regime``. The config dict is byte-identical to the one registered in 1496629."""
     import smiyc_wrapper as sw
@@ -706,7 +860,7 @@ def build_eval_config(
 
     entries = sw.load_manifest(man_p)
     cache_spec = _resolve_target_caches(split, method)
-    loaded, pins = _load_target_caches(cache_spec, man_p, len(entries), split)
+    loaded, pins, uem_checked = _load_target_caches(cache_spec, man_p, len(entries), split, method=method)
     frozen_thresh = float(calibration["frozen_thresh_p"])
     if not math.isfinite(frozen_thresh):
         raise ValueError(f"non-finite frozen_thresh_p={frozen_thresh!r}")
@@ -729,7 +883,7 @@ def build_eval_config(
         "calibration_cache_pins": calibration["cache_pins"],
         "frozen_thresh_p": frozen_thresh,
     }
-    return cfg, man_p, loaded, cal_rep
+    return cfg, man_p, loaded, cal_rep, uem_checked
 
 
 def evaluate_dual_regime(
@@ -742,7 +896,6 @@ def evaluate_dual_regime(
     clean_wait_min: float = 5.0,
 ) -> dict[str, Any]:
     import smiyc_wrapper as sw
-    from eval_uem_dd import load_label
     from roadobs.cache_io import npz_sha_verified_count
     from roadobs.governance import require_registered
 
@@ -753,10 +906,11 @@ def evaluate_dual_regime(
     calibration = validated[0]
     prov = preflight_provenance(method, man_p0, require_clean=require_clean, clean_wait_min=clean_wait_min)
     prov_rec = _prov_record(prov)  # audit #71 corr. 3: captured_utc + script_sha256 before any read
-    cfg, man_p, loaded, cal_rep = build_eval_config(split, method, calibration_path, _validated=validated)
+    cfg, man_p, loaded, cal_rep, uem_checked = build_eval_config(split, method, calibration_path,
+                                                                 _validated=validated)
     spec = SPLIT_SPECS[split]
     frozen_thresh = float(cfg["frozen_thresh_p"])
-    raw = json.loads(man_p.read_text(encoding="utf-8"))
+    raw = read_manifest_once(man_p, cfg["manifest_sha256"])  # audit #72: items parsed from the hashed bytes
     entries = sw.load_manifest(man_p)
     gov = require_registered(split, cfg, manifest_path=man_p)  # CONFIRM requires prospective commit in registry
 
@@ -773,11 +927,12 @@ def evaluate_dual_regime(
 
     t0 = time.perf_counter()
     c0 = npz_sha_verified_count()
+    n_label_verified = 0
     for e, item in zip(entries, raw["items"], strict=True):
-        lbl_p = WS / item["label"]
-        if "label_sha256" in item and sha256_file(lbl_p) != item["label_sha256"]:
-            raise ValueError(f"label sha mismatch on {e.image_id}")
-        lbl = load_label(lbl_p, raw.get("label_remap", {}))
+        if e.image_id != item.get("image_id"):
+            raise ValueError(f"manifest entry/item id mismatch: {e.image_id!r} != {item.get('image_id')!r}")
+        lbl = load_label_verified(item, raw.get("label_remap", {}))  # audit #72 corr. 2: decoded from hashed bytes
+        n_label_verified += 1
         score = _compute_score(method, e.image_id, loaded)
         ev_a.add(e.image_id, score, lbl)
         ev_b.add(e.image_id, score, lbl)
@@ -825,6 +980,8 @@ def evaluate_dual_regime(
         "n_evaluated": res_a.n_evaluated,
         "n_manifest": res_a.n_manifest,
         "n_npz_sha_verified_at_read": n_npz_verified,
+        "n_label_sha_verified_at_read": n_label_verified,
+        "uem_precision_verified": uem_checked or None,
         "regime_a_official": {
             "thresh_p": float(res_a.thresh_p),
             "thresh_p_is_fixed": False,
@@ -933,10 +1090,17 @@ def upload_dual_to_forge(
     safe_cfg["calibration_validation"] = res.get("calibration_validation")
     safe_cfg["provenance_captured_utc"] = res["provenance_before_eval"].get("captured_utc")
     safe_cfg["upload_git_sha"], safe_cfg["upload_git_dirty"] = up_sha, up_dirty
-    # UEM precision actually read (from the target cache pin tag; not part of the registered config hash)
-    utag = [str(v.get("dir", "")) for r, v in cfg.get("cache_pins", {}).items() if r in ("uem", "primary")
-            and "uem_dd" in str(v.get("dir", ""))]
-    safe_cfg["uem_precision"] = ("tf32" if any("tf32" in t for t in utag) else "fp32") if utag else None
+    # UEM precision actually read: from the target cache meta, bound to its cache_key (audit #72 corr. 3), never from
+    # the directory name; not part of the registered config hash
+    uv = res.get("uem_precision_verified")
+    if method in ("uem", "uem_tf32", "e05_fisher", "e05_fisher_tf32"):
+        if not (isinstance(uv, dict) and uv.get("precision") in ("fp32", "tf32", "bf16")
+                and uv.get("bound_by") == "cache_key re-derived from cache_meta fields"):
+            raise RuntimeError(f"{method}: result has no key-bound uem_precision_verified (audit #72 corr. 3)")
+        safe_cfg["uem_precision"] = uv["precision"]
+        safe_cfg["uem_preproc_verified"] = uv["preproc"]
+    else:
+        safe_cfg["uem_precision"] = None
     safe_cfg["latency_scope"] = "offline_cpu_from_cache (NaN by design; end-to-end in V2-08-efficiency)"
     safe_cfg["primary_summary_regime"] = "regime_b_operational (frozen TRAIN-CAL thresh_p); regime_a_* also logged"
     kw: dict[str, Any] = {"run_dir": run_dir} if run_dir is not None else {}
@@ -1007,7 +1171,7 @@ def _calibration_conformity_checks() -> dict[str, bool]:
     c["refuse_traincal_cache_dir_as_target"] = _refused(
         lambda: _load_target_caches({"primary": (WS / "cache" / "score_maps" / "TRAIN-CAL-v1" / "uem_dd_z1_fp32",
                                                  "llr")}, WS / "manifests" / "road_anomaly_60.json", 60,
-                                    "RA-classic-60"), CachePolicyError, expect="open_slot")
+                                    "RA-classic-60", method="uem"), CachePolicyError, expect="open_slot")
 
     with tempfile.TemporaryDirectory() as td:
         n = [0]
@@ -1235,6 +1399,167 @@ def _audit71_checks() -> dict[str, bool]:
     return c
 
 
+def _audit72_checks() -> dict[str, bool]:
+    """Audit #72 corr. 2-3. Reads only EXPLORE data (RA-60 labels, DEV-synth / RA-60 cache meta + frames.jsonl, a
+    temp copy of the DEV-synth UEM slot with hardlinked npz) and CONFIRM *registry* entries (configs/, no cache)."""
+    import builtins
+    import shutil
+
+    import cv2
+    from eval_uem_dd import load_label
+    from roadobs.cache_io import CACHE_ROOT, CachePolicyError, load_cache_meta, slot_dir
+
+    c: dict[str, bool] = {}
+    # corr. 2 (P1): labels decoded from the SHA-verified bytes; read once; no re-open after the hash
+    ra = json.loads((WS / "manifests" / "road_anomaly_60.json").read_text(encoding="utf-8"))
+    remap = ra.get("label_remap", {})
+    c["label_decode_bitexact_ra60_all60"] = all(
+        np.array_equal(load_label_verified(it, remap), load_label(WS / it["label"], remap))
+        and load_label_verified(it, remap).dtype == np.uint8 for it in ra["items"])
+    with tempfile.TemporaryDirectory() as td:
+        good_png = Path(td) / "lbl.png"
+        a = np.zeros((6, 8), np.uint8)
+        a[2:4, 3:5] = 2
+        cv2.imwrite(str(good_png), a)
+        good = good_png.read_bytes()
+        b = a.copy()
+        b[:] = 2
+        ok_bad, bad_enc = cv2.imencode(".png", b)
+        bad = bad_enc.tobytes()
+        item = {"image_id": "syn", "label": str(good_png), "label_sha256": hashlib.sha256(good).hexdigest()}
+        reads: list[str] = []
+        orig_rb, orig_rt, orig_open, orig_imread, orig_bopen = Path.read_bytes, Path.read_text, Path.open, \
+            cv2.imread, builtins.open
+        inside = [False]
+
+        def _rb(self: Path) -> bytes:
+            inside[0] = True
+            try:
+                data = orig_rb(self)
+            finally:
+                inside[0] = False
+            if self.resolve() == good_png.resolve():
+                reads.append("read_bytes")
+                with orig_bopen(good_png, "wb") as f:  # race: label rewritten right after the single read
+                    f.write(bad)
+            return data
+
+        def _op(self: Path, *a: Any, **k: Any) -> Any:
+            if self.resolve() == good_png.resolve() and not inside[0]:
+                reads.append("Path.open")
+            return orig_open(self, *a, **k)
+
+        def _rt(self: Path, *a: Any, **k: Any) -> str:
+            if self.resolve() == good_png.resolve():
+                reads.append("read_text")
+            return orig_rt(self, *a, **k)
+
+        def _bop(file: Any, *a: Any, **k: Any) -> Any:
+            if isinstance(file, (str, Path)) and Path(file).resolve() == good_png.resolve():
+                reads.append("builtins.open")
+            return orig_bopen(file, *a, **k)
+
+        def _imr(*a: Any, **k: Any) -> Any:
+            reads.append("cv2.imread")
+            return orig_imread(*a, **k)
+        Path.read_bytes, Path.open, Path.read_text = _rb, _op, _rt  # type: ignore[method-assign]
+        builtins.open, cv2.imread = _bop, _imr
+        try:
+            got = load_label_verified(item, {"2": 1})
+        finally:
+            Path.read_bytes, Path.open, Path.read_text = orig_rb, orig_open, orig_rt  # type: ignore[method-assign]
+            builtins.open, cv2.imread = orig_bopen, orig_imread
+        exp = a.copy()
+        exp[exp == 2] = 1
+        c["label_race_decoded_hashed_bytes"] = ok_bad and np.array_equal(got, exp) and orig_rb(good_png) == bad
+        c["label_single_read_no_reopen"] = reads == ["read_bytes"]
+        c["label_rewritten_refused_next_load"] = _refused(lambda: load_label_verified(item, {}), ValueError,
+                                                          expect="label sha mismatch")
+        c["label_without_sha_refused"] = _refused(
+            lambda: load_label_verified({"image_id": "x", "label": str(good_png)}, {}), ValueError,
+            expect="no label_sha256")
+        man = Path(td) / "m.json"
+        man.write_bytes(json.dumps({"items": [item]}).encode())
+        c["manifest_once_sha_checked"] = (read_manifest_once(man, hashlib.sha256(man.read_bytes()).hexdigest())
+                                          ["items"][0]["image_id"] == "syn"
+                                          and _refused(lambda: read_manifest_once(man, "0" * 64), ValueError,
+                                                       expect="manifest SHA-256"))
+
+    # corr. 3 (P2): UEM precision from the key-bound meta, independent of the directory name
+    for split, tag, want in (("DEV-synth-v1", "uem_dd_z1_tf32_wb9_naive", "tf32"),
+                             ("RA-classic-60", "uem_dd_z1_fp32", "fp32")):
+        meta, _ = load_cache_meta(slot_dir(CACHE_ROOT, split, tag))
+        c[f"uem_meta_precision_bound_{split}"] = uem_cache_preproc(meta)["precision"] == want
+    c["target_pins_cover_split_specs"] = all(
+        (s, t) in TARGET_CACHE_PINS for s, spec in SPLIT_SPECS.items()
+        for k, t in spec.items() if k.endswith("_tag") and t)
+    reg = json.loads((WS / "configs" / "method" / "v2_confirm_registry.json").read_text(encoding="utf-8"))
+    reg_pins = {(e["config"]["split"], Path(p["dir"]).name): (p["cache_key"], p["git_sha"], p["frames_jsonl_sha256"])
+                for e in reg["entries"] if isinstance(e.get("config"), dict)
+                for p in e["config"].get("cache_pins", {}).values()}
+    c["target_pins_equal_confirm_registry"] = bool(reg_pins) and all(TARGET_CACHE_PINS.get(k) == v
+                                                                     for k, v in reg_pins.items())
+    src = slot_dir(CACHE_ROOT, "DEV-synth-v1", "uem_dd_z1_tf32_wb9_naive")
+    man_p = WS / SPLIT_SPECS["DEV-synth-v1"]["manifest"]
+    real_pin = TARGET_CACHE_PINS[("DEV-synth-v1", src.name)]
+    with tempfile.TemporaryDirectory(prefix="v2tr_a72_", dir="/var/tmp") as td:  # hardlinks: same fs as cache/
+        n = [0]
+
+        def sim(name: str, meta_edit: Any = None) -> tuple[Path, dict[tuple[str, str], tuple[str, str, str]]]:
+            n[0] += 1
+            d = Path(td) / f"r{n[0]}" / name
+            d.mkdir(parents=True)
+            shutil.copyfile(src / "frames.jsonl", d / "frames.jsonl")
+            m = json.loads((src / "cache_meta.json").read_text(encoding="utf-8"))
+            if meta_edit is not None:
+                meta_edit(m)
+            (d / "cache_meta.json").write_text(json.dumps(m, indent=2, sort_keys=True), encoding="utf-8")
+            for npz in src.glob("*.npz"):
+                os.link(npz, d / npz.name)
+            return d, {("DEV-synth-v1", name): (m["cache_key"], m["git_sha"], m["frames_jsonl_sha256"])}
+
+        def load(d: Path, method: str, pins: dict[tuple[str, str], tuple[str, str, str]]) -> dict[str, Any]:
+            return _load_target_caches({"primary": (d, "llr")}, man_p, 484, "DEV-synth-v1", method=method,
+                                       _target_pins=pins)[2]
+
+        # a TF32 cache under a misleading fp32 directory name: precision still read as tf32 from the meta
+        d, pins = sim("uem_dd_z1_fp32")
+        c["sim_tf32_meta_under_fp32_name_is_tf32"] = load(d, "uem_tf32", pins)["precision"] == "tf32"
+        c["sim_tf32_meta_under_fp32_name_refused_for_fp32"] = _refused(lambda: load(d, "uem", pins),
+                                                                       CalibrationError, expect="precision mismatch")
+        # meta preproc rewritten to the fp32 spec under the real key: the key no longer re-derives
+        def to_fp32(m: dict[str, Any]) -> None:
+            m["preproc"] = {"window": [518, 1036], "stride": [140, 140], "precision": "fp32", "z": 1}
+        d, pins = sim("uem_dd_z1_tf32_wb9_naive", to_fp32)
+        c["sim_preproc_edit_key_not_rederived_refused"] = _refused(lambda: load(d, "uem", pins), CachePolicyError,
+                                                                   expect="does not re-derive")
+
+        # self-consistent attacker: preproc -> fp32 AND cache_key recomputed: only the committed pin catches it
+        def to_fp32_rekey(m: dict[str, Any]) -> None:
+            from roadobs.cache_io import compute_cache_key
+            to_fp32(m)
+            m["cache_key"] = compute_cache_key(
+                model_name="UEM-D-D", ckpt_sha256=m["ckpt_sha256"], manifest_sha256=sha256_file(man_p),
+                preproc_spec=m["preproc"], runner_code_sha256=json.dumps(m["code_sha256"], sort_keys=True),
+                extra={"channels": m["channels"]}, git_sha=m["git_sha"])
+        d, sim_pins = sim("uem_dd_z1_tf32_wb9_naive", to_fp32_rekey)
+        c["sim_rekeyed_fp32_passes_only_with_its_own_pin"] = load(d, "uem", sim_pins)["precision"] == "fp32"
+        c["sim_rekeyed_fp32_refused_by_committed_pin"] = _refused(
+            lambda: load(d, "uem", {("DEV-synth-v1", d.name): real_pin}), CachePolicyError, expect="cache_key mismatch")
+        c["sim_unpinned_target_refused"] = _refused(lambda: load(d, "uem", {}), CachePolicyError,
+                                                    expect="no committed TARGET_CACHE_PINS")
+        # symlinked npz in a target slot refused (audit #72 corr. 3)
+        d, pins = sim("uem_dd_z1_tf32_wb9_naive")
+        first = sorted(d.glob("*.npz"))[0]
+        first.unlink()
+        first.symlink_to(src / first.name)
+        c["sim_target_symlinked_npz_refused"] = _refused(lambda: load(d, "uem_tf32", pins), CachePolicyError,
+                                                         expect="symlink")
+    c["real_src_slot_untouched"] = load_cache_meta(src, expected_cache_key=real_pin[0], expected_git_sha=real_pin[1],
+                                                   expected_frames_sha256=real_pin[2])[0]["n_frames"] == 484
+    return c
+
+
 def _preflight_order_checks() -> dict[str, bool]:
     """Audit #70 corr. 2: verify_hashes + git provenance run BEFORE any TRAIN-CAL / target read, and the Forge
     provenance is the pre-evaluation one. Stubs only; zero cache reads."""
@@ -1323,6 +1648,7 @@ def _self_test() -> int:
     checks.update(_calibration_conformity_checks())
     checks.update(_preflight_order_checks())
     checks.update(_audit71_checks())
+    checks.update(_audit72_checks())
 
     # 4. Precision mismatch (uem_tf32) refused on CONFIRM (before any cache read)
     tf32_refused = False
@@ -1405,6 +1731,8 @@ def _self_test() -> int:
                 "delta_b_minus_a": {"f1_mean": -0.01},
                 "bootstrap": {},
                 "calibration_validation": {"frozen_bundle": "simulated"},
+                "uem_precision_verified": {"role": "primary", "precision": "fp32", "preproc": {"precision": "fp32"},
+                                           "bound_by": "cache_key re-derived from cache_meta fields"},
                 # audit #70 corr. 2: pre-evaluation provenance (eval-time HEAD "e"*40 != upload HEAD "f"*40)
                 "provenance_before_eval": {
                     "git_sha": "e" * 40, "git_dirty": False, "ckpt_sha256": "c" * 64,
@@ -1418,7 +1746,7 @@ def _self_test() -> int:
 
             def _spy(self: Any, *a: Any, **k: Any) -> None:
                 seen.append(k["provenance"].git_sha + "|" + str(k["config"].get("upload_git_sha")) + "|"
-                            + str(k["config"].get("script_sha256")))
+                            + str(k["config"].get("script_sha256")) + "|" + str(k["config"].get("uem_precision")))
                 orig_init(self, *a, **k)
             tr.ForgeRun.__init__ = _spy  # type: ignore[method-assign]
             try:
@@ -1428,7 +1756,13 @@ def _self_test() -> int:
                 tr.ForgeRun.__init__ = orig_init  # type: ignore[method-assign]
             flat = _flatten_forge_metrics(fake_res)
             checks["forge_exp_contract_pass"] = rid is not None and flat["n_npz_sha_verified_at_read"] == 60.0
-            checks["forge_uses_pre_eval_provenance"] = seen == ["e" * 40 + "|" + "f" * 40 + "|" + "a" * 64]
+            checks["forge_uses_pre_eval_provenance"] = seen == ["e" * 40 + "|" + "f" * 40 + "|" + "a" * 64 + "|fp32"]
+            # audit #72 corr. 3: the Forge uem_precision comes from the key-bound meta, never from the dir name
+            checks["upload_refuses_missing_uem_precision_verified"] = _refused(
+                lambda: upload_dual_to_forge({k: v for k, v in fake_res.items() if k != "uem_precision_verified"},
+                                             out_json=outj, task_id="REGIME-B-selftest", stage="exp",
+                                             mode="disabled", run_dir=Path(td)),
+                RuntimeError, expect="no key-bound uem_precision_verified")
             no_sha = dict(fake_res, provenance_before_eval={k: v for k, v in fake_res["provenance_before_eval"].items()
                                                             if k != "script_sha256"})
             checks["upload_refuses_missing_pre_eval_script_sha"] = _refused(
@@ -1534,7 +1868,7 @@ def main() -> int:
         if args.print_config_hash:
             from roadobs.governance import config_sha256
 
-            cfg, _, _, _ = build_eval_config(args.split, args.method, args.calibration_json)
+            cfg, _, _, _, _ = build_eval_config(args.split, args.method, args.calibration_json)
             print(json.dumps({"config": cfg, "config_sha256": config_sha256(cfg)}, indent=2))
             return 0
         if args.out_json is None:

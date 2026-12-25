@@ -25,8 +25,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from roadobs.cache_io import (CACHE_ROOT, CachePolicyError, compute_cache_key, load_cache_meta, sha256_file,
-                              slot_dir)
+from roadobs.cache_io import (CACHE_ROOT, CachePolicyError, check_record_file, compute_cache_key, load_cache_meta,
+                              read_regular_bytes, sha256_file, slot_dir)
 
 WS = Path(__file__).resolve().parents[2]
 SPLIT = "TRAIN-CAL-v1"
@@ -307,14 +307,16 @@ def open_slot(tag: str, *, allow_unfrozen: bool = False, verify_frames: bool = F
         raise CachePolicyError("runner_code_sha256 in cache_meta != sha256 of the runner at the cache git_sha")
     if "code_sha256" in meta and meta["code_sha256"] != detail.get("code_sha256"):
         raise CachePolicyError("code_sha256 in cache_meta != sha256 of the UEM code at the cache git_sha")
-    rec_ids = [json.loads(ln)["image_id"] for ln in (d / "frames.jsonl").read_text(encoding="utf-8").splitlines()
-               if ln.strip()]
+    # audit #72 corr. 1: the ids come from the very frames.jsonl bytes that load_cache_meta hashed (line order kept;
+    # duplicates already refused there), never from a second read of the sidecar
+    rec_ids = list(recs)
     check_frame_ids(rec_ids, manifest["items"])
     n_hashed = 0
     if verify_frames:
         for iid in rec_ids:
             rec = recs[iid]
-            if sha256_file(d / rec["file"]) != rec["sha256"]:
+            # O_NOFOLLOW read of a regular file (audit #72 corr. 3: a symlinked npz is refused, not followed)
+            if hashlib.sha256(read_regular_bytes(check_record_file(rec, d), "cached npz")).hexdigest() != rec["sha256"]:
                 raise CachePolicyError(f"npz SHA-256 mismatch for {iid} in {tag}")
             n_hashed += 1
     report = {"tag": tag, "manifest": _rel(manifest_path), "manifest_frozen": frozen,
@@ -382,9 +384,29 @@ def _real_dec_section(dec: str) -> str:
     return m.group(0)
 
 
+# Audit #72 corr. 3: the readers refuse symlinked npz, so the sims hardlink the real npz (same inode, a regular file)
+# from a temp dir on the cache filesystem (hardlinks cannot cross into the tmpfs /tmp). A sim never writes into a
+# hardlinked npz: a mutated npz is always unlinked first and replaced by a new file.
+SIM_TMP_DIR = "/var/tmp"
+
+
+def _link_slot_npz(src: Path, d: Path) -> int:
+    """Self-test only: hardlink every npz of the real slot ``src`` into the sim slot ``d`` (never the real slot)."""
+    import os
+
+    if d.resolve() == src.resolve() or d.resolve().is_relative_to(CACHE_ROOT.resolve()):
+        raise CachePolicyError(f"sim slot {d} must live outside the real cache {CACHE_ROOT}")
+    n = 0
+    for npz in sorted(src.glob("*.npz")):
+        os.link(npz, d / npz.name, follow_symlinks=False)
+        n += 1
+    return n
+
+
 def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
-    """Audit #66 corr. 2: mutations on a /tmp copy of a real pinned slot (meta + frames.jsonl copied, npz symlinked
-    read-only to the real slot; a mutated npz is a real copy). The real cache is never written."""
+    """Audit #66 corr. 2: mutations on a temp copy of a real pinned slot (meta + frames.jsonl copied, npz hardlinked
+    to the real slot, audit #72 corr. 3; a mutated npz is unlinked and replaced by a real copy). The real cache is
+    never written."""
     import shutil
     import tempfile
 
@@ -394,7 +416,7 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
     out: dict[str, bool] = {}
     if not (src / "cache_meta.json").exists():
         return {"mut/source_slot_present": False}
-    with tempfile.TemporaryDirectory(prefix="tcc_mut_", dir="/tmp") as td:
+    with tempfile.TemporaryDirectory(prefix="tcc_mut_", dir=SIM_TMP_DIR) as td:
         n = [0]
 
         def fresh() -> tuple[Path, Path]:
@@ -404,8 +426,7 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
             d.mkdir(parents=True)
             for f in ("cache_meta.json", "frames.jsonl"):
                 shutil.copyfile(src / f, d / f)
-            for npz in src.glob("*.npz"):
-                (d / npz.name).symlink_to(npz)
+            _link_slot_npz(src, d)
             return root, d
 
         def refused(root: Path, **kw: Any) -> bool:
@@ -422,7 +443,16 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
 
         root, d = fresh()
         out["mut/control_copy_passes"] = not refused(root, verify_frames=True)
-        # 1) one byte flipped in one npz (real copy replaces the symlink)
+        some = sorted(src.glob("*.npz"))[0]
+        out["mut/sim_npz_are_hardlinks"] = (not (d / some.name).is_symlink()
+                                            and (d / some.name).stat().st_ino == some.stat().st_ino)
+        # audit #72 corr. 3: an npz symlinked into the slot (here to the real, SHA-matching bytes) is refused, with
+        # and without the npz re-hash
+        (d / some.name).unlink()
+        (d / some.name).symlink_to(some)
+        out["mut/symlinked_npz_refused_verify"] = refused(root, verify_frames=True)
+        out["mut/symlinked_npz_refused_no_verify"] = refused(root, verify_frames=False)
+        # 1) one byte flipped in one npz (the sim hardlink is unlinked first, then a real copy replaces it)
         root, d = fresh()
         first = json.loads((d / "frames.jsonl").read_text(encoding="utf-8").splitlines()[0])
         tgt = d / first["file"]
@@ -491,7 +521,7 @@ def _mutation_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         empty = root / "score_maps" / SPLIT / "uem_dd_z1_bf16_unpinned"
         empty.mkdir(parents=True)
         out["mut/claim_unpinned_tag_ok"] = cache_io._claim_slot(empty, SPLIT, empty.name, "e" * 64) is None
-        # audit #68 corr. 2: also re-hash the real npz targeted by mutation 1 (its /tmp symlink was replaced)
+        # audit #68 corr. 2: also re-hash the real npz targeted by mutation 1 (its sim hardlink was replaced)
         out["mut/real_slot_untouched"] = (sha256_file(src / "frames.jsonl") == saved["frames_jsonl_sha256"]
                                           and json.loads((src / "cache_meta.json").read_text(encoding="utf-8"))
                                           ["cache_key"] == saved["cache_key"]
@@ -515,7 +545,7 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
     src = slot_dir(CACHE_ROOT, SPLIT, tag)
     if not (src / "cache_meta.json").exists():
         return {"frozen/source_slot_present": False}
-    with tempfile.TemporaryDirectory(prefix="tcc_frz_", dir="/tmp") as td:
+    with tempfile.TemporaryDirectory(prefix="tcc_frz_", dir=SIM_TMP_DIR) as td:
         n = [0]
 
         def sim_ws(pins: dict[str, Any] | None = None, **kw: Any) -> Path:
@@ -620,12 +650,11 @@ def _frozen_sim_checks(tag: str = "flowclas_raw") -> dict[str, bool]:
         sd.mkdir(parents=True)
         for f in ("cache_meta.json", "frames.jsonl"):
             shutil.copyfile(src / f, sd / f)
-        for npz in src.glob("*.npz"):
-            (sd / npz.name).symlink_to(npz)
+        _link_slot_npz(src, sd)
         first = json.loads((sd / "frames.jsonl").read_text(encoding="utf-8").splitlines()[0])
         tgt = sd / first["file"]
         data = bytearray(tgt.read_bytes())
-        tgt.unlink()  # removes only the /tmp symlink
+        tgt.unlink()  # removes only the sim hardlink (the real npz inode keeps its bytes)
         data[len(data) // 2] ^= 0x01
         tgt.write_bytes(bytes(data))
         out["frozen/npz_flip_refused_without_verify_flag"] = refused(good, "npz SHA-256 mismatch", cache_root=root,
